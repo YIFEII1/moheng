@@ -1,0 +1,17 @@
+[mysqld]
+user=moheng
+datadir=/var/www/moheng/data/mysql
+socket=/var/www/moheng/run/mariadb.sock
+pid-file=/var/www/moheng/run/mariadb.pid
+log-error=/var/www/moheng/logs/mariadb-error.log
+bind-address=127.0.0.1
+port=3307
+skip-networking=0
+max_connections=50
+innodb_buffer_pool_size=256M
+innodb_log_file_size=64M
+character-set-server=utf8mb4
+collation-server=utf8mb4_unicode_ci
+
+[client]
+socket=/var/www/moheng/run/mariadb.sock

@@ -1,0 +1,27 @@
+[Unit]
+Description=Moheng AI Novel Studio
+After=network-online.target moheng-db.service
+Requires=moheng-db.service
+
+[Service]
+Type=simple
+User=moheng
+Group=moheng
+WorkingDirectory=/var/code/moheng
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=8120
+Environment=APP_BASE_PATH=/moheng/
+EnvironmentFile=/var/www/moheng/moheng.env
+ExecStart=/var/www/moheng/runtime/node/bin/node /var/code/moheng/dist/boot.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/www/moheng/logs
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target

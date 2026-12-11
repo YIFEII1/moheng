@@ -1,0 +1,21 @@
+[Unit]
+Description=Moheng isolated MariaDB
+After=network.target
+
+[Service]
+Type=notify
+User=moheng
+Group=moheng
+ExecStart=/usr/sbin/mariadbd --defaults-file=/var/code/moheng/deploy/moheng-db.cnf
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=120
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/www/moheng/data/mysql /var/www/moheng/run /var/www/moheng/logs
+MemoryMax=700M
+
+[Install]
+WantedBy=multi-user.target

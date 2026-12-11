@@ -4,72 +4,71 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 3.9%;
-    --primary: 240 5.9% 10%;
-    --primary-foreground: 0 0% 98%;
-    --secondary: 240 4.8% 95.9%;
-    --secondary-foreground: 240 5.9% 10%;
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
-    --accent: 240 4.8% 95.9%;
-    --accent-foreground: 240 5.9% 10%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 5.9% 90%;
-    --input: 240 5.9% 90%;
-    --ring: 240 5.9% 10%;
-    --radius: 0.625rem;
-    --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 240 5.9% 10%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 240 4.8% 95.9%;
-    --sidebar-accent-foreground: 240 5.9% 10%;
-    --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --paper: oklch(0.985 0.003 75);
+    --ink: oklch(0.18 0.006 60);
+    --ink-soft: oklch(0.43 0.008 60);
+    --line: oklch(0.89 0.005 65);
+    --cinnabar: oklch(0.46 0.16 28);
+    --background: var(--paper);
+    --foreground: var(--ink);
+    --card: oklch(0.998 0.002 75);
+    --card-foreground: var(--ink);
+    --popover: oklch(0.998 0.002 75);
+    --popover-foreground: var(--ink);
+    --primary: var(--cinnabar);
+    --primary-foreground: oklch(0.985 0.003 75);
+    --secondary: oklch(0.95 0.006 65);
+    --secondary-foreground: var(--ink);
+    --muted: oklch(0.95 0.006 65);
+    --muted-foreground: var(--ink-soft);
+    --accent: oklch(0.93 0.014 55);
+    --accent-foreground: var(--ink);
+    --destructive: oklch(0.47 0.17 25);
+    --destructive-foreground: oklch(0.985 0.003 75);
+    --border: var(--line);
+    --input: var(--line);
+    --ring: var(--cinnabar);
+    --radius: 0.375rem;
+    --sidebar-background: oklch(0.965 0.006 65);
+    --sidebar-foreground: var(--ink);
+    --sidebar-primary: var(--cinnabar);
+    --sidebar-primary-foreground: var(--paper);
+    --sidebar-accent: oklch(0.92 0.012 55);
+    --sidebar-accent-foreground: var(--ink);
+    --sidebar-border: var(--line);
+    --sidebar-ring: var(--cinnabar);
   }
 
   .dark {
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 3.9%;
-    --card-foreground: 0 0% 98%;
-    --popover: 240 10% 3.9%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 240 5.9% 10%;
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 64.9%;
-    --accent: 240 3.7% 15.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
-    --ring: 240 4.9% 83.9%;
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --paper: oklch(0.19 0.006 60);
+    --ink: oklch(0.94 0.006 75);
+    --ink-soft: oklch(0.71 0.008 65);
+    --line: oklch(0.32 0.008 60);
+    --cinnabar: oklch(0.67 0.14 28);
+    --card: oklch(0.22 0.006 60);
+    --popover: oklch(0.22 0.006 60);
+    --primary-foreground: oklch(0.16 0.006 60);
+    --secondary: oklch(0.27 0.008 60);
+    --muted: oklch(0.27 0.008 60);
+    --accent: oklch(0.3 0.012 55);
+    --sidebar-background: oklch(0.16 0.006 60);
+    --sidebar-accent: oklch(0.26 0.01 55);
   }
-}
 
-@layer base {
-  * {
-    @apply border-border;
-  }
+  * { @apply border-border; }
+  html { background: var(--paper); }
   body {
     @apply bg-background text-foreground;
+    margin: 0;
+    min-width: 320px;
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
+    text-rendering: optimizeLegibility;
   }
+  button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
+  button, a { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+  ::selection { background: oklch(0.86 0.06 40); color: var(--ink); }
 }
