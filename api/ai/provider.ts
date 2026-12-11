@@ -2,10 +2,17 @@ import { generateObject, generateText, type LanguageModel } from "ai";
 import type { ZodType } from "zod";
 import { AiMisconfigured, AiTransient, AiUnavailable, ContentRejected, classifyAiError } from "../ai-client";
 import { createDashScopeGateway, listModels } from "./dashscope";
+import { log } from "../lib/logger";
 
 let gateway: ReturnType<typeof createDashScopeGateway> | undefined;
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 240_000;
+
+// qwen4-max 的思考与可见回答共享 max_completion_tokens。结构化任务不需要
+// 长篇推理；显式降低思考强度并为 JSON 预留空间，避免思考耗尽后返回空 content。
+const STRUCTURED_PROVIDER_OPTIONS = {
+  dashscope: { max_completion_tokens: 16_384, reasoning_effort: "low" },
+} as const;
 
 export function modelRequestTimeoutMs(): number {
   const raw = process.env.AI_REQUEST_TIMEOUT_MS?.trim();
@@ -18,7 +25,25 @@ export function modelRequestTimeoutMs(): number {
 function generationError(error: unknown, signal: AbortSignal, timeoutMs: number): Error {
   if (signal.aborted) return new AiTransient(`模型生成超过 ${Math.round(timeoutMs / 1000)} 秒，任务已终止`);
   if (error instanceof Error && error.name === "AI_NoObjectGeneratedError") {
-    return new AiTransient("模型未返回完整有效的结构化结果，请检查输出长度或人工重试");
+    const detail = error as Error & {
+      cause?: unknown;
+      finishReason?: unknown;
+      text?: unknown;
+      usage?: unknown;
+      response?: { modelId?: unknown };
+    };
+    log.error("structured model output rejected", {
+      finishReason: typeof detail.finishReason === "string" ? detail.finishReason : undefined,
+      modelId: typeof detail.response?.modelId === "string" ? detail.response.modelId : undefined,
+      textLength: typeof detail.text === "string" ? detail.text.length : undefined,
+      usage: detail.usage,
+      cause: detail.cause instanceof Error
+        ? { name: detail.cause.name, message: detail.cause.message }
+        : undefined,
+    });
+    const mapped = new AiTransient("模型未返回完整有效的结构化结果，请检查输出长度或人工重试");
+    mapped.cause = error;
+    return mapped;
   }
   return classifyAiError(error);
 }
@@ -40,7 +65,7 @@ export async function structured<T>(system: string, prompt: string, schema: ZodT
       schema,
       maxRetries: 0,
       abortSignal: signal,
-      providerOptions: { dashscope: { max_completion_tokens: 8192 } },
+      providerOptions: STRUCTURED_PROVIDER_OPTIONS,
     });
     return result.object;
   } catch (error) {

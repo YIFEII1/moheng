@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateObject, generateText } from "ai";
 import { z } from "zod";
 import { AiTransient } from "../ai-client";
+import { log } from "../lib/logger";
 import { aiMessage, modelRequestTimeoutMs, prose, structured } from "./provider";
 
 vi.mock("ai", () => ({ generateObject: vi.fn(), generateText: vi.fn() }));
@@ -29,7 +30,11 @@ describe("AI provider deadlines", () => {
     await expect(structured("system", "prompt", z.object({ answer: z.string() }))).resolves.toEqual({ answer: "正常" });
     expect(modelRequestTimeoutMs()).toBe(240_000);
     expect(objectMock).toHaveBeenCalledOnce();
-    expect(objectMock.mock.calls[0][0]).toMatchObject({ maxRetries: 0, abortSignal: expect.any(AbortSignal) });
+    expect(objectMock.mock.calls[0][0]).toMatchObject({
+      maxRetries: 0,
+      abortSignal: expect.any(AbortSignal),
+      providerOptions: { dashscope: { max_completion_tokens: 16_384, reasoning_effort: "low" } },
+    });
   });
 
   it("applies the same total deadline to prose generation", async () => {
@@ -62,6 +67,27 @@ describe("AI user-facing errors", () => {
     error.name = "AI_NoObjectGeneratedError";
     objectMock.mockRejectedValue(error as never);
     await expect(structured("system", "prompt", z.object({ answer: z.string() }))).rejects.toThrow("模型未返回完整有效的结构化结果");
+  });
+
+  it("logs truncation diagnostics without recording generated text", async () => {
+    const error = Object.assign(new Error("raw SDK details"), {
+      name: "AI_NoObjectGeneratedError",
+      finishReason: "length",
+      text: "不应写入日志的正文",
+      usage: { outputTokens: 8192 },
+      response: { modelId: "qwen4-max" },
+      cause: new Error("Unterminated string"),
+    });
+    const errorLog = vi.spyOn(log, "error").mockImplementation(() => {});
+    objectMock.mockRejectedValue(error as never);
+    await expect(structured("system", "prompt", z.object({ answer: z.string() }))).rejects.toThrow("模型未返回完整有效的结构化结果");
+    expect(errorLog).toHaveBeenCalledWith("structured model output rejected", expect.objectContaining({
+      finishReason: "length",
+      modelId: "qwen4-max",
+      textLength: "不应写入日志的正文".length,
+      usage: { outputTokens: 8192 },
+    }));
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain("不应写入日志的正文");
   });
 
   it("identifies the exact oversized database column", () => {
