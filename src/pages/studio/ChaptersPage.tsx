@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { useOutletContext, useSearchParams } from "react-router";
+import { Link, useOutletContext, useSearchParams } from "react-router";
 import { Check, CheckCheck, FileClock, LoaderCircle, Plus, Save, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/providers/trpc";
@@ -92,7 +92,7 @@ export default function ChaptersPage() {
               <section><h3 className="font-literary text-xl font-semibold">版本历史</h3><div className="mt-3 border-t">{versions.map((version) => <div key={version.id} className="flex flex-col gap-3 border-b py-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-medium">版本 {version.version} · {version.changeNote}</p><p className="mt-1 text-xs text-muted-foreground">{formatDate(version.createdAt)} · {countChars(version.content)} 字</p></div><Button size="sm" variant="ghost" onClick={() => { setEditor((old) => old ? { ...old, content: version.content, plan: version.plan } : old); setDirty(true); setTab("manuscript"); toast.info(`已载入版本 ${version.version}，保存后会生成新版本`); }} disabled={selected.status === "approved"}><FileClock />载入编辑</Button></div>)}</div></section>
             </TabsContent>
           </Tabs>
-          {!!pendingCanon.length && <div className="mt-5 border-y py-4 text-sm"><span className="font-medium">本章有 {pendingCanon.length} 条正史变更待审批。</span><a href={`/novels/${data.novel.id}/canon`} className="ml-2 text-primary underline underline-offset-4">前往处理</a></div>}
+          {!!pendingCanon.length && <div className="mt-5 border-y py-4 text-sm"><span className="font-medium">本章有 {pendingCanon.length} 条正史变更待审批。</span><Link to={`/novels/${data.novel.id}/canon`} className="ml-2 text-primary underline underline-offset-4">前往处理</Link></div>}
         </div>
       </div>
     </>}
