@@ -5,18 +5,18 @@ import {
   longtext,
   mysqlEnum,
   mysqlTable,
-  serial,
   text,
   timestamp,
   varchar,
 } from "drizzle-orm/mysql-core";
 
+const primaryId = () => bigint("id", { mode: "number", unsigned: true }).autoincrement().primaryKey();
 const ownerId = (column = "userId") => bigint(column, { mode: "number", unsigned: true }).notNull();
 const entityId = (column: string) => bigint(column, { mode: "number", unsigned: true }).notNull();
 const optionalEntityId = (column: string) => bigint(column, { mode: "number", unsigned: true });
 
 export const users = mysqlTable("users", {
-  id: serial("id").primaryKey(),
+  id: primaryId(),
   unionId: varchar("unionId", { length: 255 }).notNull().unique(),
   name: varchar("name", { length: 255 }),
   email: varchar("email", { length: 320 }),
@@ -28,7 +28,7 @@ export const users = mysqlTable("users", {
 });
 
 export const researchProjects = mysqlTable("research_projects", {
-  id: serial("id").primaryKey(),
+  id: primaryId(),
   userId: ownerId(),
   title: varchar("title", { length: 160 }).notNull(),
   genre: varchar("genre", { length: 80 }).notNull(),
@@ -40,7 +40,7 @@ export const researchProjects = mysqlTable("research_projects", {
 }, (t) => ({ ownerIdx: index("research_owner_idx").on(t.userId) }));
 
 export const researchSources = mysqlTable("research_sources", {
-  id: serial("id").primaryKey(),
+  id: primaryId(),
   researchId: entityId("researchId"),
   userId: ownerId(),
   kind: mysqlEnum("kind", ["manual", "file", "url"]).notNull(),
@@ -61,7 +61,7 @@ export const researchSources = mysqlTable("research_sources", {
 }, (t) => ({ researchIdx: index("source_research_idx").on(t.researchId), ownerIdx: index("source_owner_idx").on(t.userId) }));
 
 export const researchFindings = mysqlTable("research_findings", {
-  id: serial("id").primaryKey(),
+  id: primaryId(),
   researchId: entityId("researchId"),
   sourceId: entityId("sourceId"),
   userId: ownerId(),
@@ -76,7 +76,7 @@ export const researchFindings = mysqlTable("research_findings", {
 }, (t) => ({ researchIdx: index("finding_research_idx").on(t.researchId) }));
 
 export const learningBriefs = mysqlTable("learning_briefs", {
-  id: serial("id").primaryKey(),
+  id: primaryId(),
   researchId: entityId("researchId"),
   userId: ownerId(),
   title: varchar("title", { length: 200 }).notNull(),
@@ -88,7 +88,7 @@ export const learningBriefs = mysqlTable("learning_briefs", {
 }, (t) => ({ researchIdx: index("brief_research_idx").on(t.researchId) }));
 
 export const novels = mysqlTable("novels", {
-  id: serial("id").primaryKey(),
+  id: primaryId(),
   userId: ownerId(),
   researchId: optionalEntityId("researchId"),
   learningBriefId: optionalEntityId("learningBriefId"),
@@ -106,7 +106,7 @@ export const novels = mysqlTable("novels", {
 }, (t) => ({ ownerIdx: index("novel_owner_idx").on(t.userId) }));
 
 export const characters = mysqlTable("characters", {
-  id: serial("id").primaryKey(),
+  id: primaryId(),
   novelId: entityId("novelId"),
   userId: ownerId(),
   name: varchar("name", { length: 120 }).notNull(),
@@ -123,7 +123,7 @@ export const characters = mysqlTable("characters", {
 }, (t) => ({ novelIdx: index("character_novel_idx").on(t.novelId) }));
 
 export const worldRules = mysqlTable("world_rules", {
-  id: serial("id").primaryKey(),
+  id: primaryId(),
   novelId: entityId("novelId"),
   userId: ownerId(),
   title: varchar("title", { length: 180 }).notNull(),
@@ -134,7 +134,7 @@ export const worldRules = mysqlTable("world_rules", {
 }, (t) => ({ novelIdx: index("rule_novel_idx").on(t.novelId) }));
 
 export const chapters = mysqlTable("chapters", {
-  id: serial("id").primaryKey(),
+  id: primaryId(),
   novelId: entityId("novelId"),
   userId: ownerId(),
   number: int("number").notNull(),
@@ -152,7 +152,7 @@ export const chapters = mysqlTable("chapters", {
 }, (t) => ({ novelIdx: index("chapter_novel_idx").on(t.novelId) }));
 
 export const chapterVersions = mysqlTable("chapter_versions", {
-  id: serial("id").primaryKey(),
+  id: primaryId(),
   chapterId: entityId("chapterId"),
   userId: ownerId(),
   version: int("version").notNull(),
@@ -163,7 +163,7 @@ export const chapterVersions = mysqlTable("chapter_versions", {
 }, (t) => ({ chapterIdx: index("version_chapter_idx").on(t.chapterId) }));
 
 export const draftCandidates = mysqlTable("draft_candidates", {
-  id: serial("id").primaryKey(),
+  id: primaryId(),
   chapterId: entityId("chapterId"),
   userId: ownerId(),
   baseVersion: int("baseVersion").notNull(),
@@ -173,7 +173,7 @@ export const draftCandidates = mysqlTable("draft_candidates", {
 }, (t) => ({ chapterIdx: index("draft_chapter_idx").on(t.chapterId) }));
 
 export const canonChanges = mysqlTable("canon_changes", {
-  id: serial("id").primaryKey(),
+  id: primaryId(),
   novelId: entityId("novelId"),
   chapterId: entityId("chapterId"),
   characterId: optionalEntityId("characterId"),
@@ -189,7 +189,7 @@ export const canonChanges = mysqlTable("canon_changes", {
 }, (t) => ({ novelIdx: index("change_novel_idx").on(t.novelId), chapterIdx: index("change_chapter_idx").on(t.chapterId) }));
 
 export const canonFacts = mysqlTable("canon_facts", {
-  id: serial("id").primaryKey(),
+  id: primaryId(),
   novelId: entityId("novelId"),
   chapterId: entityId("chapterId"),
   changeId: entityId("changeId"),
@@ -201,7 +201,7 @@ export const canonFacts = mysqlTable("canon_facts", {
 }, (t) => ({ novelIdx: index("fact_novel_idx").on(t.novelId) }));
 
 export const plotEvents = mysqlTable("plot_events", {
-  id: serial("id").primaryKey(),
+  id: primaryId(),
   novelId: entityId("novelId"),
   chapterId: optionalEntityId("chapterId"),
   userId: ownerId(),
@@ -213,7 +213,7 @@ export const plotEvents = mysqlTable("plot_events", {
 }, (t) => ({ novelIdx: index("event_novel_idx").on(t.novelId) }));
 
 export const visualAssets = mysqlTable("visual_assets", {
-  id: serial("id").primaryKey(),
+  id: primaryId(),
   novelId: entityId("novelId"),
   chapterId: optionalEntityId("chapterId"),
   characterId: optionalEntityId("characterId"),
@@ -234,7 +234,7 @@ export const visualAssets = mysqlTable("visual_assets", {
 }, (t) => ({ novelIdx: index("visual_novel_idx").on(t.novelId) }));
 
 export const workflowRuns = mysqlTable("workflow_runs", {
-  id: serial("id").primaryKey(),
+  id: primaryId(),
   userId: ownerId(),
   researchId: optionalEntityId("researchId"),
   novelId: optionalEntityId("novelId"),
@@ -250,7 +250,7 @@ export const workflowRuns = mysqlTable("workflow_runs", {
 }, (t) => ({ ownerIdx: index("run_owner_idx").on(t.userId) }));
 
 export const storedFiles = mysqlTable("stored_files", {
-  id: serial("id").primaryKey(),
+  id: primaryId(),
   key: varchar("key", { length: 768 }).notNull().unique(),
   ownerId: ownerId("ownerId"),
   name: varchar("name", { length: 255 }).notNull(),

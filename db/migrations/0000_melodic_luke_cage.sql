@@ -1,5 +1,5 @@
 CREATE TABLE `canon_changes` (
-	`id` serial AUTO_INCREMENT NOT NULL,
+	`id` bigint unsigned AUTO_INCREMENT NOT NULL,
 	`novelId` bigint unsigned NOT NULL,
 	`chapterId` bigint unsigned NOT NULL,
 	`characterId` bigint unsigned,
@@ -16,7 +16,7 @@ CREATE TABLE `canon_changes` (
 );
 --> statement-breakpoint
 CREATE TABLE `canon_facts` (
-	`id` serial AUTO_INCREMENT NOT NULL,
+	`id` bigint unsigned AUTO_INCREMENT NOT NULL,
 	`novelId` bigint unsigned NOT NULL,
 	`chapterId` bigint unsigned NOT NULL,
 	`changeId` bigint unsigned NOT NULL,
@@ -29,7 +29,7 @@ CREATE TABLE `canon_facts` (
 );
 --> statement-breakpoint
 CREATE TABLE `chapter_versions` (
-	`id` serial AUTO_INCREMENT NOT NULL,
+	`id` bigint unsigned AUTO_INCREMENT NOT NULL,
 	`chapterId` bigint unsigned NOT NULL,
 	`userId` bigint unsigned NOT NULL,
 	`version` int NOT NULL,
@@ -41,7 +41,7 @@ CREATE TABLE `chapter_versions` (
 );
 --> statement-breakpoint
 CREATE TABLE `chapters` (
-	`id` serial AUTO_INCREMENT NOT NULL,
+	`id` bigint unsigned AUTO_INCREMENT NOT NULL,
 	`novelId` bigint unsigned NOT NULL,
 	`userId` bigint unsigned NOT NULL,
 	`number` int NOT NULL,
@@ -60,7 +60,7 @@ CREATE TABLE `chapters` (
 );
 --> statement-breakpoint
 CREATE TABLE `characters` (
-	`id` serial AUTO_INCREMENT NOT NULL,
+	`id` bigint unsigned AUTO_INCREMENT NOT NULL,
 	`novelId` bigint unsigned NOT NULL,
 	`userId` bigint unsigned NOT NULL,
 	`name` varchar(120) NOT NULL,
@@ -78,7 +78,7 @@ CREATE TABLE `characters` (
 );
 --> statement-breakpoint
 CREATE TABLE `draft_candidates` (
-	`id` serial AUTO_INCREMENT NOT NULL,
+	`id` bigint unsigned AUTO_INCREMENT NOT NULL,
 	`chapterId` bigint unsigned NOT NULL,
 	`userId` bigint unsigned NOT NULL,
 	`baseVersion` int NOT NULL,
@@ -89,7 +89,7 @@ CREATE TABLE `draft_candidates` (
 );
 --> statement-breakpoint
 CREATE TABLE `learning_briefs` (
-	`id` serial AUTO_INCREMENT NOT NULL,
+	`id` bigint unsigned AUTO_INCREMENT NOT NULL,
 	`researchId` bigint unsigned NOT NULL,
 	`userId` bigint unsigned NOT NULL,
 	`title` varchar(200) NOT NULL,
@@ -102,7 +102,7 @@ CREATE TABLE `learning_briefs` (
 );
 --> statement-breakpoint
 CREATE TABLE `novels` (
-	`id` serial AUTO_INCREMENT NOT NULL,
+	`id` bigint unsigned AUTO_INCREMENT NOT NULL,
 	`userId` bigint unsigned NOT NULL,
 	`researchId` bigint unsigned,
 	`learningBriefId` bigint unsigned,
@@ -121,7 +121,7 @@ CREATE TABLE `novels` (
 );
 --> statement-breakpoint
 CREATE TABLE `plot_events` (
-	`id` serial AUTO_INCREMENT NOT NULL,
+	`id` bigint unsigned AUTO_INCREMENT NOT NULL,
 	`novelId` bigint unsigned NOT NULL,
 	`chapterId` bigint unsigned,
 	`userId` bigint unsigned NOT NULL,
@@ -134,7 +134,7 @@ CREATE TABLE `plot_events` (
 );
 --> statement-breakpoint
 CREATE TABLE `research_findings` (
-	`id` serial AUTO_INCREMENT NOT NULL,
+	`id` bigint unsigned AUTO_INCREMENT NOT NULL,
 	`researchId` bigint unsigned NOT NULL,
 	`sourceId` bigint unsigned NOT NULL,
 	`userId` bigint unsigned NOT NULL,
@@ -150,7 +150,7 @@ CREATE TABLE `research_findings` (
 );
 --> statement-breakpoint
 CREATE TABLE `research_projects` (
-	`id` serial AUTO_INCREMENT NOT NULL,
+	`id` bigint unsigned AUTO_INCREMENT NOT NULL,
 	`userId` bigint unsigned NOT NULL,
 	`title` varchar(160) NOT NULL,
 	`genre` varchar(80) NOT NULL,
@@ -163,7 +163,7 @@ CREATE TABLE `research_projects` (
 );
 --> statement-breakpoint
 CREATE TABLE `research_sources` (
-	`id` serial AUTO_INCREMENT NOT NULL,
+	`id` bigint unsigned AUTO_INCREMENT NOT NULL,
 	`researchId` bigint unsigned NOT NULL,
 	`userId` bigint unsigned NOT NULL,
 	`kind` enum('manual','file','url') NOT NULL,
@@ -185,7 +185,7 @@ CREATE TABLE `research_sources` (
 );
 --> statement-breakpoint
 CREATE TABLE `stored_files` (
-	`id` serial AUTO_INCREMENT NOT NULL,
+	`id` bigint unsigned AUTO_INCREMENT NOT NULL,
 	`key` varchar(768) NOT NULL,
 	`ownerId` bigint unsigned NOT NULL,
 	`name` varchar(255) NOT NULL,
@@ -198,7 +198,7 @@ CREATE TABLE `stored_files` (
 );
 --> statement-breakpoint
 CREATE TABLE `users` (
-	`id` serial AUTO_INCREMENT NOT NULL,
+	`id` bigint unsigned AUTO_INCREMENT NOT NULL,
 	`unionId` varchar(255) NOT NULL,
 	`name` varchar(255),
 	`email` varchar(320),
@@ -212,7 +212,7 @@ CREATE TABLE `users` (
 );
 --> statement-breakpoint
 CREATE TABLE `visual_assets` (
-	`id` serial AUTO_INCREMENT NOT NULL,
+	`id` bigint unsigned AUTO_INCREMENT NOT NULL,
 	`novelId` bigint unsigned NOT NULL,
 	`chapterId` bigint unsigned,
 	`characterId` bigint unsigned,
@@ -234,7 +234,7 @@ CREATE TABLE `visual_assets` (
 );
 --> statement-breakpoint
 CREATE TABLE `workflow_runs` (
-	`id` serial AUTO_INCREMENT NOT NULL,
+	`id` bigint unsigned AUTO_INCREMENT NOT NULL,
 	`userId` bigint unsigned NOT NULL,
 	`researchId` bigint unsigned,
 	`novelId` bigint unsigned,
@@ -251,7 +251,7 @@ CREATE TABLE `workflow_runs` (
 );
 --> statement-breakpoint
 CREATE TABLE `world_rules` (
-	`id` serial AUTO_INCREMENT NOT NULL,
+	`id` bigint unsigned AUTO_INCREMENT NOT NULL,
 	`novelId` bigint unsigned NOT NULL,
 	`userId` bigint unsigned NOT NULL,
 	`title` varchar(180) NOT NULL,
