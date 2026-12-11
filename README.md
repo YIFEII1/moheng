@@ -1,73 +1,44 @@
-# React + TypeScript + Vite
+# 墨衡 · AI 小说创作工作台
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+从授权研究样本、学习简报、人物与世界规则，到章节合同、候选正文、正史审批、视觉资产和导出的单人创作工作台。
 
-Currently, two official plugins are available:
+## 技术栈
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+React 19、TypeScript、Vite、Hono、tRPC、Drizzle ORM、MariaDB。文本模型通过阿里百炼 OpenAI 兼容接口调用；登录与私有对象存储沿用 Kimi 平台配置。
 
-## React Compiler
+## 日常检查
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm run check
+npm run lint
+npm test
+npm run build
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+测试覆盖部署子路径、章节合同边界、AI 总超时、结构化输出错误和失败任务记录。真实模型与浏览器端到端验收仍需在部署后执行，单元测试不替代真实生成。
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## 生产构建
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+默认环境文件为 `/var/www/moheng/moheng.env`，也可用 `MOHENG_ENV_FILE` 指定其他路径。生产构建会读取该文件，但不会把服务端密钥写入前端；仅 `VITE_` 前缀变量会暴露给浏览器。
+
+```bash
+export PATH=/var/www/moheng/runtime/node/bin:$PATH
+npm run build:production
+systemctl restart moheng
 ```
+
+`build:production` 依次执行类型检查、自动化测试、构建和产物校验。默认部署前缀为 `/moheng/`，HTML 静态资源、PWA manifest 与 Service Worker 必须保持一致；缺少 `VITE_KIMI_AUTH_URL` 或 `VITE_APP_ID` 时会直接阻止构建，避免产出能打开但无法登录的页面。
+
+只重启 `moheng`，不要重启或改动其他平台服务。nginx 使用现有 `/moheng/` location，本地服务继续监听 `127.0.0.1:8120`。
+
+## AI 调用约束
+
+- 默认模型由百炼 `/models` 清单动态确认，不在调用方硬编码。
+- 模型清单读取与生成共享总截止时间，默认且最长 240 秒。
+- `maxRetries` 固定为 0；超时或失败不会自动重新计费，需人工确认后重试。
+- AI 结果先通过 Zod 长度与结构校验，再写数据库。章节合同的 POV 上限为 120 字，与编辑器及数据库一致。
+- 原始失败写入服务端日志，任务中心保留可读错误；正式正文不会被失败任务覆盖。
+
+## 数据边界
+
+密钥、会话令牌、环境文件、缓存和测试产物不得提交 Git。功能测试使用独立测试账号与明确标记的数据，结束后同时清理数据库记录和对象存储文件，不复用或删除正式创作数据。

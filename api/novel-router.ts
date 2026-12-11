@@ -56,7 +56,7 @@ export const novelRouter = createRouter({
       const result = await structured(
         "你是小说创意策划。研究简报只提供叙事机制，不得复制参考作品的专名、独特设定、情节组合或表达。输出必须能指导后续人物与章节生产。",
         `书名：${input.title}\n题材：${input.genre}\n目标读者：${input.audience}\n学习原则：\n${brief.principles}\n禁区：\n${brief.avoidances}\n研究报告：\n${brief.report}`,
-        z.object({ logline: z.string(), promise: z.string(), conflict: z.string(), style: z.string(), originalityBoundary: z.string() }),
+        z.object({ logline: z.string().max(4000), promise: z.string().max(4000), conflict: z.string().max(4000), style: z.string().max(4000), originalityBoundary: z.string().max(4000) }),
       );
       const [created] = await getDb().insert(novels).values({
         userId: ctx.user.id, researchId: brief.researchId, learningBriefId: brief.id,
@@ -103,8 +103,8 @@ export const novelRouter = createRouter({
         "你是小说设定设计师。所有输出都是候选，不可视为正史。人物要有可行动目标、恐惧、秘密、知识边界与可复用外貌锚点；世界规则必须可检验。不得模仿具体作品表达。",
         contextText(context),
         z.object({
-          characters: z.array(z.object({ name: z.string(), role: z.string(), goal: z.string(), fear: z.string(), secret: z.string(), personality: z.string(), appearance: z.string(), knowledge: z.string(), state: z.string() })).min(2).max(5),
-          worldRules: z.array(z.object({ title: z.string(), category: z.string(), content: z.string() })).min(3).max(6),
+          characters: z.array(z.object({ name: z.string().max(120), role: z.string().max(120), goal: z.string().max(10_000), fear: z.string().max(10_000), secret: z.string().max(10_000), personality: z.string().max(10_000), appearance: z.string().max(20_000), knowledge: z.string().max(20_000), state: z.string().max(20_000) })).min(2).max(5),
+          worldRules: z.array(z.object({ title: z.string().max(180), category: z.string().max(100), content: z.string().max(10_000) })).min(3).max(6),
         }),
       );
       await getDb().transaction(async (tx) => {

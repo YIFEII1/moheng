@@ -1,5 +1,6 @@
 import { oauthEndpoints } from "./oauth-env";
 import "dotenv/config";
+import { normalizeBasePath } from "../../app-path";
 
 function required(name: string): string {
   const value = process.env[name];
@@ -7,11 +8,6 @@ function required(name: string): string {
     throw new Error(`Missing required environment variable: ${name}`);
   }
   return value ?? "";
-}
-
-function basePath(): string {
-  const segments = (process.env.APP_BASE_PATH ?? "/").split("/").filter(Boolean);
-  return segments.length ? `/${segments.join("/")}/` : "/";
 }
 
 export const env = {
@@ -22,5 +18,5 @@ export const env = {
   kimiAuthUrl: oauthEndpoints.KIMI_AUTH_URL ?? required("KIMI_AUTH_URL"),
   kimiOpenUrl: oauthEndpoints.KIMI_OPEN_URL ?? required("KIMI_OPEN_URL"),
   ownerUnionId: process.env.OWNER_UNION_ID ?? "",
-  appBasePath: basePath(),
+  appBasePath: normalizeBasePath(process.env.APP_BASE_PATH),
 };

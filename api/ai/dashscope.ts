@@ -43,13 +43,15 @@ export function createDashScopeGateway() {
   });
 }
 
-export async function listModels(): Promise<ModelList> {
+export async function listModels(parentSignal?: AbortSignal): Promise<ModelList> {
   const { apiKey, baseUrl } = config();
+  const listTimeout = AbortSignal.timeout(15_000);
+  const signal = parentSignal ? AbortSignal.any([parentSignal, listTimeout]) : listTimeout;
   let response: Response;
   try {
     response = await fetch(`${baseUrl}/models`, {
       headers: { Authorization: `Bearer ${apiKey}` },
-      signal: AbortSignal.timeout(15_000),
+      signal,
     });
   } catch {
     throw new AiTransient("无法连接阿里百炼读取模型清单，请稍后重试");

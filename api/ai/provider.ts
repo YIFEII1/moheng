@@ -5,47 +5,74 @@ import { createDashScopeGateway, listModels } from "./dashscope";
 
 let gateway: ReturnType<typeof createDashScopeGateway> | undefined;
 
-export async function currentModel(): Promise<LanguageModel> {
-  const { defaultModelId } = await listModels();
+const DEFAULT_REQUEST_TIMEOUT_MS = 240_000;
+
+export function modelRequestTimeoutMs(): number {
+  const raw = process.env.AI_REQUEST_TIMEOUT_MS?.trim();
+  if (!raw) return DEFAULT_REQUEST_TIMEOUT_MS;
+  const configured = Number(raw);
+  if (!Number.isFinite(configured)) return DEFAULT_REQUEST_TIMEOUT_MS;
+  return Math.min(DEFAULT_REQUEST_TIMEOUT_MS, Math.max(5000, Math.round(configured)));
+}
+
+function generationError(error: unknown, signal: AbortSignal, timeoutMs: number): Error {
+  if (signal.aborted) return new AiTransient(`模型生成超过 ${Math.round(timeoutMs / 1000)} 秒，任务已终止`);
+  if (error instanceof Error && error.name === "AI_NoObjectGeneratedError") {
+    return new AiTransient("模型未返回完整有效的结构化结果，请检查输出长度或人工重试");
+  }
+  return classifyAiError(error);
+}
+
+export async function currentModel(signal?: AbortSignal): Promise<LanguageModel> {
+  const { defaultModelId } = await listModels(signal);
   gateway ??= createDashScopeGateway();
   return gateway(defaultModelId);
 }
 
 export async function structured<T>(system: string, prompt: string, schema: ZodType<T>): Promise<T> {
+  const timeoutMs = modelRequestTimeoutMs();
+  const signal = AbortSignal.timeout(timeoutMs);
   try {
     const result = await generateObject({
-      model: await currentModel(),
+      model: await currentModel(signal),
       system,
       prompt,
       schema,
       maxRetries: 0,
+      abortSignal: signal,
       providerOptions: { dashscope: { max_completion_tokens: 8192 } },
     });
     return result.object;
   } catch (error) {
-    throw classifyAiError(error);
+    throw generationError(error, signal, timeoutMs);
   }
 }
 
 export async function prose(system: string, prompt: string): Promise<string> {
+  const timeoutMs = modelRequestTimeoutMs();
+  const signal = AbortSignal.timeout(timeoutMs);
   try {
     const result = await generateText({
-      model: await currentModel(),
+      model: await currentModel(signal),
       system,
       prompt,
       maxRetries: 0,
+      abortSignal: signal,
       providerOptions: { dashscope: { max_completion_tokens: 8192 } },
     });
     if (!result.text.trim()) throw new AiTransient("模型返回了空内容，请人工重试");
     return result.text;
   } catch (error) {
-    throw classifyAiError(error);
+    throw generationError(error, signal, timeoutMs);
   }
 }
 
 export function aiMessage(error: unknown): string {
   if (error instanceof Error && /Failed query:|ER_DATA_TOO_LONG|SQLITE_|MYSQL|Database/i.test(error.message)) {
-    return "生成结果保存失败，正式内容未改变，请人工重试";
+    const field = error.message.match(/Data too long for column '([^']+)'/)?.[1];
+    return field
+      ? `生成结果保存失败：字段 ${field} 超出长度限制，正式内容未改变；原始错误已记录到服务端日志`
+      : "生成结果保存失败，正式内容未改变；原始错误已记录到服务端日志，请人工重试";
   }
   const mapped = classifyAiError(error);
   if (mapped instanceof AiUnavailable) return "模型额度耗尽或模型不可用，请管理员检查阿里百炼额度与模型配置";

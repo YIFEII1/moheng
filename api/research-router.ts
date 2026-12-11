@@ -161,7 +161,7 @@ export const researchRouter = createRouter({
         `请拆解以下授权研究样本，产出 4—7 条高价值结论，覆盖人物、事件、场景、叙事或读者反馈；没有证据的维度不要编造。\n\n<sample>\n${clip(source.rawText)}\n</sample>`,
         z.object({ findings: z.array(z.object({
           type: z.enum(["fact", "inference", "advice"]),
-          title: z.string(), content: z.string(), evidence: z.string(),
+          title: z.string().max(255), content: z.string().max(10_000), evidence: z.string().max(5000),
           confidence: z.enum(["高", "中", "低"]),
         })).min(1).max(7) }),
       );
@@ -197,7 +197,7 @@ export const researchRouter = createRouter({
       const result = await structured(
         "你是创作研究主编。只能使用作者已确认的结论。研究报告须说明样本限制；学习简报提炼可复用机制，不复制原作表达、专名、桥段组合或独特设定。",
         `研究主题：${project.title}\n题材：${project.genre}\n目标读者：${project.audience}\n研究目的：${project.goal}\n样本结论数：${findings.length}\n\n${clip(JSON.stringify(findings.map((f) => ({ type: f.type, title: f.title, content: f.content, evidence: f.evidence, confidence: f.confidence }))))}`,
-        z.object({ report: z.string(), principles: z.array(z.string()).min(3).max(10), avoidances: z.array(z.string()).min(2).max(8) }),
+        z.object({ report: z.string().max(60_000), principles: z.array(z.string().max(10_000)).min(3).max(10), avoidances: z.array(z.string().max(10_000)).min(2).max(8) }),
       );
       const [created] = await getDb().insert(learningBriefs).values({
         researchId: input.researchId, userId: ctx.user.id, title: `${project.title} · 学习简报`,

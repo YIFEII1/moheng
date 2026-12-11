@@ -1,0 +1,45 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { failRun } from "./studio-helpers";
+
+const mocks = vi.hoisted(() => ({
+  set: vi.fn(),
+  where: vi.fn(),
+  logError: vi.fn(),
+}));
+
+vi.mock("./queries/connection", () => ({
+  getDb: () => ({ update: () => ({ set: mocks.set }) }),
+}));
+vi.mock("./lib/logger", () => ({
+  log: { error: mocks.logError, info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
+}));
+
+beforeEach(() => {
+  mocks.set.mockReset().mockReturnValue({ where: mocks.where });
+  mocks.where.mockReset().mockResolvedValue(undefined);
+  mocks.logError.mockReset();
+});
+
+describe("failRun", () => {
+  it("persists a failed status and retains the original server-side error", async () => {
+    const original = new Error("Failed query: Data too long for column 'pov' at row 1");
+    const message = await failRun(42, original);
+    expect(message).toContain("字段 pov 超出长度限制");
+    expect(mocks.logError).toHaveBeenCalledWith("workflow task failed", expect.objectContaining({
+      runId: 42,
+      error: original.message,
+      stack: original.stack,
+    }));
+    expect(mocks.set).toHaveBeenCalledWith(expect.objectContaining({
+      status: "failed",
+      currentStep: "任务失败",
+      error: message,
+    }));
+  });
+
+  it("keeps an explicit safe message while logging the underlying failure", async () => {
+    await failRun(7, new Error("network details"), "公开页面读取失败");
+    expect(mocks.set).toHaveBeenCalledWith(expect.objectContaining({ error: "公开页面读取失败" }));
+    expect(mocks.logError).toHaveBeenCalledWith("workflow task failed", expect.objectContaining({ error: "network details" }));
+  });
+});

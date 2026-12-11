@@ -5,11 +5,9 @@ import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 import { inspectAttr } from 'kimi-plugin-inspect-react'
 import { VitePWA } from "vite-plugin-pwa"
+import { normalizeBasePath } from "./app-path"
 
-const baseSegments = (process.env.VITE_BASE_PATH ?? process.env.APP_BASE_PATH ?? "/")
-  .split("/")
-  .filter(Boolean);
-const basePath = baseSegments.length ? `/${baseSegments.join("/")}/` : "/";
+const basePath = normalizeBasePath(process.env.VITE_BASE_PATH ?? process.env.APP_BASE_PATH);
 
 // https://vite.dev/config/
 export default defineConfig({

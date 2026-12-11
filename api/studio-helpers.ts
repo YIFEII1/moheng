@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { getDb } from "./queries/connection";
 import { chapters, novels, researchProjects, workflowRuns } from "../db/schema";
 import { aiMessage } from "./ai/provider";
+import { log } from "./lib/logger";
 
 export async function ownResearch(id: number, userId: number) {
   const row = await getDb().query.researchProjects.findFirst({ where: and(eq(researchProjects.id, id), eq(researchProjects.userId, userId)) });
@@ -58,6 +59,11 @@ export async function finishRun(id: number, summary: string, waiting = false) {
 
 export async function failRun(id: number, error: unknown, safeMessage?: string) {
   const message = safeMessage ?? aiMessage(error);
+  log.error("workflow task failed", {
+    runId: id,
+    error: error instanceof Error ? error.message : String(error),
+    stack: error instanceof Error ? error.stack : undefined,
+  });
   await getDb().update(workflowRuns).set({
     status: "failed",
     currentStep: "任务失败",
