@@ -7,7 +7,7 @@ import { getDb } from "./queries/connection";
 import { canonChanges, learningBriefs, novels, researchFindings, researchProjects, researchSources, storedFiles, visualAssets, workflowRuns } from "../db/schema";
 import { ownNovel, ownResearch } from "./studio-helpers";
 import { buildNovelContext } from "./novel-context";
-import { listModels } from "./ai-client";
+import { listModels } from "./ai/dashscope";
 import { aiMessage } from "./ai/provider";
 import { storage } from "./lib/storage";
 
