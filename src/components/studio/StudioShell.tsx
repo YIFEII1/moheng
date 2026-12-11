@@ -11,7 +11,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { LOGIN_PATH } from "@/const";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -151,8 +151,8 @@ export default function StudioShell() {
 
     <aside className="fixed bottom-0 right-0 top-16 z-30 hidden w-72 overflow-y-auto border-l bg-background p-5 xl:block"><ContextPanel /></aside>
 
-    <Sheet open={mobileOpen} onOpenChange={setMobileOpen}><SheetContent side="left" className="w-[86vw] max-w-xs p-4"><SheetHeader className="mb-6 text-left"><SheetTitle><Brand /></SheetTitle></SheetHeader><NavItems pathname={location.pathname} mobile onNavigate={() => setMobileOpen(false)} /></SheetContent></Sheet>
-    <Sheet open={contextOpen} onOpenChange={setContextOpen}><SheetContent side="right" className="w-[92vw] max-w-sm overflow-y-auto p-5"><SheetHeader className="mb-6 text-left"><SheetTitle>创作上下文</SheetTitle></SheetHeader><ContextPanel /></SheetContent></Sheet>
+    <Sheet open={mobileOpen} onOpenChange={setMobileOpen}><SheetContent side="left" className="w-[86vw] max-w-xs p-4"><SheetHeader className="mb-6 text-left"><SheetTitle><Brand /></SheetTitle><SheetDescription>前往工作台、研究中心、任务审批或系统设置。</SheetDescription></SheetHeader><NavItems pathname={location.pathname} mobile onNavigate={() => setMobileOpen(false)} /></SheetContent></Sheet>
+    <Sheet open={contextOpen} onOpenChange={setContextOpen}><SheetContent side="right" className="w-[92vw] max-w-sm overflow-y-auto p-5"><SheetHeader className="mb-6 text-left"><SheetTitle>创作上下文</SheetTitle><SheetDescription>查看当前小说定位、待审批变更与最近任务。</SheetDescription></SheetHeader><ContextPanel /></SheetContent></Sheet>
 
     <CommandDialog open={searchOpen} onOpenChange={setSearchOpen}>
       <CommandInput placeholder="搜索研究或小说项目…" />
