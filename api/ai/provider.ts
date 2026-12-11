@@ -10,7 +10,7 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 240_000;
 
 // qwen4-max 的思考与可见回答共享 max_completion_tokens。结构化任务不需要
 // 长篇推理；显式降低思考强度并为 JSON 预留空间，避免思考耗尽后返回空 content。
-const STRUCTURED_PROVIDER_OPTIONS = {
+const GENERATION_PROVIDER_OPTIONS = {
   dashscope: { max_completion_tokens: 16_384, reasoning_effort: "low" },
 } as const;
 
@@ -65,7 +65,7 @@ export async function structured<T>(system: string, prompt: string, schema: ZodT
       schema,
       maxRetries: 0,
       abortSignal: signal,
-      providerOptions: STRUCTURED_PROVIDER_OPTIONS,
+      providerOptions: GENERATION_PROVIDER_OPTIONS,
     });
     return result.object;
   } catch (error) {
@@ -83,9 +83,16 @@ export async function prose(system: string, prompt: string): Promise<string> {
       prompt,
       maxRetries: 0,
       abortSignal: signal,
-      providerOptions: { dashscope: { max_completion_tokens: 8192 } },
+      providerOptions: GENERATION_PROVIDER_OPTIONS,
     });
-    if (!result.text.trim()) throw new AiTransient("模型返回了空内容，请人工重试");
+    if (!result.text.trim()) {
+      log.error("prose model output empty", {
+        finishReason: result.finishReason,
+        modelId: result.response?.modelId,
+        usage: result.usage,
+      });
+      throw new AiTransient("模型返回了空内容，请人工重试");
+    }
     return result.text;
   } catch (error) {
     throw generationError(error, signal, timeoutMs);

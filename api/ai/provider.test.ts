@@ -40,7 +40,11 @@ describe("AI provider deadlines", () => {
   it("applies the same total deadline to prose generation", async () => {
     textMock.mockResolvedValue({ text: "候选正文" } as never);
     await expect(prose("system", "prompt")).resolves.toBe("候选正文");
-    expect(textMock.mock.calls[0][0]).toMatchObject({ maxRetries: 0, abortSignal: expect.any(AbortSignal) });
+    expect(textMock.mock.calls[0][0]).toMatchObject({
+      maxRetries: 0,
+      abortSignal: expect.any(AbortSignal),
+      providerOptions: { dashscope: { max_completion_tokens: 16_384, reasoning_effort: "low" } },
+    });
   });
 
   it("turns an aborted request into a clear terminal task error", async () => {
@@ -62,6 +66,22 @@ describe("AI provider deadlines", () => {
 });
 
 describe("AI user-facing errors", () => {
+  it("records why prose generation returned no usable text", async () => {
+    const errorLog = vi.spyOn(log, "error").mockImplementation(() => {});
+    textMock.mockResolvedValue({
+      text: "",
+      finishReason: "length",
+      response: { modelId: "qwen4-max" },
+      usage: { outputTokens: 8192 },
+    } as never);
+    await expect(prose("system", "prompt")).rejects.toThrow("模型返回了空内容");
+    expect(errorLog).toHaveBeenCalledWith("prose model output empty", {
+      finishReason: "length",
+      modelId: "qwen4-max",
+      usage: { outputTokens: 8192 },
+    });
+  });
+
   it("explains incomplete structured output without exposing a raw SDK stack", async () => {
     const error = new Error("raw SDK details");
     error.name = "AI_NoObjectGeneratedError";
