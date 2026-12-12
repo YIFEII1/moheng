@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { createRouter, authedQuery } from "./middleware";
@@ -28,7 +28,8 @@ import { structured } from "./ai/provider";
 import { buildNovelContext, contextText } from "./novel-context";
 import {
   approvalBlockReason,
-  storyBlueprintSchema,
+  chapterBlueprintSchema,
+  storyFoundationSchema,
 } from "./blueprint-contract";
 
 const characterInput = z.object({
@@ -164,13 +165,13 @@ export const novelRouter = createRouter({
         researchId: project.id,
         type: "full_story_blueprint",
         title: `完整建档《${project.title}》`,
-        step: "生成总档、人物与马甲、世界规则、剧情和首批章节合同",
+        step: "生成总档、人物与马甲、世界规则和剧情事件",
       });
       try {
         const result = await structured(
-          "你是长篇小说总策划与设定档案员。根据研究候选一次性生成可直接供作者审批的完整原创项目，不留“待补充”，不要只给建议。所有人物、规则、剧情与章节彼此一致；所有输出仍是候选，不是正史。人物要有可行动目标、创伤或恐惧、内在需求、错误信念、秘密、知识边界和可复用外貌锚点。世界规则必须有能力或资源的代价、限制及至少三项社会影响。若创意含马甲、分身或多重身份，必须为主要马甲分别建档，role 以“马甲·领域”命名；state 写明公开身份、事业资源与曝光风险，knowledge 写明谁知道本体关系，secret 写明身份隔离信息。没有马甲创意时不得硬加。章节只写规划不写正文，每章 plan 必须依次包含【场景节拍】【情绪弧线】【尝试—失败—选择—代价】【伏笔种植或回收】【POV禁止信息】，各章不能重复同一种胜利流程。不得复制现有作品专名、表达、独特设定或桥段组合。",
-          `请把以下研究候选发展成完整小说项目。控制输出密度：人物每项通常 60—180 字；世界规则每条 120—240 字；每章合同 300—650 字；事件每条 80—180 字。生成 5—8 份人物或马甲档案、6—8 条世界规则、6—10 个因果事件和首批 6—8 章完整章节合同。章节必须形成连续升级的开篇小弧线，并在末章留下能推动下一弧线的钩子。\n\n研究主题：${project.title}\n研究目标：${project.goal}\n题材研判：${project.genre}\n目标读者：${project.audience}\n研究报告：\n${brief.report}\n可采用原则：\n${brief.principles}\n禁区：\n${brief.avoidances}`,
-          storyBlueprintSchema
+          "你是长篇小说总策划与设定档案员。根据研究候选生成可直接供作者审批的原创基础档案，不留“待补充”，不要只给建议。本阶段不生成章节。所有人物、规则与剧情彼此一致；所有输出仍是候选，不是正史。人物要有可行动目标、创伤或恐惧、内在需求、错误信念、秘密、知识边界和可复用外貌锚点。世界规则必须有能力或资源的代价、限制及至少三项社会影响。若创意含马甲、分身或多重身份，必须为主要马甲分别建档，role 以“马甲·领域”命名；state 写明公开身份、事业资源与曝光风险，knowledge 写明谁知道本体关系，secret 写明身份隔离信息。没有马甲创意时不得硬加。不得复制现有作品专名、表达、独特设定或桥段组合。",
+          `请把以下研究候选发展成完整小说基础档案。控制输出密度：人物每项通常 60—160 字；世界规则每条 120—220 字；事件每条 80—160 字。生成 5—8 份人物或马甲档案、6—8 条世界规则和 6—10 个因果事件。事件要覆盖开局、升级、代价结算与下一阶段钩子，供下一阶段生成章节合同。\n\n研究主题：${project.title}\n研究目标：${project.goal}\n题材研判：${project.genre}\n目标读者：${project.audience}\n研究报告：\n${brief.report}\n可采用原则：\n${brief.principles}\n禁区：\n${brief.avoidances}`,
+          storyFoundationSchema
         );
         const names = result.characters.map(character => character.name);
         if (new Set(names).size !== names.length)
@@ -211,11 +212,114 @@ export const novelRouter = createRouter({
               status: "candidate" as const,
             }))
           );
+          await tx.insert(plotEvents).values(
+            result.plotEvents.map(event => ({
+              ...event,
+              novelId: novel.id,
+              chapterId: null,
+              userId: ctx.user.id,
+            }))
+          );
+          return novel.id;
+        });
+        await getDb()
+          .update(workflowRuns)
+          .set({ novelId, title: `完整建档《${result.title}》` })
+          .where(eq(workflowRuns.id, runId));
+        await finishRun(
+          runId,
+          `基础候选档案已保存：${result.characters.length} 份人物/马甲、${result.worldRules.length} 条规则、${result.plotEvents.length} 个事件；可继续生成首批章节合同`
+        );
+        return {
+          id: novelId,
+          existing: false,
+          characterCount: result.characters.length,
+          ruleCount: result.worldRules.length,
+          chapterCount: 0,
+          eventCount: result.plotEvents.length,
+        };
+      } catch (error) {
+        const message = await failRun(runId, error);
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
+      }
+    }),
+
+  completeFullProject: authedQuery
+    .input(z.object({ novelId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const context = await buildNovelContext(input.novelId, ctx.user.id);
+      if (context.chapters.length) {
+        if (context.chapters.every(chapter => chapter.plan.trim())) {
+          const events = await getDb()
+            .select({ id: plotEvents.id })
+            .from(plotEvents)
+            .where(
+              and(
+                eq(plotEvents.novelId, input.novelId),
+                eq(plotEvents.userId, ctx.user.id)
+              )
+            );
+          return {
+            id: input.novelId,
+            existing: true,
+            characterCount: context.people.length,
+            ruleCount: context.rules.length,
+            chapterCount: context.chapters.length,
+            eventCount: events.length,
+          };
+        }
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "已有章节但合同不完整，请先检查现有章节，避免重复创建",
+        });
+      }
+      const events = await getDb()
+        .select()
+        .from(plotEvents)
+        .where(
+          and(
+            eq(plotEvents.novelId, input.novelId),
+            eq(plotEvents.userId, ctx.user.id)
+          )
+        )
+        .orderBy(asc(plotEvents.id));
+      if (!context.people.length || !context.rules.length || !events.length) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "基础档案不完整，请从研究详情页恢复完整建档",
+        });
+      }
+      const runId = await startRun({
+        userId: ctx.user.id,
+        researchId: context.novel.researchId ?? undefined,
+        novelId: context.novel.id,
+        type: "chapter_blueprint",
+        title: `首批章节合同《${context.novel.title}》`,
+        step: "根据已保存基础档案生成六章完整合同",
+      });
+      try {
+        const result = await structured(
+          "你是长篇小说开篇主编。只生成六章章节规划，不写正文，不修改已有总档、人物、马甲、世界规则或事件。每章 plan 必须依次包含【场景节拍】【情绪弧线】【尝试—失败—选择—代价】【伏笔种植或回收】【POV禁止信息】，各章不能重复同一种胜利流程。六章形成连续升级的开篇小弧线，并在末章留下推动下一弧线的钩子。尊重马甲公开身份、知识边界与曝光风险；不得复制现有作品专名、表达、独特设定或桥段组合。",
+          `请基于以下已保存候选生成恰好六章完整合同。每章摘要 80—160 字，plan 260—450 字，hook 30—100 字，POV 不超过 120 字，目标字数 1800—5000。保持事件因果与身份知识边界，不得引入需要作者另行补表的关键设定。\n\n${JSON.stringify({ 创作总档: context.novel, 研究原则: context.brief ? { principles: context.brief.principles, avoidances: context.brief.avoidances } : null, 人物与马甲: context.people, 世界规则: context.rules, 剧情事件: events }, null, 2)}`,
+          chapterBlueprintSchema
+        );
+        await getDb().transaction(async tx => {
+          const current = await tx
+            .select({ id: chapters.id })
+            .from(chapters)
+            .where(
+              and(
+                eq(chapters.novelId, input.novelId),
+                eq(chapters.userId, ctx.user.id)
+              )
+            );
+          if (current.length)
+            throw new Error("章节已在另一任务中创建，本次未重复入库");
           for (const [index, chapter] of result.chapters.entries()) {
             const [createdChapter] = await tx
               .insert(chapters)
               .values({
-                novelId: novel.id,
+                novelId: input.novelId,
                 userId: ctx.user.id,
                 number: index + 1,
                 title: chapter.title,
@@ -237,32 +341,19 @@ export const novelRouter = createRouter({
               changeNote: "AI 完整章节规划候选，等待总审批",
             });
           }
-          await tx.insert(plotEvents).values(
-            result.plotEvents.map(event => ({
-              ...event,
-              novelId: novel.id,
-              chapterId: null,
-              userId: ctx.user.id,
-            }))
-          );
-          return novel.id;
         });
-        await getDb()
-          .update(workflowRuns)
-          .set({ novelId, title: `完整建档《${result.title}》` })
-          .where(eq(workflowRuns.id, runId));
         await finishRun(
           runId,
-          `完整候选档案已生成：${result.characters.length} 份人物/马甲、${result.worldRules.length} 条规则、${result.plotEvents.length} 个事件、${result.chapters.length} 章规划；等待作者总审批`,
+          "六章完整合同已保存，整套候选档案等待作者总审批",
           true
         );
         return {
-          id: novelId,
+          id: input.novelId,
           existing: false,
-          characterCount: result.characters.length,
-          ruleCount: result.worldRules.length,
+          characterCount: context.people.length,
+          ruleCount: context.rules.length,
           chapterCount: result.chapters.length,
-          eventCount: result.plotEvents.length,
+          eventCount: events.length,
         };
       } catch (error) {
         const message = await failRun(runId, error);
@@ -299,7 +390,10 @@ export const novelRouter = createRouter({
         where: and(
           eq(workflowRuns.novelId, novel.id),
           eq(workflowRuns.userId, ctx.user.id),
-          eq(workflowRuns.type, "full_story_blueprint"),
+          inArray(workflowRuns.type, [
+            "full_story_blueprint",
+            "chapter_blueprint",
+          ]),
           eq(workflowRuns.status, "waiting_approval")
         ),
         orderBy: desc(workflowRuns.id),
@@ -514,26 +608,22 @@ export const novelRouter = createRouter({
           })
         );
         await getDb().transaction(async tx => {
-          await tx
-            .insert(characters)
-            .values(
-              result.characters.map(c => ({
-                ...c,
-                novelId: input.novelId,
-                userId: ctx.user.id,
-                status: "candidate" as const,
-              }))
-            );
-          await tx
-            .insert(worldRules)
-            .values(
-              result.worldRules.map(r => ({
-                ...r,
-                novelId: input.novelId,
-                userId: ctx.user.id,
-                status: "candidate" as const,
-              }))
-            );
+          await tx.insert(characters).values(
+            result.characters.map(c => ({
+              ...c,
+              novelId: input.novelId,
+              userId: ctx.user.id,
+              status: "candidate" as const,
+            }))
+          );
+          await tx.insert(worldRules).values(
+            result.worldRules.map(r => ({
+              ...r,
+              novelId: input.novelId,
+              userId: ctx.user.id,
+              status: "candidate" as const,
+            }))
+          );
         });
         await finishRun(
           runId,
@@ -654,16 +744,14 @@ export const novelRouter = createRouter({
           hook: "",
         })
         .$returningId();
-      await getDb()
-        .insert(chapterVersions)
-        .values({
-          chapterId: created.id,
-          userId: ctx.user.id,
-          version: 1,
-          content: "",
-          plan: "",
-          changeNote: "创建章节",
-        });
+      await getDb().insert(chapterVersions).values({
+        chapterId: created.id,
+        userId: ctx.user.id,
+        version: 1,
+        content: "",
+        plan: "",
+        changeNote: "创建章节",
+      });
       return created;
     }),
 });

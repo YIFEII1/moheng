@@ -23,7 +23,7 @@ export const ideaResearchSchema = z.object({
     .max(8),
 });
 
-export const storyBlueprintSchema = z.object({
+export const storyFoundationSchema = z.object({
   title: z.string().trim().min(2).max(180),
   genre: z.string().trim().min(1).max(80),
   audience: z.string().trim().min(2).max(180),
@@ -69,6 +69,9 @@ export const storyBlueprintSchema = z.object({
     )
     .min(6)
     .max(10),
+});
+
+export const chapterBlueprintSchema = z.object({
   chapters: z
     .array(
       z.object({
@@ -80,8 +83,7 @@ export const storyBlueprintSchema = z.object({
         wordTarget: z.number().int().min(1800).max(5000),
       })
     )
-    .min(6)
-    .max(8),
+    .length(6),
 });
 
 export function approvalBlockReason(input: {

@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 
-type Stage = "idle" | "research" | "blueprint";
+type Stage = "idle" | "research" | "blueprint" | "chapters";
 
 export function IdeaLaunchDialog({
   triggerLabel = "创意自动建档",
@@ -32,10 +32,12 @@ export function IdeaLaunchDialog({
   const [stage, setStage] = useState<Stage>("idle");
   const [researchId, setResearchId] = useState<number | null>(null);
   const [briefId, setBriefId] = useState<number | null>(null);
+  const [novelId, setNovelId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const createProject = trpc.research.createFromIdea.useMutation();
   const develop = trpc.research.developIdea.useMutation();
   const createBlueprint = trpc.novel.createFullProject.useMutation();
+  const completeBlueprint = trpc.novel.completeFullProject.useMutation();
   const busy = stage !== "idle";
 
   async function launch() {
@@ -57,10 +59,17 @@ export function IdeaLaunchDialog({
         currentBriefId = researched.briefId;
         setBriefId(researched.briefId);
       }
-      setStage("blueprint");
-      const novel = await createBlueprint.mutateAsync({
-        learningBriefId: currentBriefId,
-      });
+      let currentNovelId = novelId;
+      if (!currentNovelId) {
+        setStage("blueprint");
+        const novel = await createBlueprint.mutateAsync({
+          learningBriefId: currentBriefId,
+        });
+        currentNovelId = novel.id;
+        setNovelId(novel.id);
+      }
+      setStage("chapters");
+      await completeBlueprint.mutateAsync({ novelId: currentNovelId });
       await Promise.all([
         utils.research.list.invalidate(),
         utils.novel.list.invalidate(),
@@ -72,7 +81,8 @@ export function IdeaLaunchDialog({
       setStage("idle");
       setResearchId(null);
       setBriefId(null);
-      navigate(`/novels/${novel.id}/overview`);
+      setNovelId(null);
+      navigate(`/novels/${currentNovelId}/overview`);
     } catch (cause) {
       setStage("idle");
       setError(
@@ -163,7 +173,9 @@ export function IdeaLaunchDialog({
               <p className="font-medium">
                 {stage === "research"
                   ? "正在研究创意，研判题材、卖点与可持续冲突"
-                  : "研究已完成，正在自动创建总档、人物/马甲、世界规则与章节合同"}
+                  : stage === "blueprint"
+                    ? "研究已完成，正在创建总档、人物/马甲、世界规则与剧情事件"
+                    : "基础档案已保存，正在生成首批六章完整合同"}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
                 每一步都会保存，失败后可从断点继续，不会自动重复计费。
@@ -177,16 +189,28 @@ export function IdeaLaunchDialog({
             role="alert"
           >
             <p className="text-destructive">{error}</p>
-            {researchId && (
-              <Link
-                to={`/research/${researchId}`}
-                className="inline-flex items-center gap-1 text-primary underline underline-offset-4"
-                onClick={() => setOpen(false)}
-              >
-                查看已保存的研究与任务记录
-                <ArrowRight className="h-3 w-3" />
-              </Link>
-            )}
+            <div className="flex flex-wrap gap-4">
+              {researchId && (
+                <Link
+                  to={`/research/${researchId}`}
+                  className="inline-flex items-center gap-1 text-primary underline underline-offset-4"
+                  onClick={() => setOpen(false)}
+                >
+                  查看已保存的研究与任务记录
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              )}
+              {novelId && (
+                <Link
+                  to={`/novels/${novelId}/overview`}
+                  className="inline-flex items-center gap-1 text-primary underline underline-offset-4"
+                  onClick={() => setOpen(false)}
+                >
+                  查看已保存的基础档案
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              )}
+            </div>
           </div>
         )}
         <Button

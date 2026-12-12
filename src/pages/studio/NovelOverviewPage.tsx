@@ -80,6 +80,11 @@ export default function NovelOverviewPage() {
       data.brief?.status === "draft" ||
       data.people.some(person => person.status === "candidate") ||
       data.rules.some(rule => rule.status === "candidate"));
+  const archivesComplete =
+    data.people.length > 0 &&
+    data.rules.length > 0 &&
+    data.chapters.length > 0 &&
+    data.chapters.every(chapter => chapter.plan.trim());
   const next = needsApproval
     ? { path: "characters", label: "逐项检查候选档案" }
     : !data.people.length
@@ -124,26 +129,41 @@ export default function NovelOverviewPage() {
                 </span>
               </div>
               <h2 className="mt-3 font-literary text-2xl font-semibold">
-                整套候选档案已生成，等待你的总审批
+                {archivesComplete
+                  ? "整套候选档案已生成，等待你的总审批"
+                  : "基础档案已保存，继续生成章节合同后即可审批"}
               </h2>
               <p className="mt-2 text-sm leading-7 text-muted-foreground">
                 先进入下方各区检查或修改。确认方向无误后一次批准，人物、马甲、世界规则与研究简报会统一生效，AI
                 候选正文随即解锁。
               </p>
             </div>
-            <Button
-              size="lg"
-              className="min-h-12 shrink-0"
-              disabled={approve.isPending}
-              onClick={() => approve.mutate({ novelId: novel.id })}
-            >
-              {approve.isPending ? (
-                <LoaderCircle className="animate-spin" />
-              ) : (
-                <CheckCheck />
-              )}
-              {approve.isPending ? "正在批准整套档案…" : "批准档案并开始创作"}
-            </Button>
+            {archivesComplete ? (
+              <Button
+                size="lg"
+                className="min-h-12 shrink-0"
+                disabled={approve.isPending}
+                onClick={() => approve.mutate({ novelId: novel.id })}
+              >
+                {approve.isPending ? (
+                  <LoaderCircle className="animate-spin" />
+                ) : (
+                  <CheckCheck />
+                )}
+                {approve.isPending ? "正在批准整套档案…" : "批准档案并开始创作"}
+              </Button>
+            ) : novel.researchId ? (
+              <Link to={`/research/${novel.researchId}`}>
+                <Button size="lg" variant="outline" className="min-h-12">
+                  返回研究详情续跑
+                  <ArrowRight />
+                </Button>
+              </Link>
+            ) : (
+              <Button size="lg" className="min-h-12" disabled>
+                档案尚未补齐
+              </Button>
+            )}
           </div>
           <div className="mt-6 grid grid-cols-2 border-t md:grid-cols-4">
             {reviewLinks.map(item => (

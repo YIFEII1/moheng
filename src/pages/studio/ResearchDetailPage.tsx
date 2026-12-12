@@ -80,15 +80,21 @@ export default function ResearchDetailPage() {
     },
     onError: error => toast.error(error.message),
   });
-  const createNovel = trpc.novel.createFullProject.useMutation({
+  const completeNovel = trpc.novel.completeFullProject.useMutation({
     onSuccess: async result => {
       await invalidate();
-      toast.success(
-        result.existing
-          ? "已打开关联小说档案"
-          : "总档、人物、规则、剧情和章节合同已全部生成，请总审批"
-      );
+      toast.success("总档、人物、规则、剧情和六章合同已全部生成，请总审批");
       navigate(`/novels/${result.id}/overview`);
+    },
+    onError: error => {
+      toast.error(error.message);
+      void invalidate();
+    },
+  });
+  const createNovel = trpc.novel.createFullProject.useMutation({
+    onSuccess: result => {
+      toast.success("基础档案已保存，正在自动生成六章合同");
+      completeNovel.mutate({ novelId: result.id });
     },
     onError: error => {
       toast.error(error.message);
@@ -181,7 +187,8 @@ export default function ResearchDetailPage() {
   const isIdeaProject = sources.some(
     source => source.permissionStatus === "original_idea"
   );
-  const automaticPending = developIdea.isPending || createNovel.isPending;
+  const automaticPending =
+    developIdea.isPending || createNovel.isPending || completeNovel.isPending;
   const startAutomatic = () => {
     if (briefs[0]) createNovel.mutate({ learningBriefId: briefs[0].id });
     else developIdea.mutate({ researchId: id });
