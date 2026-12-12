@@ -4,171 +4,666 @@ import { z } from "zod";
 import { createRouter, authedQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import {
-  canonChanges, chapters, chapterVersions, characters, draftCandidates,
-  learningBriefs, novels, plotEvents, visualAssets, worldRules,
+  canonChanges,
+  chapters,
+  chapterVersions,
+  characters,
+  draftCandidates,
+  learningBriefs,
+  novels,
+  plotEvents,
+  researchFindings,
+  visualAssets,
+  workflowRuns,
+  worldRules,
 } from "../db/schema";
-import { failRun, finishRun, ownNovel, ownResearch, startRun } from "./studio-helpers";
+import {
+  failRun,
+  finishRun,
+  ownNovel,
+  ownResearch,
+  startRun,
+} from "./studio-helpers";
 import { structured } from "./ai/provider";
 import { buildNovelContext, contextText } from "./novel-context";
+import {
+  approvalBlockReason,
+  storyBlueprintSchema,
+} from "./blueprint-contract";
 
 const characterInput = z.object({
-  novelId: z.number().int().positive(), id: z.number().int().positive().optional(),
-  name: z.string().trim().min(1).max(120), role: z.string().trim().min(1).max(120),
-  goal: z.string().default(""), fear: z.string().default(""), secret: z.string().default(""),
-  personality: z.string().default(""), appearance: z.string().default(""),
-  knowledge: z.string().default(""), state: z.string().default(""),
+  novelId: z.number().int().positive(),
+  id: z.number().int().positive().optional(),
+  name: z.string().trim().min(1).max(120),
+  role: z.string().trim().min(1).max(120),
+  goal: z.string().default(""),
+  fear: z.string().default(""),
+  secret: z.string().default(""),
+  personality: z.string().default(""),
+  appearance: z.string().default(""),
+  knowledge: z.string().default(""),
+  state: z.string().default(""),
   status: z.enum(["candidate", "confirmed"]).default("confirmed"),
 });
 
 export const novelRouter = createRouter({
   list: authedQuery.query(async ({ ctx }) => {
     const [rows, chapterRows] = await Promise.all([
-      getDb().select().from(novels).where(eq(novels.userId, ctx.user.id)).orderBy(desc(novels.updatedAt)),
+      getDb()
+        .select()
+        .from(novels)
+        .where(eq(novels.userId, ctx.user.id))
+        .orderBy(desc(novels.updatedAt)),
       getDb().select().from(chapters).where(eq(chapters.userId, ctx.user.id)),
     ]);
-    return rows.map((novel) => ({ ...novel,
-      chapterCount: chapterRows.filter((c) => c.novelId === novel.id).length,
-      approvedCount: chapterRows.filter((c) => c.novelId === novel.id && c.status === "approved").length,
+    return rows.map(novel => ({
+      ...novel,
+      chapterCount: chapterRows.filter(c => c.novelId === novel.id).length,
+      approvedCount: chapterRows.filter(
+        c => c.novelId === novel.id && c.status === "approved"
+      ).length,
     }));
   }),
 
-  detail: authedQuery.input(z.object({ id: z.number().int().positive() })).query(async ({ ctx, input }) => {
-    const context = await buildNovelContext(input.id, ctx.user.id);
-    const [versions, drafts, changes, events, visuals] = await Promise.all([
-      getDb().select().from(chapterVersions).where(eq(chapterVersions.userId, ctx.user.id)).orderBy(desc(chapterVersions.createdAt)),
-      getDb().select().from(draftCandidates).where(eq(draftCandidates.userId, ctx.user.id)).orderBy(desc(draftCandidates.createdAt)),
-      getDb().select().from(canonChanges).where(and(eq(canonChanges.novelId, input.id), eq(canonChanges.userId, ctx.user.id))).orderBy(desc(canonChanges.createdAt)),
-      getDb().select().from(plotEvents).where(and(eq(plotEvents.novelId, input.id), eq(plotEvents.userId, ctx.user.id))).orderBy(asc(plotEvents.id)),
-      getDb().select().from(visualAssets).where(and(eq(visualAssets.novelId, input.id), eq(visualAssets.userId, ctx.user.id))).orderBy(desc(visualAssets.updatedAt)),
-    ]);
-    return { ...context, versions, drafts, changes, events, visuals };
-  }),
+  detail: authedQuery
+    .input(z.object({ id: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const context = await buildNovelContext(input.id, ctx.user.id);
+      const [versions, drafts, changes, events, visuals] = await Promise.all([
+        getDb()
+          .select()
+          .from(chapterVersions)
+          .where(eq(chapterVersions.userId, ctx.user.id))
+          .orderBy(desc(chapterVersions.createdAt)),
+        getDb()
+          .select()
+          .from(draftCandidates)
+          .where(eq(draftCandidates.userId, ctx.user.id))
+          .orderBy(desc(draftCandidates.createdAt)),
+        getDb()
+          .select()
+          .from(canonChanges)
+          .where(
+            and(
+              eq(canonChanges.novelId, input.id),
+              eq(canonChanges.userId, ctx.user.id)
+            )
+          )
+          .orderBy(desc(canonChanges.createdAt)),
+        getDb()
+          .select()
+          .from(plotEvents)
+          .where(
+            and(
+              eq(plotEvents.novelId, input.id),
+              eq(plotEvents.userId, ctx.user.id)
+            )
+          )
+          .orderBy(asc(plotEvents.id)),
+        getDb()
+          .select()
+          .from(visualAssets)
+          .where(
+            and(
+              eq(visualAssets.novelId, input.id),
+              eq(visualAssets.userId, ctx.user.id)
+            )
+          )
+          .orderBy(desc(visualAssets.updatedAt)),
+      ]);
+      return { ...context, versions, drafts, changes, events, visuals };
+    }),
 
-  createFromBrief: authedQuery.input(z.object({
-    learningBriefId: z.number().int().positive(), title: z.string().trim().min(2).max(180),
-    genre: z.string().trim().min(1).max(80), audience: z.string().trim().min(2).max(180),
-  })).mutation(async ({ ctx, input }) => {
-    const brief = await getDb().query.learningBriefs.findFirst({ where: and(eq(learningBriefs.id, input.learningBriefId), eq(learningBriefs.userId, ctx.user.id)) });
-    if (!brief) throw new TRPCError({ code: "NOT_FOUND", message: "学习简报不存在" });
-    await ownResearch(brief.researchId, ctx.user.id);
-    const runId = await startRun({ userId: ctx.user.id, researchId: brief.researchId, type: "creative_positioning", title: `创建《${input.title}》`, step: "研究结论转化为原创创作定位" });
-    try {
-      const result = await structured(
-        "你是小说创意策划。研究简报只提供叙事机制，不得复制参考作品的专名、独特设定、情节组合或表达。输出必须能指导后续人物与章节生产。",
-        `书名：${input.title}\n题材：${input.genre}\n目标读者：${input.audience}\n学习原则：\n${brief.principles}\n禁区：\n${brief.avoidances}\n研究报告：\n${brief.report}`,
-        z.object({ logline: z.string().max(4000), promise: z.string().max(4000), conflict: z.string().max(4000), style: z.string().max(4000), originalityBoundary: z.string().max(4000) }),
-      );
-      const [created] = await getDb().insert(novels).values({
-        userId: ctx.user.id, researchId: brief.researchId, learningBriefId: brief.id,
-        title: input.title, genre: input.genre, audience: input.audience, ...result,
-      }).$returningId();
-      await finishRun(runId, "原创创作定位已确认到项目，可继续生成设定候选");
-      return { id: created.id, runId };
-    } catch (error) {
-      const message = await failRun(runId, error);
-      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
-    }
-  }),
-
-  createBlank: authedQuery.input(z.object({
-    title: z.string().trim().min(2).max(180), genre: z.string().trim().min(1).max(80),
-    logline: z.string().trim().min(5).max(2000), audience: z.string().trim().min(2).max(180).default("中文类型小说读者"),
-  })).mutation(async ({ ctx, input }) => {
-    const [created] = await getDb().insert(novels).values({
-      userId: ctx.user.id, researchId: null, learningBriefId: null, title: input.title, genre: input.genre,
-      logline: input.logline, audience: input.audience, promise: "由作者继续明确", conflict: "由作者继续明确",
-      style: "清晰、连贯、尊重人物动机", originalityBoundary: "不复制现有作品表达与独特设定",
-    }).$returningId();
-    return created;
-  }),
-
-  update: authedQuery.input(z.object({
-    id: z.number().int().positive(), title: z.string().trim().min(2).max(180),
-    genre: z.string().trim().min(1).max(80), logline: z.string().max(4000),
-    audience: z.string().max(180), promise: z.string().max(4000), conflict: z.string().max(4000),
-    style: z.string().max(4000), originalityBoundary: z.string().max(4000),
-    status: z.enum(["planning", "writing", "completed", "archived"]),
-  })).mutation(async ({ ctx, input }) => {
-    await ownNovel(input.id, ctx.user.id);
-    const { id, ...values } = input;
-    await getDb().update(novels).set(values).where(eq(novels.id, id));
-    return { ok: true };
-  }),
-
-  generateBible: authedQuery.input(z.object({ novelId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
-    const context = await buildNovelContext(input.novelId, ctx.user.id);
-    const runId = await startRun({ userId: ctx.user.id, researchId: context.novel.researchId ?? undefined, novelId: input.novelId, type: "story_bible", title: `设计《${context.novel.title}》设定`, step: "生成人物与世界规则候选" });
-    try {
-      const result = await structured(
-        "你是小说设定设计师。所有输出都是候选，不可视为正史。人物要有可行动目标、恐惧、秘密、知识边界与可复用外貌锚点；世界规则必须可检验。不得模仿具体作品表达。",
-        contextText(context),
-        z.object({
-          characters: z.array(z.object({ name: z.string().max(120), role: z.string().max(120), goal: z.string().max(10_000), fear: z.string().max(10_000), secret: z.string().max(10_000), personality: z.string().max(10_000), appearance: z.string().max(20_000), knowledge: z.string().max(20_000), state: z.string().max(20_000) })).min(2).max(5),
-          worldRules: z.array(z.object({ title: z.string().max(180), category: z.string().max(100), content: z.string().max(10_000) })).min(3).max(6),
-        }),
-      );
-      await getDb().transaction(async (tx) => {
-        await tx.insert(characters).values(result.characters.map((c) => ({ ...c, novelId: input.novelId, userId: ctx.user.id, status: "candidate" as const })));
-        await tx.insert(worldRules).values(result.worldRules.map((r) => ({ ...r, novelId: input.novelId, userId: ctx.user.id, status: "candidate" as const })));
+  createFullProject: authedQuery
+    .input(
+      z.object({
+        learningBriefId: z.number().int().positive(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const existing = await getDb().query.novels.findFirst({
+        where: and(
+          eq(novels.learningBriefId, input.learningBriefId),
+          eq(novels.userId, ctx.user.id)
+        ),
+        orderBy: desc(novels.id),
       });
-      await finishRun(runId, `生成 ${result.characters.length} 个人物候选、${result.worldRules.length} 条规则候选`, true);
-      return { runId, characterCount: result.characters.length, ruleCount: result.worldRules.length };
-    } catch (error) {
-      const message = await failRun(runId, error);
-      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
-    }
-  }),
+      if (existing) {
+        const [context, events] = await Promise.all([
+          buildNovelContext(existing.id, ctx.user.id),
+          getDb()
+            .select({ id: plotEvents.id })
+            .from(plotEvents)
+            .where(
+              and(
+                eq(plotEvents.novelId, existing.id),
+                eq(plotEvents.userId, ctx.user.id)
+              )
+            ),
+        ]);
+        return {
+          id: existing.id,
+          existing: true,
+          characterCount: context.people.length,
+          ruleCount: context.rules.length,
+          chapterCount: context.chapters.length,
+          eventCount: events.length,
+        };
+      }
+      const brief = await getDb().query.learningBriefs.findFirst({
+        where: and(
+          eq(learningBriefs.id, input.learningBriefId),
+          eq(learningBriefs.userId, ctx.user.id)
+        ),
+      });
+      if (!brief)
+        throw new TRPCError({ code: "NOT_FOUND", message: "研究简报不存在" });
+      const project = await ownResearch(brief.researchId, ctx.user.id);
+      const runId = await startRun({
+        userId: ctx.user.id,
+        researchId: project.id,
+        type: "full_story_blueprint",
+        title: `完整建档《${project.title}》`,
+        step: "生成总档、人物与马甲、世界规则、剧情和首批章节合同",
+      });
+      try {
+        const result = await structured(
+          "你是长篇小说总策划与设定档案员。根据研究候选一次性生成可直接供作者审批的完整原创项目，不留“待补充”，不要只给建议。所有人物、规则、剧情与章节彼此一致；所有输出仍是候选，不是正史。人物要有可行动目标、创伤或恐惧、内在需求、错误信念、秘密、知识边界和可复用外貌锚点。世界规则必须有能力或资源的代价、限制及至少三项社会影响。若创意含马甲、分身或多重身份，必须为主要马甲分别建档，role 以“马甲·领域”命名；state 写明公开身份、事业资源与曝光风险，knowledge 写明谁知道本体关系，secret 写明身份隔离信息。没有马甲创意时不得硬加。章节只写规划不写正文，每章 plan 必须依次包含【场景节拍】【情绪弧线】【尝试—失败—选择—代价】【伏笔种植或回收】【POV禁止信息】，各章不能重复同一种胜利流程。不得复制现有作品专名、表达、独特设定或桥段组合。",
+          `请把以下研究候选发展成完整小说项目。控制输出密度：人物每项通常 60—180 字；世界规则每条 120—240 字；每章合同 300—650 字；事件每条 80—180 字。生成 5—8 份人物或马甲档案、6—8 条世界规则、6—10 个因果事件和首批 6—8 章完整章节合同。章节必须形成连续升级的开篇小弧线，并在末章留下能推动下一弧线的钩子。\n\n研究主题：${project.title}\n研究目标：${project.goal}\n题材研判：${project.genre}\n目标读者：${project.audience}\n研究报告：\n${brief.report}\n可采用原则：\n${brief.principles}\n禁区：\n${brief.avoidances}`,
+          storyBlueprintSchema
+        );
+        const names = result.characters.map(character => character.name);
+        if (new Set(names).size !== names.length)
+          throw new Error(
+            "生成档案中的人物或马甲名称重复，为避免身份混淆，本次未入库"
+          );
+        const novelId = await getDb().transaction(async tx => {
+          const [novel] = await tx
+            .insert(novels)
+            .values({
+              userId: ctx.user.id,
+              researchId: project.id,
+              learningBriefId: brief.id,
+              title: result.title,
+              genre: result.genre,
+              audience: result.audience,
+              logline: result.logline,
+              promise: result.promise,
+              conflict: result.conflict,
+              style: result.style,
+              originalityBoundary: result.originalityBoundary,
+              status: "planning",
+            })
+            .$returningId();
+          await tx.insert(characters).values(
+            result.characters.map(character => ({
+              ...character,
+              novelId: novel.id,
+              userId: ctx.user.id,
+              status: "candidate" as const,
+            }))
+          );
+          await tx.insert(worldRules).values(
+            result.worldRules.map(rule => ({
+              ...rule,
+              novelId: novel.id,
+              userId: ctx.user.id,
+              status: "candidate" as const,
+            }))
+          );
+          for (const [index, chapter] of result.chapters.entries()) {
+            const [createdChapter] = await tx
+              .insert(chapters)
+              .values({
+                novelId: novel.id,
+                userId: ctx.user.id,
+                number: index + 1,
+                title: chapter.title,
+                summary: chapter.summary,
+                plan: chapter.plan,
+                content: "",
+                pov: chapter.pov,
+                hook: chapter.hook,
+                wordTarget: chapter.wordTarget,
+                status: "planned",
+              })
+              .$returningId();
+            await tx.insert(chapterVersions).values({
+              chapterId: createdChapter.id,
+              userId: ctx.user.id,
+              version: 1,
+              content: "",
+              plan: chapter.plan,
+              changeNote: "AI 完整章节规划候选，等待总审批",
+            });
+          }
+          await tx.insert(plotEvents).values(
+            result.plotEvents.map(event => ({
+              ...event,
+              novelId: novel.id,
+              chapterId: null,
+              userId: ctx.user.id,
+            }))
+          );
+          return novel.id;
+        });
+        await getDb()
+          .update(workflowRuns)
+          .set({ novelId, title: `完整建档《${result.title}》` })
+          .where(eq(workflowRuns.id, runId));
+        await finishRun(
+          runId,
+          `完整候选档案已生成：${result.characters.length} 份人物/马甲、${result.worldRules.length} 条规则、${result.plotEvents.length} 个事件、${result.chapters.length} 章规划；等待作者总审批`,
+          true
+        );
+        return {
+          id: novelId,
+          existing: false,
+          characterCount: result.characters.length,
+          ruleCount: result.worldRules.length,
+          chapterCount: result.chapters.length,
+          eventCount: result.plotEvents.length,
+        };
+      } catch (error) {
+        const message = await failRun(runId, error);
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
+      }
+    }),
 
-  saveCharacter: authedQuery.input(characterInput).mutation(async ({ ctx, input }) => {
-    await ownNovel(input.novelId, ctx.user.id);
-    const { id, ...values } = input;
-    if (id) {
-      const existing = await getDb().query.characters.findFirst({ where: and(eq(characters.id, id), eq(characters.userId, ctx.user.id)) });
-      if (!existing || existing.novelId !== input.novelId) throw new TRPCError({ code: "NOT_FOUND" });
-      await getDb().update(characters).set(values).where(eq(characters.id, id));
-      return { id };
-    }
-    const [created] = await getDb().insert(characters).values({ ...values, userId: ctx.user.id }).$returningId();
-    return created;
-  }),
+  approveBlueprint: authedQuery
+    .input(
+      z.object({
+        novelId: z.number().int().positive(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const novel = await ownNovel(input.novelId, ctx.user.id);
+      const context = await buildNovelContext(novel.id, ctx.user.id);
+      const hasUnapprovedArchives =
+        novel.status === "planning" ||
+        context.brief?.status === "draft" ||
+        context.people.some(person => person.status === "candidate") ||
+        context.rules.some(rule => rule.status === "candidate");
+      if (!hasUnapprovedArchives) return { ok: true, alreadyApproved: true };
+      const blocked = approvalBlockReason({
+        characterCount: context.people.length,
+        ruleCount: context.rules.length,
+        chapterCount: context.chapters.length,
+        chaptersWithPlan: context.chapters.filter(chapter =>
+          chapter.plan.trim()
+        ).length,
+      });
+      if (blocked)
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: blocked });
+      const waitingRun = await getDb().query.workflowRuns.findFirst({
+        where: and(
+          eq(workflowRuns.novelId, novel.id),
+          eq(workflowRuns.userId, ctx.user.id),
+          eq(workflowRuns.type, "full_story_blueprint"),
+          eq(workflowRuns.status, "waiting_approval")
+        ),
+        orderBy: desc(workflowRuns.id),
+      });
+      await getDb().transaction(async tx => {
+        await tx
+          .update(characters)
+          .set({ status: "confirmed" })
+          .where(
+            and(
+              eq(characters.novelId, novel.id),
+              eq(characters.userId, ctx.user.id),
+              eq(characters.status, "candidate")
+            )
+          );
+        await tx
+          .update(worldRules)
+          .set({ status: "confirmed" })
+          .where(
+            and(
+              eq(worldRules.novelId, novel.id),
+              eq(worldRules.userId, ctx.user.id),
+              eq(worldRules.status, "candidate")
+            )
+          );
+        if (novel.learningBriefId)
+          await tx
+            .update(learningBriefs)
+            .set({ status: "confirmed" })
+            .where(
+              and(
+                eq(learningBriefs.id, novel.learningBriefId),
+                eq(learningBriefs.userId, ctx.user.id)
+              )
+            );
+        if (novel.researchId)
+          await tx
+            .update(researchFindings)
+            .set({ reviewStatus: "confirmed" })
+            .where(
+              and(
+                eq(researchFindings.researchId, novel.researchId),
+                eq(researchFindings.userId, ctx.user.id),
+                eq(researchFindings.reviewStatus, "pending")
+              )
+            );
+        await tx
+          .update(novels)
+          .set({ status: "writing" })
+          .where(eq(novels.id, novel.id));
+      });
+      if (waitingRun)
+        await finishRun(
+          waitingRun.id,
+          "作者已批准研究简报与整套档案，AI 候选正文生产已解锁"
+        );
+      return { ok: true, alreadyApproved: false };
+    }),
 
-  saveRule: authedQuery.input(z.object({
-    novelId: z.number().int().positive(), id: z.number().int().positive().optional(),
-    title: z.string().trim().min(1).max(180), category: z.string().trim().min(1).max(100),
-    content: z.string().min(1), status: z.enum(["candidate", "confirmed"]).default("confirmed"),
-  })).mutation(async ({ ctx, input }) => {
-    await ownNovel(input.novelId, ctx.user.id);
-    const { id, ...values } = input;
-    if (id) {
-      const existing = await getDb().query.worldRules.findFirst({ where: and(eq(worldRules.id, id), eq(worldRules.userId, ctx.user.id)) });
-      if (!existing || existing.novelId !== input.novelId) throw new TRPCError({ code: "NOT_FOUND" });
-      await getDb().update(worldRules).set(values).where(eq(worldRules.id, id));
-      return { id };
-    }
-    const [created] = await getDb().insert(worldRules).values({ ...values, userId: ctx.user.id }).$returningId();
-    return created;
-  }),
+  createFromBrief: authedQuery
+    .input(
+      z.object({
+        learningBriefId: z.number().int().positive(),
+        title: z.string().trim().min(2).max(180),
+        genre: z.string().trim().min(1).max(80),
+        audience: z.string().trim().min(2).max(180),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const brief = await getDb().query.learningBriefs.findFirst({
+        where: and(
+          eq(learningBriefs.id, input.learningBriefId),
+          eq(learningBriefs.userId, ctx.user.id)
+        ),
+      });
+      if (!brief)
+        throw new TRPCError({ code: "NOT_FOUND", message: "学习简报不存在" });
+      await ownResearch(brief.researchId, ctx.user.id);
+      const runId = await startRun({
+        userId: ctx.user.id,
+        researchId: brief.researchId,
+        type: "creative_positioning",
+        title: `创建《${input.title}》`,
+        step: "研究结论转化为原创创作定位",
+      });
+      try {
+        const result = await structured(
+          "你是小说创意策划。研究简报只提供叙事机制，不得复制参考作品的专名、独特设定、情节组合或表达。输出必须能指导后续人物与章节生产。",
+          `书名：${input.title}\n题材：${input.genre}\n目标读者：${input.audience}\n学习原则：\n${brief.principles}\n禁区：\n${brief.avoidances}\n研究报告：\n${brief.report}`,
+          z.object({
+            logline: z.string().max(4000),
+            promise: z.string().max(4000),
+            conflict: z.string().max(4000),
+            style: z.string().max(4000),
+            originalityBoundary: z.string().max(4000),
+          })
+        );
+        const [created] = await getDb()
+          .insert(novels)
+          .values({
+            userId: ctx.user.id,
+            researchId: brief.researchId,
+            learningBriefId: brief.id,
+            title: input.title,
+            genre: input.genre,
+            audience: input.audience,
+            ...result,
+          })
+          .$returningId();
+        await finishRun(runId, "原创创作定位已确认到项目，可继续生成设定候选");
+        return { id: created.id, runId };
+      } catch (error) {
+        const message = await failRun(runId, error);
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
+      }
+    }),
 
-  addEvent: authedQuery.input(z.object({
-    novelId: z.number().int().positive(), chapterId: z.number().int().positive().nullable(),
-    title: z.string().trim().min(2).max(200), storyTime: z.string().trim().min(1).max(160),
-    cause: z.string().default(""), outcome: z.string().default(""),
-  })).mutation(async ({ ctx, input }) => {
-    await ownNovel(input.novelId, ctx.user.id);
-    const [created] = await getDb().insert(plotEvents).values({ ...input, userId: ctx.user.id }).$returningId();
-    return created;
-  }),
+  createBlank: authedQuery
+    .input(
+      z.object({
+        title: z.string().trim().min(2).max(180),
+        genre: z.string().trim().min(1).max(80),
+        logline: z.string().trim().min(5).max(2000),
+        audience: z.string().trim().min(2).max(180).default("中文类型小说读者"),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [created] = await getDb()
+        .insert(novels)
+        .values({
+          userId: ctx.user.id,
+          researchId: null,
+          learningBriefId: null,
+          title: input.title,
+          genre: input.genre,
+          logline: input.logline,
+          audience: input.audience,
+          promise: "由作者继续明确",
+          conflict: "由作者继续明确",
+          style: "清晰、连贯、尊重人物动机",
+          originalityBoundary: "不复制现有作品表达与独特设定",
+        })
+        .$returningId();
+      return created;
+    }),
 
-  createChapter: authedQuery.input(z.object({
-    novelId: z.number().int().positive(), title: z.string().trim().min(2).max(200), wordTarget: z.number().int().min(300).max(20000).default(2500),
-  })).mutation(async ({ ctx, input }) => {
-    const context = await buildNovelContext(input.novelId, ctx.user.id);
-    const number = Math.max(0, ...context.chapters.map((c) => c.number)) + 1;
-    const [created] = await getDb().insert(chapters).values({
-      novelId: input.novelId, userId: ctx.user.id, number, title: input.title, wordTarget: input.wordTarget,
-      summary: "", plan: "", content: "", pov: context.people[0]?.name ?? "待定", hook: "",
-    }).$returningId();
-    await getDb().insert(chapterVersions).values({ chapterId: created.id, userId: ctx.user.id, version: 1, content: "", plan: "", changeNote: "创建章节" });
-    return created;
-  }),
+  update: authedQuery
+    .input(
+      z.object({
+        id: z.number().int().positive(),
+        title: z.string().trim().min(2).max(180),
+        genre: z.string().trim().min(1).max(80),
+        logline: z.string().max(4000),
+        audience: z.string().max(180),
+        promise: z.string().max(4000),
+        conflict: z.string().max(4000),
+        style: z.string().max(4000),
+        originalityBoundary: z.string().max(4000),
+        status: z.enum(["planning", "writing", "completed", "archived"]),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      await ownNovel(input.id, ctx.user.id);
+      const { id, ...values } = input;
+      await getDb().update(novels).set(values).where(eq(novels.id, id));
+      return { ok: true };
+    }),
+
+  generateBible: authedQuery
+    .input(z.object({ novelId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const context = await buildNovelContext(input.novelId, ctx.user.id);
+      const runId = await startRun({
+        userId: ctx.user.id,
+        researchId: context.novel.researchId ?? undefined,
+        novelId: input.novelId,
+        type: "story_bible",
+        title: `设计《${context.novel.title}》设定`,
+        step: "生成人物与世界规则候选",
+      });
+      try {
+        const result = await structured(
+          "你是小说设定设计师。所有输出都是候选，不可视为正史。人物要有可行动目标、恐惧、秘密、知识边界与可复用外貌锚点；世界规则必须可检验。不得模仿具体作品表达。",
+          contextText(context),
+          z.object({
+            characters: z
+              .array(
+                z.object({
+                  name: z.string().max(120),
+                  role: z.string().max(120),
+                  goal: z.string().max(10_000),
+                  fear: z.string().max(10_000),
+                  secret: z.string().max(10_000),
+                  personality: z.string().max(10_000),
+                  appearance: z.string().max(20_000),
+                  knowledge: z.string().max(20_000),
+                  state: z.string().max(20_000),
+                })
+              )
+              .min(2)
+              .max(5),
+            worldRules: z
+              .array(
+                z.object({
+                  title: z.string().max(180),
+                  category: z.string().max(100),
+                  content: z.string().max(10_000),
+                })
+              )
+              .min(3)
+              .max(6),
+          })
+        );
+        await getDb().transaction(async tx => {
+          await tx
+            .insert(characters)
+            .values(
+              result.characters.map(c => ({
+                ...c,
+                novelId: input.novelId,
+                userId: ctx.user.id,
+                status: "candidate" as const,
+              }))
+            );
+          await tx
+            .insert(worldRules)
+            .values(
+              result.worldRules.map(r => ({
+                ...r,
+                novelId: input.novelId,
+                userId: ctx.user.id,
+                status: "candidate" as const,
+              }))
+            );
+        });
+        await finishRun(
+          runId,
+          `生成 ${result.characters.length} 个人物候选、${result.worldRules.length} 条规则候选`,
+          true
+        );
+        return {
+          runId,
+          characterCount: result.characters.length,
+          ruleCount: result.worldRules.length,
+        };
+      } catch (error) {
+        const message = await failRun(runId, error);
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
+      }
+    }),
+
+  saveCharacter: authedQuery
+    .input(characterInput)
+    .mutation(async ({ ctx, input }) => {
+      await ownNovel(input.novelId, ctx.user.id);
+      const { id, ...values } = input;
+      if (id) {
+        const existing = await getDb().query.characters.findFirst({
+          where: and(eq(characters.id, id), eq(characters.userId, ctx.user.id)),
+        });
+        if (!existing || existing.novelId !== input.novelId)
+          throw new TRPCError({ code: "NOT_FOUND" });
+        await getDb()
+          .update(characters)
+          .set(values)
+          .where(eq(characters.id, id));
+        return { id };
+      }
+      const [created] = await getDb()
+        .insert(characters)
+        .values({ ...values, userId: ctx.user.id })
+        .$returningId();
+      return created;
+    }),
+
+  saveRule: authedQuery
+    .input(
+      z.object({
+        novelId: z.number().int().positive(),
+        id: z.number().int().positive().optional(),
+        title: z.string().trim().min(1).max(180),
+        category: z.string().trim().min(1).max(100),
+        content: z.string().min(1),
+        status: z.enum(["candidate", "confirmed"]).default("confirmed"),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      await ownNovel(input.novelId, ctx.user.id);
+      const { id, ...values } = input;
+      if (id) {
+        const existing = await getDb().query.worldRules.findFirst({
+          where: and(eq(worldRules.id, id), eq(worldRules.userId, ctx.user.id)),
+        });
+        if (!existing || existing.novelId !== input.novelId)
+          throw new TRPCError({ code: "NOT_FOUND" });
+        await getDb()
+          .update(worldRules)
+          .set(values)
+          .where(eq(worldRules.id, id));
+        return { id };
+      }
+      const [created] = await getDb()
+        .insert(worldRules)
+        .values({ ...values, userId: ctx.user.id })
+        .$returningId();
+      return created;
+    }),
+
+  addEvent: authedQuery
+    .input(
+      z.object({
+        novelId: z.number().int().positive(),
+        chapterId: z.number().int().positive().nullable(),
+        title: z.string().trim().min(2).max(200),
+        storyTime: z.string().trim().min(1).max(160),
+        cause: z.string().default(""),
+        outcome: z.string().default(""),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      await ownNovel(input.novelId, ctx.user.id);
+      const [created] = await getDb()
+        .insert(plotEvents)
+        .values({ ...input, userId: ctx.user.id })
+        .$returningId();
+      return created;
+    }),
+
+  createChapter: authedQuery
+    .input(
+      z.object({
+        novelId: z.number().int().positive(),
+        title: z.string().trim().min(2).max(200),
+        wordTarget: z.number().int().min(300).max(20000).default(2500),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const context = await buildNovelContext(input.novelId, ctx.user.id);
+      const number = Math.max(0, ...context.chapters.map(c => c.number)) + 1;
+      const [created] = await getDb()
+        .insert(chapters)
+        .values({
+          novelId: input.novelId,
+          userId: ctx.user.id,
+          number,
+          title: input.title,
+          wordTarget: input.wordTarget,
+          summary: "",
+          plan: "",
+          content: "",
+          pov: context.people[0]?.name ?? "待定",
+          hook: "",
+        })
+        .$returningId();
+      await getDb()
+        .insert(chapterVersions)
+        .values({
+          chapterId: created.id,
+          userId: ctx.user.id,
+          version: 1,
+          content: "",
+          plan: "",
+          changeNote: "创建章节",
+        });
+      return created;
+    }),
 });
