@@ -1,5 +1,6 @@
 export const Session = {
-  cookieName: "kimi_sid",
+  cookieName: "moheng_session",
+  legacyCookieName: "kimi_sid",
   maxAgeMs: 365 * 24 * 60 * 60 * 1000,
 } as const;
 
@@ -10,5 +11,4 @@ export const ErrorMessages = {
 
 export const Paths = {
   login: "/login",
-  oauthCallback: "/api/oauth/callback",
 } as const;

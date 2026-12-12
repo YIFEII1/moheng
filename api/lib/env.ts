@@ -1,4 +1,3 @@
-import { oauthEndpoints } from "./oauth-env";
 import "dotenv/config";
 import { normalizeBasePath } from "../../app-path";
 
@@ -15,8 +14,8 @@ export const env = {
   appSecret: required("APP_SECRET"),
   isProduction: process.env.NODE_ENV === "production",
   databaseUrl: required("DATABASE_URL"),
-  kimiAuthUrl: oauthEndpoints.KIMI_AUTH_URL ?? required("KIMI_AUTH_URL"),
-  kimiOpenUrl: oauthEndpoints.KIMI_OPEN_URL ?? required("KIMI_OPEN_URL"),
+  localAuthUsername: required("LOCAL_AUTH_USERNAME"),
+  localAuthPasswordHash: required("LOCAL_AUTH_PASSWORD_HASH"),
   ownerUnionId: process.env.OWNER_UNION_ID ?? "",
   appBasePath: normalizeBasePath(process.env.APP_BASE_PATH),
 };

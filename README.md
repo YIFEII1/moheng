@@ -4,7 +4,7 @@
 
 ## 技术栈
 
-React 19、TypeScript、Vite、Hono、tRPC、Drizzle ORM、MariaDB。文本模型通过阿里百炼 OpenAI 兼容接口调用；登录与私有对象存储沿用 Kimi 平台配置。
+React 19、TypeScript、Vite、Hono、tRPC、Drizzle ORM、MariaDB。文本模型通过阿里百炼 OpenAI 兼容接口调用；工作台使用单人账号密码登录，私有对象存储沿用既有服务端配置。
 
 ## 日常检查
 
@@ -27,9 +27,15 @@ npm run build:production
 systemctl restart moheng
 ```
 
-`build:production` 依次执行类型检查、自动化测试、构建和产物校验。默认部署前缀为 `/moheng/`，HTML 静态资源、PWA manifest 与 Service Worker 必须保持一致；缺少 `VITE_KIMI_AUTH_URL` 或 `VITE_APP_ID` 时会直接阻止构建，避免产出能打开但无法登录的页面。
+`build:production` 依次执行类型检查、自动化测试、构建和产物校验。默认部署前缀为 `/moheng/`，HTML 静态资源、PWA manifest 与 Service Worker 必须保持一致；缺少本地登录配置或密码未使用 scrypt 哈希时会直接阻止构建。
 
 只重启 `moheng`，不要重启或改动其他平台服务。nginx 使用现有 `/moheng/` location，本地服务继续监听 `127.0.0.1:8120`。
+
+## 单人登录
+
+- 仅 `LOCAL_AUTH_USERNAME` 指定的账号可以登录；不开放注册，Kimi OAuth 入口和回调不启用。
+- 密码只以 `LOCAL_AUTH_PASSWORD_HASH` 中的 scrypt 哈希保存，明文密码不得写入环境文件、代码、日志或 Git。
+- 登录失败按来源地址与账号限流；会话使用 HttpOnly Cookie，旧 Kimi 会话不能访问业务接口。
 
 ## AI 调用约束
 
