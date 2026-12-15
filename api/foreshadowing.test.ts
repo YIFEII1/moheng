@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canTransitionForeshadowing, isForeshadowingOverdue } from "./foreshadowing";
+import { canTransitionForeshadowing, isChapterAfter, isForeshadowingOverdue } from "./foreshadowing";
 
 describe("foreshadowing lifecycle", () => {
   it("allows forward progress and explicit abandonment", () => {
@@ -15,6 +15,12 @@ describe("foreshadowing lifecycle", () => {
     expect(canTransitionForeshadowing("abandoned", "planted")).toBe(false);
     expect(canTransitionForeshadowing("ready", "planted")).toBe(false);
     expect(canTransitionForeshadowing("ready", "ready")).toBe(true);
+  });
+
+  it("requires payoff chapters to occur after source chapters", () => {
+    expect(isChapterAfter(2, 3)).toBe(true);
+    expect(isChapterAfter(3, 3)).toBe(false);
+    expect(isChapterAfter(4, 3)).toBe(false);
   });
 
   it("flags overdue unresolved foreshadowings without flagging terminal records", () => {
