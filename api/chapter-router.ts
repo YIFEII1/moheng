@@ -54,14 +54,55 @@ export const chapterRouter = createRouter({
           `当前章节：第 ${chapter.number} 章《${chapter.title}》，目标篇幅 ${chapter.wordTarget} 字。\n${contextText(context, chapter.id)}`,
           chapterPlanSchema
         );
-        await getDb()
-          .update(chapters)
-          .set({ ...result, status: "planned" })
-          .where(eq(chapters.id, chapter.id));
-        await finishRun(runId, "章节合同已生成，作者可修改后再生成草稿");
+        await getDb().transaction(async tx => {
+          const [current] = await tx
+            .select()
+            .from(chapters)
+            .where(
+              and(
+                eq(chapters.id, chapter.id),
+                eq(chapters.userId, ctx.user.id)
+              )
+            )
+            .for("update");
+          if (!current)
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "章节不存在或无权访问",
+            });
+          if (current.version !== chapter.version)
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "章节在合同生成期间已发生变化，请刷新后重新生成",
+            });
+          const version = current.version + 1;
+          await tx
+            .update(chapters)
+            .set({
+              ...result,
+              version,
+              status: current.content.trim() ? "draft" : "planned",
+            })
+            .where(
+              and(
+                eq(chapters.id, current.id),
+                eq(chapters.version, chapter.version)
+              )
+            );
+          await tx.insert(chapterVersions).values({
+            chapterId: current.id,
+            userId: ctx.user.id,
+            version,
+            content: current.content,
+            plan: result.plan,
+            changeNote: "AI 生成章节合同",
+          });
+        });
+        await finishRun(runId, "章节合同已生成并记录新版本，作者可继续修改");
         return { runId };
       } catch (error) {
         const message = await failRun(runId, error);
+        if (error instanceof TRPCError) throw error;
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }
     }),
@@ -70,6 +111,7 @@ export const chapterRouter = createRouter({
     .input(
       z.object({
         chapterId: z.number().int().positive(),
+        expectedVersion: z.number().int().positive(),
         title: z.string().trim().min(1).max(200),
         summary: z.string().max(chapterContractLimits.summary),
         plan: z.string().max(chapterContractLimits.plan),
@@ -102,6 +144,12 @@ export const chapterRouter = createRouter({
           throw new TRPCError({
             code: "CONFLICT",
             message: "正式章节需先创建后续修订流程，首版不可直接覆盖已审批正文",
+          });
+        if (chapter.version !== input.expectedVersion)
+          throw new TRPCError({
+            code: "CONFLICT",
+            message:
+              "章节已更新到版本 " + chapter.version + "，你的编辑基于版本 " + input.expectedVersion + "。请刷新并合并修改后再保存。",
           });
 
         const version = chapter.version + 1;
@@ -509,10 +557,74 @@ export const chapterRouter = createRouter({
           await tx
             .update(chapters)
             .set({
+              // Canon decisions do not constitute approval of the manuscript.
+              // Keep it in review for the author's separate chapter approval.
               status:
-                chapter.version === change.baseVersion ? "approved" : "draft",
+                chapter.version === change.baseVersion ? "review" : "draft",
             })
             .where(eq(chapters.id, chapter.id));
+      });
+      return { ok: true };
+    }),,
+
+  approve: authedQuery
+    .input(z.object({ chapterId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      await getDb().transaction(async tx => {
+        const [chapter] = await tx
+          .select()
+          .from(chapters)
+          .where(
+            and(
+              eq(chapters.id, input.chapterId),
+              eq(chapters.userId, ctx.user.id)
+            )
+          )
+          .for("update");
+        if (!chapter)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "章节不存在或无权访问",
+          });
+        if (chapter.status === "approved")
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "本章已经是正式章节",
+          });
+        if (chapter.status !== "review")
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "请先提交本章正史审查，完成后再单独批准正文",
+          });
+        if (chapter.content.trim().length < 30)
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "正文不足 30 字，不能批准为正式章节",
+          });
+        const pending = await tx
+          .select({ id: canonChanges.id })
+          .from(canonChanges)
+          .where(
+            and(
+              eq(canonChanges.chapterId, chapter.id),
+              eq(canonChanges.userId, ctx.user.id),
+              eq(canonChanges.status, "pending")
+            )
+          );
+        if (pending.length)
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "仍有正史变更待审批，请先逐项处理",
+          });
+        await tx
+          .update(chapters)
+          .set({ status: "approved" })
+          .where(
+            and(
+              eq(chapters.id, chapter.id),
+              eq(chapters.version, chapter.version)
+            )
+          );
       });
       return { ok: true };
     }),
