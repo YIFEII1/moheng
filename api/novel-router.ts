@@ -755,6 +755,7 @@ export const novelRouter = createRouter({
   updateForeshadowing: authedQuery
     .input(z.object({
       id: z.number().int().positive(),
+      sourceChapterId: z.number().int().positive().nullable(),
       status: z.enum(["planted", "developing", "reinforced", "ready", "paid_off", "abandoned"]),
       targetChapterNumber: z.number().int().positive().nullable(),
       payoffChapterId: z.number().int().positive().nullable(),
@@ -766,6 +767,17 @@ export const novelRouter = createRouter({
         where: and(eq(foreshadowings.id, input.id), eq(foreshadowings.userId, ctx.user.id)),
       });
       if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "伏笔不存在" });
+      if (input.sourceChapterId) {
+        const sourceChapter = await getDb().query.chapters.findFirst({
+          where: and(
+            eq(chapters.id, input.sourceChapterId),
+            eq(chapters.novelId, current.novelId),
+            eq(chapters.userId, ctx.user.id)
+          ),
+        });
+        if (!sourceChapter)
+          throw new TRPCError({ code: "BAD_REQUEST", message: "埋设章节不属于当前小说" });
+      }
       if (!canTransitionForeshadowing(current.status, input.status))
         throw new TRPCError({
           code: "CONFLICT",
@@ -786,6 +798,7 @@ export const novelRouter = createRouter({
       if (input.status === "paid_off" && !input.payoffNote.trim())
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: "完成回收必须填写回收结果" });
       await getDb().update(foreshadowings).set({
+        sourceChapterId: input.sourceChapterId,
         status: input.status,
         targetChapterNumber: input.targetChapterNumber,
         payoffChapterId: input.payoffChapterId,
