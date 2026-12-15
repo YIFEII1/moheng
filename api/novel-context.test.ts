@@ -72,7 +72,8 @@ describe("contextText chapter timeline", () => {
         { id: 2, title: "未来规则", category: "正史补充", content: "第九章才出现的规则", status: "confirmed" },
       ],
       facts: [
-        { id: 1, chapterId: 1, title: "第一章人物变化", content: "林获得一把钥匙" },
+        { id: 1, chapterId: 1, kind: "character_state", characterId: 7, title: "第一章人物变化", content: "林获得一把钥匙" },
+        { id: 3, chapterId: 1, kind: "knowledge", characterId: 7, title: "林已知情报", content: "林知道钥匙可以开启旧门" },
         { id: 2, chapterId: 9, title: "未来人物变化", content: "林失去左臂" },
       ],
       events: [],
@@ -86,8 +87,11 @@ describe("contextText chapter timeline", () => {
     const promptContext = contextText(context, 2);
 
     expect(promptContext).toContain("第一章人物变化");
+    expect(promptContext).toContain("林已知情报");
+    expect(promptContext).toContain("林知道钥匙可以开启旧门");
     expect(promptContext).toContain("谨慎");
     expect(promptContext).toContain("魔法需要代价");
+    expect(promptContext).not.toContain("身世秘密");
     expect(promptContext).not.toContain("第九章才受伤");
     expect(promptContext).not.toContain("第八章才知道真相");
     expect(promptContext).not.toContain("未来人物变化");
