@@ -22,6 +22,13 @@
       "when": 1797327650409,
       "tag": "0002_foreshadowing_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1797330375424,
+      "tag": "0003_workflow_execution_leases",
+      "breakpoints": true
     }
   ]
 }
