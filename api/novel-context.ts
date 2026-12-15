@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "./queries/connection";
 import { canonFacts, chapters, characters, learningBriefs, plotEvents, worldRules } from "../db/schema";
 import { clip, ownNovel } from "./studio-helpers";
@@ -27,18 +27,19 @@ export async function buildNovelContext(novelId: number, userId: number, beforeC
           ))
           .orderBy(desc(canonFacts.createdAt), desc(canonFacts.id)).limit(240)
       : Promise.resolve([]),
-    getDb().select().from(plotEvents)
-      .where(and(
-        eq(plotEvents.novelId, novelId),
-        eq(plotEvents.userId, userId),
-        or(
-          isNull(plotEvents.chapterId),
-          priorApprovedChapterIds.length
-            ? inArray(plotEvents.chapterId, priorApprovedChapterIds)
-            : isNull(plotEvents.chapterId)
-        )
-      ))
-      .orderBy(desc(plotEvents.createdAt), desc(plotEvents.id)).limit(160),
+    beforeChapterNumber == null
+      ? getDb().select().from(plotEvents)
+          .where(and(eq(plotEvents.novelId, novelId), eq(plotEvents.userId, userId)))
+          .orderBy(desc(plotEvents.createdAt), desc(plotEvents.id)).limit(160)
+      : priorApprovedChapterIds.length
+        ? getDb().select().from(plotEvents)
+            .where(and(
+              eq(plotEvents.novelId, novelId),
+              eq(plotEvents.userId, userId),
+              inArray(plotEvents.chapterId, priorApprovedChapterIds)
+            ))
+            .orderBy(desc(plotEvents.createdAt), desc(plotEvents.id)).limit(160)
+        : Promise.resolve([]),
   ]);
   return {
     novel,
@@ -67,7 +68,7 @@ export function contextText(context: Awaited<ReturnType<typeof buildNovelContext
   );
   const facts = context.facts.filter((fact) => priorChapterIds.has(fact.chapterId));
   const events = context.events.filter((event) =>
-    event.chapterId == null || priorChapterIds.has(event.chapterId)
+    target ? event.chapterId != null && priorChapterIds.has(event.chapterId) : true
   );
   return clip(JSON.stringify({
     创作定位: context.novel,
