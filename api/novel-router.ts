@@ -70,17 +70,32 @@ export const novelRouter = createRouter({
     .input(z.object({ id: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
       const context = await buildNovelContext(input.id, ctx.user.id);
+      const chapterIds = context.chapters.map(chapter => chapter.id);
       const [versions, drafts, changes, events, visuals] = await Promise.all([
-        getDb()
-          .select()
-          .from(chapterVersions)
-          .where(eq(chapterVersions.userId, ctx.user.id))
-          .orderBy(desc(chapterVersions.createdAt)),
-        getDb()
-          .select()
-          .from(draftCandidates)
-          .where(eq(draftCandidates.userId, ctx.user.id))
-          .orderBy(desc(draftCandidates.createdAt)),
+        chapterIds.length
+          ? getDb()
+              .select()
+              .from(chapterVersions)
+              .where(
+                and(
+                  eq(chapterVersions.userId, ctx.user.id),
+                  inArray(chapterVersions.chapterId, chapterIds)
+                )
+              )
+              .orderBy(desc(chapterVersions.createdAt))
+          : Promise.resolve([]),
+        chapterIds.length
+          ? getDb()
+              .select()
+              .from(draftCandidates)
+              .where(
+                and(
+                  eq(draftCandidates.userId, ctx.user.id),
+                  inArray(draftCandidates.chapterId, chapterIds)
+                )
+              )
+              .orderBy(desc(draftCandidates.createdAt))
+          : Promise.resolve([]),
         getDb()
           .select()
           .from(canonChanges)
