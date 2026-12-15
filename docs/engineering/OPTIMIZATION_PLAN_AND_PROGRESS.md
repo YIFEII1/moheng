@@ -298,3 +298,10 @@
 - 所有路由 `startOwnedRun` 调用均解构 fencingToken；research 的直接 `activateRunHeartbeat` 调用也已解构 token；未发现旧式 `stopRunHeartbeat(runId, workerId)` 或缺少 fencingToken 的 failRun 调用。
 - helper 静态核对：claim 使用 `fencingToken = fencingToken + 1` 原子表达式；heartbeat/finish/fail 条件包含 workerId、fencingToken 和有效租约；章节预留心跳、失败释放和恢复器按 reservation token 保护。
 - 代码库当前没有 `.github/workflows` CI workflow；本轮未运行真实测试，因此 SAFE-004 仍为 IN_PROGRESS/VERIFY_REQUIRED，不得视为已验收。
+
+
+### SAFE-004 — 取消语义接入（2026-12-16）
+- 新增 `system.cancelTask`：只允许资源所属用户取消 queued/running 任务；事务内锁定 run，Canon 提取按 run -> chapter 顺序释放匹配 worker/token 的章节预留，再将 run 置为 canceled、清空 worker/lease 并原子递增 fencingToken，使旧 worker 后续提交失败。
+- 任务中心新增取消按钮与 queued/canceled 状态筛选；成功后刷新任务和仪表盘数据。
+- 并发语义：若 worker 正式提交事务先获得 run 锁，取消请求等待并在终态后返回冲突；若取消先提交，worker 后续事务因状态/token 不匹配而失败。
+- 验证：静态检查 API/界面调用链；未运行 TypeScript、Vitest、MySQL 并发测试或 build。

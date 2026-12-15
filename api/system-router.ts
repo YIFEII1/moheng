@@ -1,11 +1,11 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, or, isNull, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { Document, Packer, Paragraph, HeadingLevel } from "docx";
 import { z } from "zod";
 import { createRouter, authedQuery } from "./middleware";
 import { getDb } from "./queries/connection";
-import { canonChanges, learningBriefs, novels, researchFindings, researchProjects, researchSources, storedFiles, visualAssets, workflowRuns } from "../db/schema";
-import { ownNovel, ownResearch } from "./studio-helpers";
+import { canonChanges, chapters, learningBriefs, novels, researchFindings, researchProjects, researchSources, storedFiles, visualAssets, workflowRuns } from "../db/schema";
+import { ownNovel, ownResearch, stopRunHeartbeat } from "./studio-helpers";
 import { buildNovelContext } from "./novel-context";
 import { listModels } from "./ai/dashscope";
 import { aiMessage } from "./ai/provider";
@@ -30,6 +30,64 @@ export const systemRouter = createRouter({
   }),
 
   tasks: authedQuery.query(async ({ ctx }) => getDb().select().from(workflowRuns).where(eq(workflowRuns.userId, ctx.user.id)).orderBy(desc(workflowRuns.createdAt)).limit(100)),
+
+  cancelTask: authedQuery.input(z.object({ runId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+    const canceled = await getDb().transaction(async tx => {
+      const [run] = await tx.select().from(workflowRuns).where(and(
+        eq(workflowRuns.id, input.runId),
+        eq(workflowRuns.userId, ctx.user.id)
+      )).for("update");
+      if (!run) throw new TRPCError({ code: "NOT_FOUND", message: "任务不存在或无权访问" });
+      if (run.status !== "running" && run.status !== "queued") {
+        throw new TRPCError({ code: "CONFLICT", message: "只有排队中或运行中的任务可以取消" });
+      }
+
+      // Keep the global lock order run -> chapter, matching extraction failure
+      // cleanup and recovery. Cancellation invalidates the worker generation.
+      if (run.type === "canon_extraction" && run.workerId) {
+        const [reservedChapter] = await tx.select().from(chapters).where(and(
+          eq(chapters.reservationRunId, run.id),
+          eq(chapters.reservationWorkerId, run.workerId),
+          or(eq(chapters.reservationFencingToken, run.fencingToken), isNull(chapters.reservationFencingToken))
+        )).for("update");
+        if (reservedChapter) {
+          await tx.update(chapters).set({
+            status: reservedChapter.reservationPreviousStatus ?? "draft",
+            reservationRunId: null,
+            reservationWorkerId: null,
+            reservationFencingToken: null,
+            reservedChapterVersion: null,
+            reservationExpiresAt: null,
+            reservationPreviousStatus: null,
+          }).where(and(
+            eq(chapters.id, reservedChapter.id),
+            eq(chapters.reservationRunId, run.id),
+            eq(chapters.reservationWorkerId, run.workerId),
+            or(eq(chapters.reservationFencingToken, run.fencingToken), isNull(chapters.reservationFencingToken)),
+            eq(chapters.reservedChapterVersion, reservedChapter.reservedChapterVersion)
+          ));
+        }
+      }
+
+      await tx.update(workflowRuns).set({
+        status: "canceled",
+        currentStep: "已取消",
+        summary: "任务已由作者取消；旧 worker 的执行权已失效",
+        error: null,
+        workerId: null,
+        leaseExpiresAt: null,
+        fencingToken: sql`${workflowRuns.fencingToken} + 1`,
+      }).where(and(
+        eq(workflowRuns.id, run.id),
+        eq(workflowRuns.userId, ctx.user.id),
+        eq(workflowRuns.status, run.status),
+        eq(workflowRuns.fencingToken, run.fencingToken)
+      ));
+      return { workerId: run.workerId, fencingToken: run.fencingToken };
+    });
+    if (canceled.workerId) stopRunHeartbeat(input.runId, canceled.workerId, canceled.fencingToken);
+    return { ok: true };
+  }),
 
   models: authedQuery.query(async () => {
     try { return await listModels(); }
