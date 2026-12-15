@@ -411,75 +411,123 @@ export const novelRouter = createRouter({
     .input(
       z.object({
         novelId: z.number().int().positive(),
+        expectedUpdatedAt: z.date(),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const novel = await ownNovel(input.novelId, ctx.user.id);
-      const context = await buildNovelContext(novel.id, ctx.user.id);
-      const hasUnapprovedArchives =
-        novel.status === "planning" ||
-        context.brief?.status === "draft" ||
-        context.people.some(person => person.status === "candidate") ||
-        context.rules.some(rule => rule.status === "candidate");
-      if (!hasUnapprovedArchives) return { ok: true, alreadyApproved: true };
-      const blocked = approvalBlockReason({
-        characterCount: context.people.length,
-        ruleCount: context.rules.length,
-        chapterCount: context.chapters.length,
-        chaptersWithPlan: context.chapters.filter(chapter =>
-          chapter.plan.trim()
-        ).length,
-      });
-      if (blocked)
-        throw new TRPCError({ code: "PRECONDITION_FAILED", message: blocked });
-      await getDb().transaction(async tx => {
+      const result = await getDb().transaction(async tx => {
+        // Serialize approval against edits to the novel and its blueprint rows.
+        const [novel] = await tx
+          .select()
+          .from(novels)
+          .where(and(
+            eq(novels.id, input.novelId),
+            eq(novels.userId, ctx.user.id)
+          ))
+          .for("update");
+        if (!novel)
+          throw new TRPCError({ code: "NOT_FOUND", message: "小说项目不存在或无权访问" });
+        if (novel.updatedAt.getTime() !== input.expectedUpdatedAt.getTime())
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "创作定位已被其他操作修改，请刷新项目后重新确认审批",
+          });
+
+        const people = await tx
+          .select({ id: characters.id, status: characters.status })
+          .from(characters)
+          .where(and(
+            eq(characters.novelId, novel.id),
+            eq(characters.userId, ctx.user.id)
+          ))
+          .for("update");
+        const rules = await tx
+          .select({ id: worldRules.id, status: worldRules.status })
+          .from(worldRules)
+          .where(and(
+            eq(worldRules.novelId, novel.id),
+            eq(worldRules.userId, ctx.user.id)
+          ))
+          .for("update");
+        const chapterRows = await tx
+          .select({ id: chapters.id, plan: chapters.plan })
+          .from(chapters)
+          .where(and(
+            eq(chapters.novelId, novel.id),
+            eq(chapters.userId, ctx.user.id)
+          ))
+          .for("update");
+
+        const [brief] = novel.learningBriefId
+          ? await tx
+              .select({ id: learningBriefs.id, status: learningBriefs.status })
+              .from(learningBriefs)
+              .where(and(
+                eq(learningBriefs.id, novel.learningBriefId),
+                eq(learningBriefs.userId, ctx.user.id)
+              ))
+              .for("update")
+          : [];
+
+        const hasUnapprovedArchives =
+          novel.status === "planning" ||
+          brief?.status === "draft" ||
+          people.some(person => person.status === "candidate") ||
+          rules.some(rule => rule.status === "candidate");
+        if (!hasUnapprovedArchives)
+          return { ok: true, alreadyApproved: true };
+
+        const blocked = approvalBlockReason({
+          characterCount: people.length,
+          ruleCount: rules.length,
+          chapterCount: chapterRows.length,
+          chaptersWithPlan: chapterRows.filter(chapter => chapter.plan.trim()).length,
+        });
+        if (blocked)
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: blocked });
+
         await tx
           .update(characters)
           .set({ status: "confirmed" })
-          .where(
-            and(
-              eq(characters.novelId, novel.id),
-              eq(characters.userId, ctx.user.id),
-              eq(characters.status, "candidate")
-            )
-          );
+          .where(and(
+            eq(characters.novelId, novel.id),
+            eq(characters.userId, ctx.user.id),
+            eq(characters.status, "candidate")
+          ));
         await tx
           .update(worldRules)
           .set({ status: "confirmed" })
-          .where(
-            and(
-              eq(worldRules.novelId, novel.id),
-              eq(worldRules.userId, ctx.user.id),
-              eq(worldRules.status, "candidate")
-            )
-          );
+          .where(and(
+            eq(worldRules.novelId, novel.id),
+            eq(worldRules.userId, ctx.user.id),
+            eq(worldRules.status, "candidate")
+          ));
         if (novel.learningBriefId)
           await tx
             .update(learningBriefs)
             .set({ status: "confirmed" })
-            .where(
-              and(
-                eq(learningBriefs.id, novel.learningBriefId),
-                eq(learningBriefs.userId, ctx.user.id)
-              )
-            );
+            .where(and(
+              eq(learningBriefs.id, novel.learningBriefId),
+              eq(learningBriefs.userId, ctx.user.id),
+              eq(learningBriefs.status, "draft")
+            ));
         if (novel.researchId)
           await tx
             .update(researchFindings)
             .set({ reviewStatus: "confirmed" })
-            .where(
-              and(
-                eq(researchFindings.researchId, novel.researchId),
-                eq(researchFindings.userId, ctx.user.id),
-                eq(researchFindings.reviewStatus, "pending")
-              )
-            );
+            .where(and(
+              eq(researchFindings.researchId, novel.researchId),
+              eq(researchFindings.userId, ctx.user.id),
+              eq(researchFindings.reviewStatus, "pending")
+            ));
+
         await tx
           .update(novels)
           .set({ status: "writing" })
           .where(and(
             eq(novels.id, novel.id),
-            eq(novels.userId, ctx.user.id)
+            eq(novels.userId, ctx.user.id),
+            eq(novels.status, "planning")
           ));
         await tx.update(workflowRuns).set({
           status: "succeeded",
@@ -498,8 +546,9 @@ export const novelRouter = createRouter({
           ]),
           eq(workflowRuns.status, "waiting_approval")
         ));
+        return { ok: true, alreadyApproved: false };
       });
-      return { ok: true, alreadyApproved: false };
+      return result;
     }),
 
   createFromBrief: authedQuery
@@ -625,6 +674,7 @@ export const novelRouter = createRouter({
     .input(
       z.object({
         id: z.number().int().positive(),
+        expectedUpdatedAt: z.date(),
         title: z.string().trim().min(2).max(180),
         genre: z.string().trim().min(1).max(80),
         logline: z.string().max(4000),
@@ -637,9 +687,28 @@ export const novelRouter = createRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      await ownNovel(input.id, ctx.user.id);
-      const { id, ...values } = input;
-      await getDb().update(novels).set(values).where(eq(novels.id, id));
+      const { id, expectedUpdatedAt, ...values } = input;
+      await getDb().transaction(async tx => {
+        const [novel] = await tx
+          .select()
+          .from(novels)
+          .where(and(
+            eq(novels.id, id),
+            eq(novels.userId, ctx.user.id)
+          ))
+          .for("update");
+        if (!novel)
+          throw new TRPCError({ code: "NOT_FOUND", message: "小说项目不存在或无权访问" });
+        if (novel.updatedAt.getTime() !== expectedUpdatedAt.getTime())
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "创作定位已被其他操作修改，请刷新后重新保存",
+          });
+        await tx.update(novels).set(values).where(and(
+          eq(novels.id, id),
+          eq(novels.userId, ctx.user.id)
+        ));
+      });
       return { ok: true };
     }),
 

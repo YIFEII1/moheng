@@ -44,7 +44,7 @@
 | DOC-001 | P0 | 建立本优化计划与进度台账 | DONE | 无 |
 | SAFE-001 | P0 | Canon 提取最终提交增加 worker/lease/fencing 所有权校验 | VERIFY_REQUIRED | DOC-001 |
 | SAFE-002 | P0 | Canon 提取资源预留与崩溃恢复闭环 | VERIFY_REQUIRED | SAFE-001 |
-| SAFE-003 | P0 | Blueprint 审批改为事务内读取、校验和状态迁移 | TODO | 无 |
+| SAFE-003 | P0 | Blueprint 审批改为事务内读取、校验和状态迁移 | VERIFY_REQUIRED | 无 |
 | SAFE-004 | P0 | 统一所有 AI workflow 的 worker 所有权与租约语义 | TODO | SAFE-001 |
 | DB-001 | P0 | 梳理并补齐关键唯一约束、外键和索引 | TODO | 数据审计 |
 | DB-002 | P0 | 章节/候选/Canon 写入幂等键与乐观并发控制 | TODO | DB-001 |
@@ -190,6 +190,13 @@
 - 迁移：`0004_chapter_extraction_reservations.sql`。
 - 验证结果：源码锚点检查待完成；尚未运行数据库迁移、类型检查和并发测试。
 - Commit：`8689f6144132cc699eacace0c85909d2e118e487`（核心实现）；`c5253c808b451696f3b371f83c6e911e85c9b9fc`（租约同步与清理补丁）。
+
+### SAFE-003 — Blueprint 审批事务化
+- 状态：VERIFY_REQUIRED
+- 修改：审批输入携带页面读取的 `expectedUpdatedAt`；事务内锁定并重新读取小说、人物、世界规则、章节和学习简报，重新计算审批前置条件，再统一确认候选档案、研究结论、小说状态和关联 workflow；过期版本返回 CONFLICT。创作定位编辑接口同步采用 `expectedUpdatedAt` + 行锁 + 事务，避免旧表单覆盖并发更新。
+- UI：总审批和创作定位保存均提交当前小说版本时间戳；版本冲突提示用户刷新后重试。
+- 验证结果：源码静态锚点检查待完成；尚未执行 TypeScript、Vitest、数据库事务并发测试或构建。
+- Commit：本次提交后回填。
 
 ## 6. 每次提交记录
 

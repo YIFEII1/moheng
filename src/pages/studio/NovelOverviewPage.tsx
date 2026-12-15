@@ -57,6 +57,7 @@ export default function NovelOverviewPage() {
     const form = new FormData(event.currentTarget);
     update.mutate({
       id: novel.id,
+      expectedUpdatedAt: novel.updatedAt,
       title: String(form.get("title")),
       genre: String(form.get("genre")),
       logline: String(form.get("logline")),
@@ -143,7 +144,7 @@ export default function NovelOverviewPage() {
                 size="lg"
                 className="min-h-12 shrink-0"
                 disabled={approve.isPending}
-                onClick={() => approve.mutate({ novelId: novel.id })}
+                onClick={() => approve.mutate({ novelId: novel.id, expectedUpdatedAt: novel.updatedAt })}
               >
                 {approve.isPending ? (
                   <LoaderCircle className="animate-spin" />
