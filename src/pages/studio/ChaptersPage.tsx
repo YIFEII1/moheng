@@ -670,6 +670,11 @@ export default function ChaptersPage() {
                             <p className="mt-1 text-xs text-muted-foreground">
                               {formatDate(version.createdAt)} ·{" "}
                               {countChars(version.content)} 字
+                              {version.title == null && (
+                                <span className="ml-2 text-amber-600">
+                                  旧版本仅保存正文与合同，其他字段无法还原
+                                </span>
+                              )}
                             </p>
                           </div>
                           <Button
@@ -680,8 +685,13 @@ export default function ChaptersPage() {
                                 old
                                   ? {
                                       ...old,
-                                      content: version.content,
+                                      title: version.title ?? old.title,
+                                      summary: version.summary ?? old.summary,
                                       plan: version.plan,
+                                      content: version.content,
+                                      pov: version.pov ?? old.pov,
+                                      hook: version.hook ?? old.hook,
+                                      wordTarget: version.wordTarget ?? old.wordTarget,
                                     }
                                   : old
                               );
