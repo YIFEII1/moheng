@@ -27,7 +27,7 @@ import {
 } from "./studio-helpers";
 import { structured } from "./ai/provider";
 import { buildNovelContext, contextText } from "./novel-context";
-import { canTransitionForeshadowing } from "./foreshadowing";
+import { canTransitionForeshadowing, isChapterAfter } from "./foreshadowing";
 import {
   approvalBlockReason,
   chapterBlueprintSchema,
@@ -777,6 +777,8 @@ export const novelRouter = createRouter({
         });
         if (!sourceChapter)
           throw new TRPCError({ code: "BAD_REQUEST", message: "埋设章节不属于当前小说" });
+        if (input.targetChapterNumber != null && !isChapterAfter(sourceChapter.number, input.targetChapterNumber))
+          throw new TRPCError({ code: "BAD_REQUEST", message: "预期回收章节必须晚于伏笔埋设章节" });
       }
       if (!canTransitionForeshadowing(current.status, input.status))
         throw new TRPCError({
@@ -792,6 +794,17 @@ export const novelRouter = createRouter({
         if (!payoffChapter) throw new TRPCError({ code: "BAD_REQUEST", message: "回收章节不属于当前小说" });
         if (payoffChapter.status !== "approved")
           throw new TRPCError({ code: "PRECONDITION_FAILED", message: "实际回收章节必须已经正式批准；未完成的计划请填写预期回收章节" });
+        if (input.sourceChapterId) {
+          const sourceChapter = await getDb().query.chapters.findFirst({
+            where: and(
+              eq(chapters.id, input.sourceChapterId),
+              eq(chapters.novelId, current.novelId),
+              eq(chapters.userId, ctx.user.id)
+            ),
+          });
+          if (!sourceChapter || !isChapterAfter(sourceChapter.number, payoffChapter.number))
+            throw new TRPCError({ code: "BAD_REQUEST", message: "实际回收章节必须晚于伏笔埋设章节" });
+        }
       }
       if (input.status === "paid_off" && !input.payoffChapterId)
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: "完成回收必须关联正式章节" });
@@ -821,6 +834,17 @@ export const novelRouter = createRouter({
     )
     .mutation(async ({ ctx, input }) => {
       await ownNovel(input.novelId, ctx.user.id);
+      if (input.chapterId) {
+        const chapter = await getDb().query.chapters.findFirst({
+          where: and(
+            eq(chapters.id, input.chapterId),
+            eq(chapters.novelId, input.novelId),
+            eq(chapters.userId, ctx.user.id)
+          ),
+        });
+        if (!chapter)
+          throw new TRPCError({ code: "BAD_REQUEST", message: "剧情事件关联章节不属于当前小说" });
+      }
       const [created] = await getDb()
         .insert(plotEvents)
         .values({ ...input, userId: ctx.user.id })
