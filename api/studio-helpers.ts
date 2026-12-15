@@ -1,4 +1,5 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, lt, or } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "./queries/connection";
 import { chapters, novels, researchProjects, workflowRuns } from "../db/schema";
@@ -24,6 +25,62 @@ export async function ownChapter(id: number, userId: number) {
   return row;
 }
 
+const RUN_LEASE_MS = 2 * 60 * 1000;
+const RUN_HEARTBEAT_MS = 30 * 1000;
+const runHeartbeatTimers = new Map<number, ReturnType<typeof setInterval>>();
+
+export function isRunLeaseExpired(leaseExpiresAt: Date | null | undefined, now = new Date()) {
+  return !leaseExpiresAt || leaseExpiresAt.getTime() <= now.getTime();
+}
+
+export function stopRunHeartbeat(id: number) {
+  const timer = runHeartbeatTimers.get(id);
+  if (timer) clearInterval(timer);
+  runHeartbeatTimers.delete(id);
+}
+
+export async function activateRunHeartbeat(id: number) {
+  stopRunHeartbeat(id);
+  const workerId = randomUUID();
+  const touch = async () => {
+    const now = new Date();
+    await getDb().update(workflowRuns).set({
+      workerId,
+      heartbeatAt: now,
+      leaseExpiresAt: new Date(now.getTime() + RUN_LEASE_MS),
+    }).where(and(
+      eq(workflowRuns.id, id),
+      eq(workflowRuns.status, "running")
+    ));
+  };
+  await touch();
+  const timer = setInterval(() => {
+    void touch().catch(error => log.error("workflow heartbeat failed", {
+      runId: id,
+      error: error instanceof Error ? error.message : String(error),
+    }));
+  }, RUN_HEARTBEAT_MS);
+  if ("unref" in timer) timer.unref();
+  runHeartbeatTimers.set(id, timer);
+}
+
+export async function recoverExpiredRuns() {
+  const now = new Date();
+  const result = await getDb().update(workflowRuns).set({
+    status: "failed",
+    currentStep: "执行进程中断",
+    summary: "检测到执行租约过期，任务未自动重放以避免重复写入；请检查任务产物后人工重试",
+    error: "执行进程已退出或心跳超时。系统已安全终止该运行记录。",
+    workerId: null,
+    leaseExpiresAt: null,
+  }).where(and(
+    eq(workflowRuns.status, "running"),
+    or(isNull(workflowRuns.leaseExpiresAt), lt(workflowRuns.leaseExpiresAt, now))
+  ));
+  log.info("workflow recovery scan completed", { recoveredAt: now.toISOString() });
+  return result;
+}
+
 export async function startRun(input: {
   userId: number;
   researchId?: number;
@@ -33,6 +90,7 @@ export async function startRun(input: {
   step: string;
   summary?: string;
 }) {
+  const now = new Date();
   const [created] = await getDb().insert(workflowRuns).values({
     userId: input.userId,
     researchId: input.researchId ?? null,
@@ -43,21 +101,29 @@ export async function startRun(input: {
     currentStep: input.step,
     progress: 15,
     summary: input.summary ?? "任务已持久化，正在调用模型",
+    workerId: randomUUID(),
+    heartbeatAt: now,
+    leaseExpiresAt: new Date(now.getTime() + RUN_LEASE_MS),
   }).$returningId();
+  await activateRunHeartbeat(created.id);
   return created.id;
 }
 
 export async function finishRun(id: number, summary: string, waiting = false) {
+  stopRunHeartbeat(id);
   await getDb().update(workflowRuns).set({
     status: waiting ? "waiting_approval" : "succeeded",
     currentStep: waiting ? "等待作者审批" : "已完成",
     progress: 100,
     summary,
     error: null,
+    workerId: null,
+    leaseExpiresAt: null,
   }).where(eq(workflowRuns.id, id));
 }
 
 export async function failRun(id: number, error: unknown, safeMessage?: string) {
+  stopRunHeartbeat(id);
   const message = safeMessage ?? aiMessage(error);
   log.error("workflow task failed", {
     runId: id,
@@ -69,6 +135,8 @@ export async function failRun(id: number, error: unknown, safeMessage?: string) 
     currentStep: "任务失败",
     summary: "未覆盖任何正式内容，可检查原因后人工重试",
     error: message,
+    workerId: null,
+    leaseExpiresAt: null,
   }).where(eq(workflowRuns.id, id));
   return message;
 }
