@@ -87,10 +87,14 @@ export const chapterRouter = createRouter({
               code: "NOT_FOUND",
               message: "章节不存在或无权访问",
             });
-          if (current.version !== chapter.version || current.status === "review")
+          if (
+            current.version !== chapter.version ||
+            current.status === "review" ||
+            current.status === "approved"
+          )
             throw new TRPCError({
               code: "CONFLICT",
-              message: "章节在合同生成期间已发生变化或进入正史审查，请刷新后重新生成",
+              message: "章节在合同生成期间已发生变化、进入审查或正式批准，请刷新后重新生成",
             });
           const version = current.version + 1;
           await tx
@@ -324,6 +328,7 @@ export const chapterRouter = createRouter({
         return { id: candidateId, runId };
       } catch (error) {
         const message = await failRun(runId, error, undefined, workerId);
+        if (error instanceof TRPCError) throw error;
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }
     }),
