@@ -15,9 +15,7 @@ import {
 import {
   clip,
   failRun,
-  finishRun,
   ownChapter,
-  startRun,
   startOwnedRun,
   stopRunHeartbeat,
 } from "./studio-helpers";
@@ -668,7 +666,6 @@ export const chapterRouter = createRouter({
         const message = await failRun(runId, error, undefined, workerId);
         if (error instanceof TRPCError) throw error;
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
-      }
       }
     }),
 
