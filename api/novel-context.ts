@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "./queries/connection";
-import { canonFacts, chapters, characters, learningBriefs, plotEvents, worldRules } from "../db/schema";
+import { canonChanges, canonFacts, chapters, characters, learningBriefs, plotEvents, worldRules } from "../db/schema";
 import { clip, ownNovel } from "./studio-helpers";
 
 export async function buildNovelContext(novelId: number, userId: number, beforeChapterNumber?: number) {
@@ -19,7 +19,17 @@ export async function buildNovelContext(novelId: number, userId: number, beforeC
     .map((chapter) => chapter.id);
   const [facts, events] = await Promise.all([
     priorApprovedChapterIds.length
-      ? getDb().select().from(canonFacts)
+      ? getDb().select({
+          id: canonFacts.id,
+          chapterId: canonFacts.chapterId,
+          changeId: canonFacts.changeId,
+          kind: canonFacts.kind,
+          title: canonFacts.title,
+          content: canonFacts.content,
+          createdAt: canonFacts.createdAt,
+          characterId: canonChanges.characterId,
+        }).from(canonFacts)
+          .leftJoin(canonChanges, eq(canonFacts.changeId, canonChanges.id))
           .where(and(
             eq(canonFacts.novelId, novelId),
             eq(canonFacts.userId, userId),
@@ -75,13 +85,14 @@ export function contextText(context: Awaited<ReturnType<typeof buildNovelContext
     学习简报: context.brief ? { principles: context.brief.principles, avoidances: context.brief.avoidances } : null,
     人物基础档案: context.people
       .filter((person) => person.status === "confirmed")
-      .map(({ id, name, role, goal, fear, secret, personality, appearance }) => ({
-        id, name, role, goal, fear, secret, personality, appearance,
+      .map(({ id, name, role, goal, fear, personality, appearance }) => ({
+        id, name, role, goal, fear, personality, appearance,
       })),
+    // Secrets are author-only metadata and must not be disclosed to drafting models.
     // Dynamic state and knowledge are represented only by chapter-scoped
     // canon facts below, never by mutable aggregate columns.
     世界基础规则: context.rules.filter((rule) => rule.status === "confirmed" && rule.category !== "正史补充"),
-    截至本章之前已确认正史: facts,
+    截至本章之前已确认正史: facts,\n    人物知识边界: facts.filter((fact) => fact.kind === "knowledge").map((fact) => ({ characterId: fact.characterId, chapterId: fact.chapterId, title: fact.title, content: fact.content })),
     截至本章之前已发生剧情事件: events,
     最近正式章节: previous.map((chapter) => ({
       number: chapter.number,
