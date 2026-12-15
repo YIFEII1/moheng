@@ -385,7 +385,12 @@ export default function ChaptersPage() {
                     size="sm"
                     variant="outline"
                     onClick={saveCurrent}
-                    disabled={!dirty || save.isPending || selected.status === "review" || selected.status === "approved"}
+                    disabled={
+                      !dirty ||
+                      save.isPending ||
+                      selected.status === "review" ||
+                      selected.status === "approved"
+                    }
                   >
                     <Save />
                     保存
