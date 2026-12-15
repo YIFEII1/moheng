@@ -15,6 +15,13 @@
       "when": 1797322740786,
       "tag": "0001_complete_chapter_version_snapshots",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1797327650409,
+      "tag": "0002_foreshadowing_lifecycle",
+      "breakpoints": true
     }
   ]
 }
