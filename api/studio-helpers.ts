@@ -88,6 +88,7 @@ export async function activateRunHeartbeat(id: number) {
   }, RUN_HEARTBEAT_MS);
   (timer as NodeJS.Timeout).unref?.();
   runHeartbeatTimers.set(id, timer);
+  return workerId;
 }
 
 export function startWorkflowRecoveryLoop(intervalMs = 30 * 1000) {
@@ -144,7 +145,7 @@ export async function startRun(input: {
   return created.id;
 }
 
-export async function finishRun(id: number, summary: string, waiting = false) {
+export async function finishRun(id: number, summary: string, waiting = false, expectedWorkerId?: string) {
   stopRunHeartbeat(id);
   await getDb().update(workflowRuns).set({
     status: waiting ? "waiting_approval" : "succeeded",
@@ -154,10 +155,14 @@ export async function finishRun(id: number, summary: string, waiting = false) {
     error: null,
     workerId: null,
     leaseExpiresAt: null,
-  }).where(and(eq(workflowRuns.id, id), eq(workflowRuns.status, "running")));
+  }).where(and(
+    eq(workflowRuns.id, id),
+    eq(workflowRuns.status, "running"),
+    ...(expectedWorkerId ? [eq(workflowRuns.workerId, expectedWorkerId)] : [])
+  ));
 }
 
-export async function failRun(id: number, error: unknown, safeMessage?: string) {
+export async function failRun(id: number, error: unknown, safeMessage?: string, expectedWorkerId?: string) {
   stopRunHeartbeat(id);
   const message = safeMessage ?? aiMessage(error);
   log.error("workflow task failed", {
@@ -172,7 +177,11 @@ export async function failRun(id: number, error: unknown, safeMessage?: string) 
     error: message,
     workerId: null,
     leaseExpiresAt: null,
-  }).where(and(eq(workflowRuns.id, id), eq(workflowRuns.status, "running")));
+  }).where(and(
+    eq(workflowRuns.id, id),
+    eq(workflowRuns.status, "running"),
+    ...(expectedWorkerId ? [eq(workflowRuns.workerId, expectedWorkerId)] : [])
+  ));
   return message;
 }
 
