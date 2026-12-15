@@ -241,3 +241,11 @@
 - 原风险：此前 0004 未登记，标准 `db:migrate` 不会执行；此问题在仓库迁移元数据层已修复。
 - 下一步：执行迁移 smoke test 后新增 `workflow_runs.fencingToken` 与 `chapters.reservationFencingToken`，贯穿 claim、heartbeat、finish/fail、Canon 提交和恢复器。
 - 验证：仅完成 SQL/journal 静态一致性检查；未运行 MySQL、TypeScript、Vitest 或 build。
+
+
+### SAFE-004 — fencing token 数据结构（2026-12-16）
+- 状态：IN_PROGRESS
+- 已增加 `workflow_runs.fencingToken`（无符号单调计数，默认 0）和 `chapters.reservationFencingToken`（记录章节预留所属 token）。
+- 新增 `0005_workflow_fencing_tokens.sql`，通过 INFORMATION_SCHEMA 检查列是否存在后再添加；对已有数据库可避免重复 ADD COLUMN。journal 登记 idx=5；0004 的幂等兼容修复及 journal 登记已在前一提交完成。
+- 仅完成数据结构，不代表 token 已在运行时生效。下一步必须把原子递增 claim、worker 心跳、终态更新、Canon 预留/释放/恢复和各业务事务校验全部接入 token。
+- 验证：静态核对 schema 与迁移列定义一致；未执行 MySQL、TypeScript、Vitest 或 build。
