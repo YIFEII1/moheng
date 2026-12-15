@@ -172,6 +172,13 @@ export default function ChaptersPage() {
     },
     onError,
   });
+  const approve = trpc.chapter.approve.useMutation({
+    onSuccess: async () => {
+      await invalidate();
+      toast.success("正文已单独批准为正式章节");
+    },
+    onError,
+  });
   const create = trpc.novel.createChapter.useMutation({
     onSuccess: async result => {
       await invalidate();
@@ -197,6 +204,7 @@ export default function ChaptersPage() {
     if (!selected || !editor) return;
     save.mutate({
       chapterId: selected.id,
+      expectedVersion: selected.version,
       ...editor,
       changeNote: "作者手动保存",
     });
@@ -384,7 +392,8 @@ export default function ChaptersPage() {
                     disabled={
                       dirty ||
                       extract.isPending ||
-                      selected.status === "approved"
+                      selected.status === "approved" ||
+                      selected.status === "review"
                     }
                   >
                     {extract.isPending ? (
@@ -394,6 +403,20 @@ export default function ChaptersPage() {
                     )}
                     提交正史审查
                   </Button>
+                  {selected.status === "review" && pendingCanon.length === 0 && (
+                    <Button
+                      size="sm"
+                      onClick={() => approve.mutate({ chapterId: selected.id })}
+                      disabled={approve.isPending || dirty}
+                    >
+                      {approve.isPending ? (
+                        <LoaderCircle className="animate-spin" />
+                      ) : (
+                        <Check />
+                      )}
+                      批准正式正文
+                    </Button>
+                  )}
                 </div>
               </div>
               {(plan.isPending || draft.isPending || extract.isPending) && (
