@@ -670,10 +670,46 @@ export const researchRouter = createRouter({
         ),
       });
       if (!finding) throw new TRPCError({ code: "NOT_FOUND" });
-      await getDb()
-        .update(researchFindings)
-        .set({ reviewStatus: input.status })
-        .where(eq(researchFindings.id, input.id));
+      const source = await getDb().query.researchSources.findFirst({
+        where: and(
+          eq(researchSources.id, finding.sourceId),
+          eq(researchSources.userId, ctx.user.id)
+        ),
+      });
+      await getDb().transaction(async tx => {
+        await tx.update(researchFindings)
+          .set({ reviewStatus: input.status })
+          .where(and(
+            eq(researchFindings.id, finding.id),
+            eq(researchFindings.userId, ctx.user.id)
+          ));
+        if (source) {
+          const pending = await tx.select({ id: researchFindings.id })
+            .from(researchFindings)
+            .where(and(
+              eq(researchFindings.sourceId, source.id),
+              eq(researchFindings.userId, ctx.user.id),
+              eq(researchFindings.reviewStatus, "pending")
+            ));
+          if (!pending.length) {
+            await tx.update(workflowRuns).set({
+              status: "succeeded",
+              currentStep: "已完成",
+              progress: 100,
+              summary: "该研究样本的候选结论已全部由作者复核",
+              error: null,
+              workerId: null,
+              leaseExpiresAt: null,
+            }).where(and(
+              eq(workflowRuns.researchId, finding.researchId),
+              eq(workflowRuns.userId, ctx.user.id),
+              eq(workflowRuns.type, "research_analysis"),
+              eq(workflowRuns.title, `拆解《${source.title}》`),
+              eq(workflowRuns.status, "waiting_approval")
+            ));
+          }
+        }
+      });
       return { ok: true };
     }),
 
