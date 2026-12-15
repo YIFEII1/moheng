@@ -315,5 +315,13 @@
 
 ### SAFE-004 — 恢复器 fencing 失效化（2026-12-16）
 - 过期恢复器在将 run 标记 failed、清空 worker/lease 时同步原子递增 fencingToken；即使未来增加同 run 重试/重新激活路径，旧 generation 也不能复用原 token。
-- Commit：待推送。
+- Commit：`31a45cdc88528ee7f8a4c17e3e3372e7e0321980`（已推送）。
 - 验证：静态检查恢复器终态更新包含 token 递增；未执行数据库并发测试。
+
+
+### SAFE-004 — 本轮最终静态核对（2026-12-16）
+- 远程分支 HEAD：`31a45cdc88528ee7f8a4c17e3e3372e7e0321980`。
+- 四类 worker 路由 workerId/token/lease 条件数量一致：chapter 8/8/8，novel 8/8/8，research 12/12/12，visual 2/2/2。
+- helper 确认 claim 与过期恢复均有 token 原子递增；heartbeat、finish/fail 和 reservation 心跳有 token 条件。
+- 取消 API 在事务中锁定 run，Canon extraction 释放对应 token 的章节预留，并递增 fencingToken；任务中心已提供取消入口、queued/canceled 筛选及 queued/running 轮询。
+- 当前仍未运行 MySQL 迁移、TypeScript、Vitest 或 build；仓库尚无 GitHub Actions workflow。因此 SAFE-004 继续保持 IN_PROGRESS，需完成真实验证和并发测试后才能关闭。
