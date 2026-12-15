@@ -62,6 +62,7 @@ export async function activateRunHeartbeat(id: number) {
   // the first worker's identity or leave two competing heartbeat timers behind.
   await getDb().update(workflowRuns).set({
     workerId,
+    fencingToken: sql`${workflowRuns.fencingToken} + 1`,
     heartbeatAt: new Date(),
     leaseExpiresAt: new Date(Date.now() + RUN_LEASE_MS),
   }).where(and(
