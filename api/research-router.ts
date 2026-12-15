@@ -21,7 +21,7 @@ import {
   ownResearch,
   startRun,
 } from "./studio-helpers";
-import { structured } from "./ai/provider";
+import { aiMessage, structured } from "./ai/provider";
 import { importPublicPage } from "./source-import";
 import { storage } from "./lib/storage";
 import { ideaResearchSchema } from "./blueprint-contract";
@@ -264,7 +264,7 @@ export const researchRouter = createRouter({
         );
         return { researchId: project.id, briefId, existing: false };
       } catch (error) {
-        const message = await failRun(runId, error, undefined, workerId);
+        const message = aiMessage(error);
         await getDb().transaction(async tx => {
           const [ownedRun] = await tx.select({ id: workflowRuns.id })
             .from(workflowRuns)
@@ -282,7 +282,22 @@ export const researchRouter = createRouter({
               eq(researchSources.userId, ctx.user.id),
               eq(researchSources.status, "analyzing")
             ));
+          await tx.update(workflowRuns)
+            .set({
+              status: "failed",
+              currentStep: "任务失败",
+              summary: "研究分析失败，未提交候选结论",
+              error: message,
+              workerId: null,
+              leaseExpiresAt: null,
+            })
+            .where(and(
+              eq(workflowRuns.id, runId),
+              eq(workflowRuns.status, "running"),
+              eq(workflowRuns.workerId, workerId)
+            ));
         });
+        await failRun(runId, error, message, workerId);
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }
     }),
