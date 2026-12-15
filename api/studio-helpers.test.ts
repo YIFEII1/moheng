@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { failRun, finishRun, isRunLeaseExpired, isRunWorkerOwner } from "./studio-helpers";
+import { failRun, finishRun, isRunFenceOwner, isRunLeaseExpired, isRunWorkerOwner } from "./studio-helpers";
 
 const mocks = vi.hoisted(() => ({
   set: vi.fn(),
@@ -78,5 +78,15 @@ describe("isRunWorkerOwner", () => {
     expect(isRunWorkerOwner("worker-current", "worker-current")).toBe(true);
     expect(isRunWorkerOwner("worker-new", "worker-old")).toBe(false);
     expect(isRunWorkerOwner(null, "worker-old")).toBe(false);
+  });
+});
+
+
+describe("isRunFenceOwner", () => {
+  it("rejects a previous worker generation even if a stale worker identifier is reused", () => {
+    expect(isRunFenceOwner("worker-a", 8, "worker-a", 8)).toBe(true);
+    expect(isRunFenceOwner("worker-a", 9, "worker-a", 8)).toBe(false);
+    expect(isRunFenceOwner("worker-b", 9, "worker-a", 8)).toBe(false);
+    expect(isRunFenceOwner("worker-a", null, "worker-a", 8)).toBe(false);
   });
 });

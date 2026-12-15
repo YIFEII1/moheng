@@ -44,6 +44,15 @@ export function isRunWorkerOwner(currentWorkerId: string | null | undefined, wor
   return currentWorkerId === workerId;
 }
 
+export function isRunFenceOwner(
+  currentWorkerId: string | null | undefined,
+  currentFencingToken: number | null | undefined,
+  workerId: string,
+  fencingToken: number
+) {
+  return currentWorkerId === workerId && currentFencingToken === fencingToken;
+}
+
 export async function activateRunHeartbeat(id: number) {
   if (runHeartbeatTimers.has(id)) {
     throw new TRPCError({ code: "CONFLICT", message: "该任务已在当前进程执行，不能重复激活" });
@@ -65,7 +74,7 @@ export async function activateRunHeartbeat(id: number) {
     where: and(eq(workflowRuns.id, id), eq(workflowRuns.status, "running")),
     columns: { workerId: true, fencingToken: true },
   });
-  if (!ownedRun || !isRunWorkerOwner(ownedRun.workerId, workerId) || ownedRun.fencingToken < 1) {
+  if (!ownedRun || !isRunFenceOwner(ownedRun.workerId, ownedRun.fencingToken, workerId, ownedRun.fencingToken) || ownedRun.fencingToken < 1) {
     throw new TRPCError({ code: "CONFLICT", message: "任务已被其他执行者接管，当前执行已停止" });
   }
 
@@ -195,6 +204,7 @@ export async function recoverExpiredRuns() {
       }).where(and(
         eq(workflowRuns.id, run.id),
         eq(workflowRuns.status, "running"),
+        eq(workflowRuns.fencingToken, run.fencingToken),
         or(isNull(workflowRuns.leaseExpiresAt), lt(workflowRuns.leaseExpiresAt, now))
       ));
     }

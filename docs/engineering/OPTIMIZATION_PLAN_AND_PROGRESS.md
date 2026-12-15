@@ -270,3 +270,9 @@
 - 修正 MySQL Drizzle migration 的执行分段：0004/0005 中每条 SET、PREPARE、EXECUTE、DEALLOCATE 均以 `--> statement-breakpoint` 分隔，避免迁移执行器将多条语句作为单条 query 发送。
 - 修正 0004 的 ENUM 动态 DDL 字符串转义，避免 `planned/draft` 字面量提前结束外层 SQL 字符串。
 - 验证：静态检查迁移语句分段与字符串转义；未连接 MySQL 实际执行。
+
+
+### SAFE-004 — 原子递增 claim 修正（2026-12-16）
+- 发现并修正第一轮接入中的关键遗漏：激活 worker 的 UPDATE 必须显式执行 `fencingToken = fencingToken + 1`，否则新建 run 默认 token=0 会被激活校验拒绝。现在 claim 更新通过 SQL 原子表达式递增，且仍以 `workerId IS NULL AND status='running'` 作为 compare-and-set 条件。
+- 恢复器终态更新补充 fencingToken 条件；新增纯函数单测覆盖 token 代际不匹配。
+- 验证：静态核对原子表达式和测试断言；未执行 Vitest/TypeScript/MySQL。
