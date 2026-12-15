@@ -44,7 +44,9 @@ export function isRunWorkerOwner(currentWorkerId: string | null | undefined, wor
 }
 
 export async function activateRunHeartbeat(id: number) {
-  stopRunHeartbeat(id);
+  if (runHeartbeatTimers.has(id)) {
+    throw new TRPCError({ code: "CONFLICT", message: "该任务已在当前进程执行，不能重复激活" });
+  }
   const workerId = randomUUID();
   // Claim only an unowned running record. A second activation must never replace
   // the first worker's identity or leave two competing heartbeat timers behind.
@@ -124,7 +126,6 @@ export async function startRun(input: {
   step: string;
   summary?: string;
 }) {
-  const now = new Date();
   const [created] = await getDb().insert(workflowRuns).values({
     userId: input.userId,
     researchId: input.researchId ?? null,
