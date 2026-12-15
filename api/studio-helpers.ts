@@ -39,24 +39,48 @@ export function stopRunHeartbeat(id: number) {
   runHeartbeatTimers.delete(id);
 }
 
+export function isRunWorkerOwner(currentWorkerId: string | null | undefined, workerId: string) {
+  return currentWorkerId === workerId;
+}
+
 export async function activateRunHeartbeat(id: number) {
   stopRunHeartbeat(id);
   const workerId = randomUUID();
+  // Claim only an unowned running record. A second activation must never replace
+  // the first worker's identity or leave two competing heartbeat timers behind.
+  await getDb().update(workflowRuns).set({
+    workerId,
+    heartbeatAt: new Date(),
+    leaseExpiresAt: new Date(Date.now() + RUN_LEASE_MS),
+  }).where(and(
+    eq(workflowRuns.id, id),
+    eq(workflowRuns.status, "running"),
+    isNull(workflowRuns.workerId)
+  ));
+
+  const ownedRun = await getDb().query.workflowRuns.findFirst({
+    where: and(eq(workflowRuns.id, id), eq(workflowRuns.status, "running")),
+    columns: { workerId: true },
+  });
+  if (!ownedRun || !isRunWorkerOwner(ownedRun.workerId, workerId)) {
+    throw new TRPCError({ code: "CONFLICT", message: "任务已被其他执行者接管，当前执行已停止" });
+  }
+
   const touch = async () => {
     const now = new Date();
     await getDb().update(workflowRuns).set({
-      workerId,
       heartbeatAt: now,
       leaseExpiresAt: new Date(now.getTime() + RUN_LEASE_MS),
     }).where(and(
       eq(workflowRuns.id, id),
-      eq(workflowRuns.status, "running")
+      eq(workflowRuns.status, "running"),
+      eq(workflowRuns.workerId, workerId)
     ));
   };
-  await touch();
   const timer = setInterval(() => {
     void touch().catch(error => log.error("workflow heartbeat failed", {
       runId: id,
+      workerId,
       error: error instanceof Error ? error.message : String(error),
     }));
   }, RUN_HEARTBEAT_MS);
@@ -111,9 +135,9 @@ export async function startRun(input: {
     currentStep: input.step,
     progress: 15,
     summary: input.summary ?? "任务已持久化，正在调用模型",
-    workerId: randomUUID(),
-    heartbeatAt: now,
-    leaseExpiresAt: new Date(now.getTime() + RUN_LEASE_MS),
+    workerId: null,
+    heartbeatAt: null,
+    leaseExpiresAt: null,
   }).$returningId();
   await activateRunHeartbeat(created.id);
   return created.id;
