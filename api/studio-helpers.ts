@@ -202,6 +202,7 @@ export async function recoverExpiredRuns() {
         error: "执行进程已退出或心跳超时。系统已安全终止该运行记录。",
         workerId: null,
         leaseExpiresAt: null,
+        fencingToken: sql`${workflowRuns.fencingToken} + 1`,
       }).where(and(
         eq(workflowRuns.id, run.id),
         eq(workflowRuns.status, "running"),

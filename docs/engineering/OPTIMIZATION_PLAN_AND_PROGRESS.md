@@ -310,4 +310,10 @@
 ### SAFE-004 — 取消功能提交记录（2026-12-16）
 - Commit：`916aae122c85170e889c9052f89e64213391924a`（API 事务取消、Canon reservation 释放、fencing token 递增、任务中心取消按钮与状态筛选）。
 - 补充：任务中心在 queued/running 状态均启用轮询。取消是提交权撤销，不保证中断已发出的模型 HTTP 请求；模型返回后旧 worker 会因 status/token 校验失败而不能写入正式产物。
-- 当前提交：任务中心排队状态轮询补齐，待推送。
+- 当前提交：`5fc3ff410d439238bf11d516c2b665e2c1906a4d`（任务中心排队状态轮询补齐），已推送。
+
+
+### SAFE-004 — 恢复器 fencing 失效化（2026-12-16）
+- 过期恢复器在将 run 标记 failed、清空 worker/lease 时同步原子递增 fencingToken；即使未来增加同 run 重试/重新激活路径，旧 generation 也不能复用原 token。
+- Commit：待推送。
+- 验证：静态检查恢复器终态更新包含 token 递增；未执行数据库并发测试。
