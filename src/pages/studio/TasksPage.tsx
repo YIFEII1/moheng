@@ -10,7 +10,7 @@ import { formatDate } from "@/lib/utils-app";
 
 export default function TasksPage() {
   const utils = trpc.useUtils();
-  const query = trpc.system.tasks.useQuery(undefined, { refetchInterval: (q) => q.state.data?.some((r) => r.status === "running") ? 5000 : false });
+  const query = trpc.system.tasks.useQuery(undefined, { refetchInterval: (q) => q.state.data?.some((r) => r.status === "running" || r.status === "queued") ? 5000 : false });
   const cancelTask = trpc.system.cancelTask.useMutation({
     onSuccess: async () => { await utils.system.tasks.invalidate(); await utils.system.dashboard.invalidate(); toast.success("任务已取消"); },
     onError: error => toast.error(error.message),

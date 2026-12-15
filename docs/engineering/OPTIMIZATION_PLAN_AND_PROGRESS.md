@@ -305,3 +305,9 @@
 - 任务中心新增取消按钮与 queued/canceled 状态筛选；成功后刷新任务和仪表盘数据。
 - 并发语义：若 worker 正式提交事务先获得 run 锁，取消请求等待并在终态后返回冲突；若取消先提交，worker 后续事务因状态/token 不匹配而失败。
 - 验证：静态检查 API/界面调用链；未运行 TypeScript、Vitest、MySQL 并发测试或 build。
+
+
+### SAFE-004 — 取消功能提交记录（2026-12-16）
+- Commit：`916aae122c85170e889c9052f89e64213391924a`（API 事务取消、Canon reservation 释放、fencing token 递增、任务中心取消按钮与状态筛选）。
+- 补充：任务中心在 queued/running 状态均启用轮询。取消是提交权撤销，不保证中断已发出的模型 HTTP 请求；模型返回后旧 worker 会因 status/token 校验失败而不能写入正式产物。
+- 当前提交：任务中心排队状态轮询补齐，待推送。
