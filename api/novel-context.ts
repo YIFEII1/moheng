@@ -106,7 +106,8 @@ export function contextText(context: Awaited<ReturnType<typeof buildNovelContext
     截至本章之前已确认正史: facts,
     人物知识边界说明: "作者保密设定仅供编剧掌握，不代表角色知情。角色只能使用人物知识变更记录中明确归属于自己的信息；没有记录即视为未知。人物状态变化也必须以已批准章节正史为准。",
     人物知识变更记录: facts.filter((fact) => fact.kind === "knowledge").map((fact) => ({ characterId: fact.characterId, chapterId: fact.chapterId, title: fact.title, content: fact.content })),
-    截至本章之前已发生剧情事件: events,\n    已埋设且尚未回收的伏笔: activeForeshadowings,
+    截至本章之前已发生剧情事件: events,
+    已埋设且尚未回收的伏笔: activeForeshadowings,
     最近正式章节: previous.map((chapter) => ({
       number: chapter.number,
       title: chapter.title,
