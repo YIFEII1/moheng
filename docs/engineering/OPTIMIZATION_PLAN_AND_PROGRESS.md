@@ -288,6 +288,13 @@
 | `c1f332a26a0836b0b1e0dbd295dced5e07a8220f` | migration statement-breakpoint 与 ENUM 转义修正 | 已推送；MySQL 验证待执行 |
 | `5acaf1698b9c9db80b4de06197bc4df29aeffce4` | 增加 token owner 纯函数及单测 | 已推送 |
 | `2fb80a07758e97fcd90a218ef9882b7142471b13` | worker claim 原子递增 fencingToken | 已推送 |
-| 当前提交 | 清理激活校验并补齐本轮提交台账 | 待推送 |
+| `3d5085424658ddf29f52ee9597ac6e9861921418` | 清理激活校验并补齐本轮提交台账 | 已推送 |
 
 - 当前 SAFE-004 仍为 IN_PROGRESS：取消状态、全部任务写入入口最终审计、DB race tests、真实 MySQL migration/并发验证尚未完成。
+
+
+### SAFE-004 — 静态覆盖核对（2026-12-16）
+- 已核对 chapter/novel/research/visual 四类路由：workerId 条件数与 fencingToken 条件数分别为 8/8、8/8、12/12、2/2；所有这些 run-owned 查询/更新均同时具备 `leaseExpiresAt > now` 条件。
+- 所有路由 `startOwnedRun` 调用均解构 fencingToken；research 的直接 `activateRunHeartbeat` 调用也已解构 token；未发现旧式 `stopRunHeartbeat(runId, workerId)` 或缺少 fencingToken 的 failRun 调用。
+- helper 静态核对：claim 使用 `fencingToken = fencingToken + 1` 原子表达式；heartbeat/finish/fail 条件包含 workerId、fencingToken 和有效租约；章节预留心跳、失败释放和恢复器按 reservation token 保护。
+- 代码库当前没有 `.github/workflows` CI workflow；本轮未运行真实测试，因此 SAFE-004 仍为 IN_PROGRESS/VERIFY_REQUIRED，不得视为已验收。
