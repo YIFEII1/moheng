@@ -575,20 +575,59 @@ export const researchRouter = createRouter({
               eq(researchProjects.id, source.researchId),
               eq(researchProjects.userId, ctx.user.id)
             ));
+          // Commit business results and the run's terminal state atomically.
+          await tx.update(workflowRuns)
+            .set({
+              status: "waiting_approval",
+              currentStep: "等待作者审批",
+              progress: 100,
+              summary: `生成 ${result.findings.length} 条候选结论，等待人工复核`,
+              error: null,
+              workerId: null,
+              leaseExpiresAt: null,
+            })
+            .where(and(
+              eq(workflowRuns.id, runId),
+              eq(workflowRuns.status, "running"),
+              eq(workflowRuns.workerId, workerId)
+            ));
         });
-        await finishRun(
-          runId,
-          `生成 ${result.findings.length} 条候选结论，等待人工复核`,
-          true,
-          workerId
-        );
         return { count: result.findings.length, runId };
       } catch (error) {
-        const message = await failRun(runId, error);
-        await getDb()
-          .update(researchSources)
-          .set({ status: "failed", error: message })
-          .where(eq(researchSources.id, source.id));
+        const message = aiMessage(error);
+        await getDb().transaction(async tx => {
+          const [ownedRun] = await tx.select({ id: workflowRuns.id })
+            .from(workflowRuns)
+            .where(and(
+              eq(workflowRuns.id, runId),
+              eq(workflowRuns.status, "running"),
+              eq(workflowRuns.workerId, workerId)
+            ))
+            .for("update");
+          if (!ownedRun) return;
+          await tx.update(researchSources)
+            .set({ status: "failed", error: message })
+            .where(and(
+              eq(researchSources.id, source.id),
+              eq(researchSources.userId, ctx.user.id),
+              eq(researchSources.status, "analyzing")
+            ));
+          await tx.update(workflowRuns)
+            .set({
+              status: "failed",
+              currentStep: "任务失败",
+              summary: "研究分析失败，未提交候选结论",
+              error: message,
+              workerId: null,
+              leaseExpiresAt: null,
+            })
+            .where(and(
+              eq(workflowRuns.id, runId),
+              eq(workflowRuns.status, "running"),
+              eq(workflowRuns.workerId, workerId)
+            ));
+        });
+        await failRun(runId, error, message, workerId);
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }
     }),
