@@ -234,11 +234,10 @@
 **更新要求：每完成一个任务，必须先验证，再更新本文件，最后将任务代码与进度更新一起提交并推送。**
 
 
-### SAFE-004 — 迁移链路核查补充（2026-12-16）
-- 状态：BLOCKED（fencing token 数据库迁移暂缓，避免不安全部署）
-- 核查发现：`db/migrations/0004_chapter_extraction_reservations.sql` 文件已存在，但 `db/migrations/meta/_journal.json` 当前仅登记 idx 0–3（截至 `0003_workflow_execution_leases`），没有登记 `0004_chapter_extraction_reservations`。
-- 影响：Drizzle 标准 `db:migrate` 流程不会按 journal 发现并执行未登记的 0004；但当前 `db/schema.ts` 和业务代码已经依赖 reservation 字段。部署数据库可能出现 schema drift。
-- 决策：暂不追加 fencing token migration，也不直接把 0004 追加进 journal。若某些环境曾通过手工 SQL/`db:push` 建立字段，直接登记 0004 会造成重复加列风险。必须先核实各部署环境的 `__drizzle_migrations` 记录和 `INFORMATION_SCHEMA.COLUMNS/STATISTICS` 实际结构，再制定可安全补齐的兼容迁移。
-- 迁移体系现状：`drizzle.config.ts` 使用 MySQL dialect；`package.json` 的 `db:migrate` 调用 `drizzle-kit migrate`。本轮只完成仓库静态核查，没有数据库连接，不能确认生产环境迁移状态。
-- 下一步：先补齐并验证 0004 的部署兼容策略与迁移登记，再增加 workflow fencingToken 和章节 reservationFencingToken，随后贯穿 claim/heartbeat/finish/fail/业务提交/恢复器。
-- 验证：GitHub 远程源码核对；未执行 MySQL migration、TypeScript、Vitest 或 build。
+### SAFE-004 — 迁移链路修复（2026-12-16）
+- 状态：VERIFY_REQUIRED（迁移文件已改为幂等并登记，仍需在 MySQL 环境执行迁移验证）
+- 修复：将 `0004_chapter_extraction_reservations.sql` 登记为 Drizzle journal idx=4；迁移逐列检查 `INFORMATION_SCHEMA.COLUMNS`，逐索引检查 `INFORMATION_SCHEMA.STATISTICS`，仅在缺失时执行 ALTER。已通过手工 SQL 或 `db:push` 创建字段/索引的环境可跳过已存在对象，避免重复 ADD COLUMN/KEY。
+- 部署注意：迁移仍需在目标 MySQL 数据库执行；本轮没有数据库连接，不能宣称生产结构已同步。若存在同名但定义不一致的列/索引，当前迁移只检查存在性，不会自动修正定义，需另行人工核查。
+- 原风险：此前 0004 未登记，标准 `db:migrate` 不会执行；此问题在仓库迁移元数据层已修复。
+- 下一步：执行迁移 smoke test 后新增 `workflow_runs.fencingToken` 与 `chapters.reservationFencingToken`，贯穿 claim、heartbeat、finish/fail、Canon 提交和恢复器。
+- 验证：仅完成 SQL/journal 静态一致性检查；未运行 MySQL、TypeScript、Vitest 或 build。
