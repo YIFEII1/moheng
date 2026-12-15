@@ -271,9 +271,17 @@ export const workflowRuns = mysqlTable("workflow_runs", {
   progress: int("progress").default(0).notNull(),
   summary: text("summary").notNull(),
   error: text("error"),
+  workerId: varchar("workerId", { length: 64 }),
+  heartbeatAt: timestamp("heartbeatAt"),
+  leaseExpiresAt: timestamp("leaseExpiresAt"),
+  attempt: int("attempt").default(1).notNull(),
+  maxAttempts: int("maxAttempts").default(3).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().notNull().$onUpdate(() => new Date()),
-}, (t) => ({ ownerIdx: index("run_owner_idx").on(t.userId) }));
+}, (t) => ({
+  ownerIdx: index("run_owner_idx").on(t.userId),
+  leaseIdx: index("run_lease_idx").on(t.status, t.leaseExpiresAt),
+}));
 
 export const storedFiles = mysqlTable("stored_files", {
   id: primaryId(),
