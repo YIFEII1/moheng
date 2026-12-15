@@ -20,7 +20,6 @@ import {
 } from "../db/schema";
 import {
   failRun,
-  finishRun,
   ownNovel,
   ownResearch,
   startOwnedRun,
@@ -490,13 +489,26 @@ export const novelRouter = createRouter({
         await tx
           .update(novels)
           .set({ status: "writing" })
-          .where(eq(novels.id, novel.id));
+          .where(and(
+            eq(novels.id, novel.id),
+            eq(novels.userId, ctx.user.id)
+          ));
+        if (waitingRun) {
+          await tx.update(workflowRuns).set({
+            status: "succeeded",
+            currentStep: "已完成",
+            progress: 100,
+            summary: "作者已批准研究简报与整套档案，AI 候选正文生产已解锁",
+            error: null,
+            workerId: null,
+            leaseExpiresAt: null,
+          }).where(and(
+            eq(workflowRuns.id, waitingRun.id),
+            eq(workflowRuns.userId, ctx.user.id),
+            eq(workflowRuns.status, "waiting_approval")
+          ));
+        }
       });
-      if (waitingRun)
-        await finishRun(
-          waitingRun.id,
-          "作者已批准研究简报与整套档案，AI 候选正文生产已解锁"
-        );
       return { ok: true, alreadyApproved: false };
     }),
 
