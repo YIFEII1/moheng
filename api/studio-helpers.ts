@@ -60,7 +60,7 @@ export async function activateRunHeartbeat(id: number) {
       error: error instanceof Error ? error.message : String(error),
     }));
   }, RUN_HEARTBEAT_MS);
-  if ("unref" in timer) timer.unref();
+  (timer as NodeJS.Timeout).unref?.();
   runHeartbeatTimers.set(id, timer);
 }
 
