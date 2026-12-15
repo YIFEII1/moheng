@@ -42,7 +42,7 @@
 | ID | 优先级 | 任务 | 状态 | 依赖 |
 |---|---|---|---|---|
 | DOC-001 | P0 | 建立本优化计划与进度台账 | DONE | 无 |
-| SAFE-001 | P0 | Canon 提取最终提交增加 worker/lease/fencing 所有权校验 | IN_PROGRESS | DOC-001 |
+| SAFE-001 | P0 | Canon 提取最终提交增加 worker/lease/fencing 所有权校验 | VERIFY_REQUIRED | DOC-001 |
 | SAFE-002 | P0 | Canon 提取资源预留与崩溃恢复闭环 | TODO | SAFE-001 |
 | SAFE-003 | P0 | Blueprint 审批改为事务内读取、校验和状态迁移 | TODO | 无 |
 | SAFE-004 | P0 | 统一所有 AI workflow 的 worker 所有权与租约语义 | TODO | SAFE-001 |
@@ -173,15 +173,16 @@
 - 基线分支：`fix/canon-approval-concurrency`
 - 基线 HEAD：`3ca68cac24ee6113e3b4139a3450904bd13cd3d8`
 - 验证：确认分支存在且基线 HEAD 与预期一致；本任务仅新增计划文档。
-- Commit：创建后回填。
-- 推送：创建后回填。
+- Commit：`c0bcec051132b56e258264ef705aacb59aa29c11`。
+- 推送：GitHub 分支提交成功（`fix/canon-approval-concurrency`）。
 
 ### SAFE-001 — Canon 提取最终提交的 worker 所有权校验
-- 状态：IN_PROGRESS
-- 发现：最终提交路径需要再次校验 workflow run 状态、worker 所有权、租约和 fencing token；不能只校验章节状态与版本。
-- 当前动作：审查最终提交事务及 workflow lease 数据模型，随后实施最小修复和并发回归测试。
-- 验证结果：待执行。
-- Commit：待完成后回填。
+- 状态：VERIFY_REQUIRED
+- 发现：最终提交路径原先只校验章节 review 状态与版本，没有重新确认 workflow run 仍由当前 worker 持有且租约有效。
+- 修改：模型调用返回后的最终事务先锁定并校验 workflow run 的 id、running 状态、workerId 和未过期 lease，再锁定章节并写入摘要、版本和 Canon 变更；任务完成状态更新也增加有效租约条件。提取启动预留阶段同样要求租约有效。
+- 验证结果：源码变更已完成并完成静态锚点检查；当前环境不能运行 TypeScript、Vitest、数据库并发测试或构建，故未标记 DONE。
+- 风险说明：当前 schema 没有独立 fencingToken 字段，本次以随机 workerId、run 状态和 lease 截止时间做所有权校验；独立单调 fencing token 纳入 SAFE-004。
+- Commit：本次提交后回填。
 
 ## 6. 每次提交记录
 

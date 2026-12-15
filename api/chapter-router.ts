@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { createRouter, authedQuery } from "./middleware";
@@ -508,11 +508,12 @@ export const chapterRouter = createRouter({
             .where(and(
               eq(workflowRuns.id, runId),
               eq(workflowRuns.status, "running"),
-              eq(workflowRuns.workerId, workerId)
+              eq(workflowRuns.workerId, workerId),
+              gt(workflowRuns.leaseExpiresAt, new Date())
             ))
             .for("update");
           if (!ownedRun)
-            throw new TRPCError({ code: "CONFLICT", message: "正史提取任务执行权已失效，结果未提交" });
+            throw new TRPCError({ code: "CONFLICT", message: "正史提取任务执行权已失效或租约已过期，结果未提交" });
           const [current] = await tx
             .select()
             .from(chapters)
@@ -595,6 +596,24 @@ export const chapterRouter = createRouter({
             message: "人物状态/知识变更必须精确关联一个已确认人物；请检查人物名称后重新提取",
           });
         await getDb().transaction(async tx => {
+          // Revalidate worker ownership after the model call. A stale worker
+          // must not commit Canon changes after recovery or lease expiration.
+          const [ownedRun] = await tx
+            .select()
+            .from(workflowRuns)
+            .where(and(
+              eq(workflowRuns.id, runId),
+              eq(workflowRuns.status, "running"),
+              eq(workflowRuns.workerId, workerId),
+              gt(workflowRuns.leaseExpiresAt, new Date())
+            ))
+            .for("update");
+          if (!ownedRun)
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "正史提取任务执行权已失效或租约已过期，提取结果未写入",
+            });
+
           const [current] = await tx
             .select()
             .from(chapters)
@@ -667,7 +686,8 @@ export const chapterRouter = createRouter({
           }).where(and(
             eq(workflowRuns.id, runId),
             eq(workflowRuns.status, "running"),
-            eq(workflowRuns.workerId, workerId)
+            eq(workflowRuns.workerId, workerId),
+            gt(workflowRuns.leaseExpiresAt, new Date())
           ));
         });
         stopRunHeartbeat(runId, workerId);
