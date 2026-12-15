@@ -7,7 +7,7 @@ import { createContext } from "./context";
 import { env } from "./lib/env";
 import { log } from "./lib/logger";
 import { handleClientLog } from "./lib/clientlog";
-import { recoverExpiredRuns } from "./studio-helpers";
+import { recoverExpiredRuns, startWorkflowRecoveryLoop } from "./studio-helpers";
 import { REQUEST_ID_HEADER, runWithRequestId } from "./lib/requestcontext";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
@@ -101,6 +101,7 @@ if (env.isProduction) {
       error: error instanceof Error ? error.message : String(error),
     });
   }
+  startWorkflowRecoveryLoop();
   const { serve } = await import("@hono/node-server");
   const { serveStaticFiles } = await import("./lib/vite");
   serveStaticFiles(app);
