@@ -72,3 +72,12 @@ describe("isRunLeaseExpired", () => {
     expect(isRunLeaseExpired(now, now)).toBe(true);
   });
 });
+
+describe("isRunWorkerOwner", () => {
+  it("rejects stale or missing worker identities", async () => {
+    const { isRunWorkerOwner } = await import("./studio-helpers");
+    expect(isRunWorkerOwner("worker-current", "worker-current")).toBe(true);
+    expect(isRunWorkerOwner("worker-new", "worker-old")).toBe(false);
+    expect(isRunWorkerOwner(null, "worker-old")).toBe(false);
+  });
+});
