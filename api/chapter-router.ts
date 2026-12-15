@@ -12,7 +12,6 @@ import {
   draftCandidates,
   plotEvents,
   workflowRuns,
-  worldRules,
 } from "../db/schema";
 import {
   clip,
@@ -643,43 +642,10 @@ export const chapterRouter = createRouter({
               title: change.title,
               content: change.content,
             });
-          if (
-            change.characterId &&
-            ["character_state", "knowledge"].includes(change.kind)
-          ) {
-            const person = await tx.query.characters.findFirst({
-              where: and(
-                eq(characters.id, change.characterId!),
-                eq(characters.userId, ctx.user.id)
-              ),
-            });
-            if (person)
-              await tx
-                .update(characters)
-                .set(
-                  change.kind === "knowledge"
-                    ? {
-                        knowledge:
-                          `${person.knowledge}\n第 ${chapter.number} 章：${change.content}`.trim(),
-                      }
-                    : {
-                        state:
-                          `${person.state}\n第 ${chapter.number} 章：${change.content}`.trim(),
-                      }
-                )
-                .where(eq(characters.id, person.id));
-          }
-          if (change.kind === "world_rule")
-            await tx
-              .insert(worldRules)
-              .values({
-                novelId: change.novelId,
-                userId: ctx.user.id,
-                title: change.title,
-                category: "正史补充",
-                content: change.content,
-                status: "confirmed",
-              });
+          // Character state/knowledge and world-rule changes remain in the
+          // chapter-scoped canon timeline (canonFacts). Do not copy them into
+          // timeless character/world aggregates: doing so leaks future facts
+          // into earlier chapter generation contexts.
           if (change.kind === "event")
             await tx
               .insert(plotEvents)
