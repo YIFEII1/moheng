@@ -232,3 +232,13 @@
 ---
 
 **更新要求：每完成一个任务，必须先验证，再更新本文件，最后将任务代码与进度更新一起提交并推送。**
+
+
+### SAFE-004 — 迁移链路核查补充（2026-12-16）
+- 状态：BLOCKED（fencing token 数据库迁移暂缓，避免不安全部署）
+- 核查发现：`db/migrations/0004_chapter_extraction_reservations.sql` 文件已存在，但 `db/migrations/meta/_journal.json` 当前仅登记 idx 0–3（截至 `0003_workflow_execution_leases`），没有登记 `0004_chapter_extraction_reservations`。
+- 影响：Drizzle 标准 `db:migrate` 流程不会按 journal 发现并执行未登记的 0004；但当前 `db/schema.ts` 和业务代码已经依赖 reservation 字段。部署数据库可能出现 schema drift。
+- 决策：暂不追加 fencing token migration，也不直接把 0004 追加进 journal。若某些环境曾通过手工 SQL/`db:push` 建立字段，直接登记 0004 会造成重复加列风险。必须先核实各部署环境的 `__drizzle_migrations` 记录和 `INFORMATION_SCHEMA.COLUMNS/STATISTICS` 实际结构，再制定可安全补齐的兼容迁移。
+- 迁移体系现状：`drizzle.config.ts` 使用 MySQL dialect；`package.json` 的 `db:migrate` 调用 `drizzle-kit migrate`。本轮只完成仓库静态核查，没有数据库连接，不能确认生产环境迁移状态。
+- 下一步：先补齐并验证 0004 的部署兼容策略与迁移登记，再增加 workflow fencingToken 和章节 reservationFencingToken，随后贯穿 claim/heartbeat/finish/fail/业务提交/恢复器。
+- 验证：GitHub 远程源码核对；未执行 MySQL migration、TypeScript、Vitest 或 build。
