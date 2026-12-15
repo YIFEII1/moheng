@@ -549,11 +549,38 @@ export const novelRouter = createRouter({
             userId: ctx.user.id, researchId: brief.researchId, learningBriefId: brief.id,
             title: input.title, genre: input.genre, audience: input.audience, ...result,
           }).$returningId();
+          await tx.update(learningBriefs).set({ status: "confirmed" })
+            .where(and(
+              eq(learningBriefs.id, brief.id),
+              eq(learningBriefs.userId, ctx.user.id)
+            ));
           await tx.update(workflowRuns).set({
-            novelId: novel.id, status: "completed", currentStep: "创作定位已保存",
-            progress: 100, summary: "原创创作定位已确认到项目，可继续生成设定候选",
-            workerId: null, leaseExpiresAt: null,
-          }).where(and(eq(workflowRuns.id, runId),eq(workflowRuns.status, "running"),eq(workflowRuns.workerId, workerId)));
+            status: "succeeded",
+            currentStep: "已完成",
+            progress: 100,
+            summary: "原创创作定位已保存到项目，可继续生成设定候选",
+            error: null,
+            workerId: null,
+            leaseExpiresAt: null,
+          }).where(and(
+            eq(workflowRuns.id, runId),
+            eq(workflowRuns.status, "running"),
+            eq(workflowRuns.workerId, workerId)
+          ));
+          await tx.update(workflowRuns).set({
+            status: "succeeded",
+            currentStep: "已完成",
+            progress: 100,
+            summary: "作者已采用研究简报创建原创小说项目",
+            error: null,
+            workerId: null,
+            leaseExpiresAt: null,
+          }).where(and(
+            eq(workflowRuns.researchId, brief.researchId),
+            eq(workflowRuns.userId, ctx.user.id),
+            eq(workflowRuns.type, "idea_research"),
+            eq(workflowRuns.status, "waiting_approval")
+          ));
           return novel;
         });
         stopRunHeartbeat(runId, workerId);
