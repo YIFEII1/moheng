@@ -45,7 +45,7 @@
 | SAFE-001 | P0 | Canon 提取最终提交增加 worker/lease/fencing 所有权校验 | VERIFY_REQUIRED | DOC-001 |
 | SAFE-002 | P0 | Canon 提取资源预留与崩溃恢复闭环 | VERIFY_REQUIRED | SAFE-001 |
 | SAFE-003 | P0 | Blueprint 审批改为事务内读取、校验和状态迁移 | VERIFY_REQUIRED | 无 |
-| SAFE-004 | P0 | 统一所有 AI workflow 的 worker 所有权与租约语义 | VERIFY_REQUIRED | SAFE-001 |
+| SAFE-004 | P0 | 统一所有 AI workflow 的 worker 所有权与租约语义 | IN_PROGRESS | SAFE-001 |
 | DB-001 | P0 | 梳理并补齐关键唯一约束、外键和索引 | TODO | 数据审计 |
 | DB-002 | P0 | 章节/候选/Canon 写入幂等键与乐观并发控制 | TODO | DB-001 |
 | TEST-001 | P0 | 补齐 workflow、Canon、审批、恢复的数据库集成与并发测试 | TODO | SAFE-001~004 |
@@ -98,12 +98,12 @@
 - 验收：模拟进程崩溃、租约过期、任务重试和新旧 worker 交错，章节不会永久卡死，也不会越过 Canon 审批。
 
 #### SAFE-004 — Workflow 所有权统一
-- 状态：VERIFY_REQUIRED
-- 修改：心跳续租必须同时匹配 runId、running、workerId 和尚未过期的 lease；续租后重新确认数据库中仍由当前 worker 持有有效租约，失去所有权后停止本地 heartbeat；心跳更新增加进程内重入保护，避免长时间 DB 请求导致并发心跳。
-- 章节预留租约仅在确认 run 仍由当前 worker 持有有效租约后同步。
-- `finishRun` / `failRun` 改为必须提供 workerId，且只允许持有未过期租约的 worker 完成或失败任务；删除会丢失 worker 身份的 legacy `startRun` 包装器。当前各业务路由直接使用 `startOwnedRun`，并在业务写入处核对 workerId。
-- 验证结果：静态检查确认旧包装器已删除、结束接口不再允许省略 workerId、heartbeat/finish/fail 均含有效 lease 条件；未执行 TypeScript/Vitest/数据库竞争测试。
-- Commit：`0846bf0e96e15258c469d4aa57c1f6bd9cbd0202`（心跳租约与结束接口所有权约束）；业务路由调用签名同步修复待提交。
+- 状态：IN_PROGRESS
+- 修改：心跳续租同时匹配 runId、running、workerId 和尚未过期的 lease；续租后重新确认数据库中仍由当前 worker 持有有效租约，失去所有权后停止本地 heartbeat；增加进程内重入保护，避免长时间 DB 请求导致并发心跳。章节预留租约仅在确认 run 仍由当前 worker 持有有效租约后同步。
+- `finishRun` / `failRun` 必须提供 workerId，且只允许持有未过期租约的 worker 完成或失败任务；删除会丢失 worker 身份的 legacy `startRun` 包装器。章节、小说、研究和视觉路由调用签名已同步更新。
+- 尚未完成：单调 fencing token 的 schema/迁移及全链路校验；取消语义统一、所有业务写入的 lease/fencing 最终校验和数据库并发测试。
+- 验证结果：静态检查确认四类业务路由不再使用旧 failRun 参数，legacy `startRun` 不再存在；未执行 TypeScript/Vitest/数据库竞争测试。
+- Commit：`0846bf0e96e15258c469d4aa57c1f6bd9cbd0202`（心跳租约与结束接口所有权约束）；`8b16a59d437acaf476368d88b31b25cb394729ef`（业务路由签名同步）。
 
 ### SAFE-003 — Blueprint 审批事务化
 - 工作项：把审批前置查询、版本检查、必需字段检查、状态迁移放入同一事务；锁定小说/蓝图记录；引入 expectedVersion；重复审批具有幂等语义。
@@ -205,6 +205,9 @@
 - UI：总审批和创作定位保存均提交当前小说版本时间戳；版本冲突提示用户刷新后重试。
 - 验证结果：源码静态锚点检查待完成；尚未执行 TypeScript、Vitest、数据库事务并发测试或构建。
 - Commit：`2db189213a375e57845015ab1e3deaada3ded6b3`。
+
+| 2026-12-16 | SAFE-004 执行权底层 | `0846bf0e96e15258c469d4aa57c1f6bd9cbd0202` | 心跳续租校验有效租约；结束/失败操作强制 worker 身份；移除旧 startRun 包装器 | 静态检查；运行测试待补 |
+| 2026-12-16 | SAFE-004 路由兼容 | `8b16a59d437acaf476368d88b31b25cb394729ef` | 更新章节、小说、研究、视觉路由的 failRun 参数顺序 | 静态检查；运行测试待补 |
 
 ## 6. 每次提交记录
 
