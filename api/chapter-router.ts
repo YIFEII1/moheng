@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { createRouter, authedQuery } from "./middleware";
@@ -11,6 +11,7 @@ import {
   characters,
   draftCandidates,
   plotEvents,
+  workflowRuns,
   worldRules,
 } from "../db/schema";
 import {
@@ -719,6 +720,27 @@ export const chapterRouter = createRouter({
           throw new TRPCError({
             code: "PRECONDITION_FAILED",
             message: "请先提交本章正史审查，完成后再单独批准正文",
+          });
+        const activeExtraction = await tx
+          .select({ id: workflowRuns.id })
+          .from(workflowRuns)
+          .where(
+            and(
+              eq(workflowRuns.userId, ctx.user.id),
+              eq(workflowRuns.novelId, chapter.novelId),
+              eq(workflowRuns.type, "canon_extraction"),
+              eq(workflowRuns.title, `审查第 ${chapter.number} 章正史`),
+              eq(workflowRuns.status, "running"),
+              gt(
+                workflowRuns.createdAt,
+                new Date(Date.now() - 10 * 60 * 1000)
+              )
+            )
+          );
+        if (activeExtraction.length)
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "正史提取任务仍在运行，请等待提取完成后再批准正文",
           });
         if (chapter.content.trim().length < 30)
           throw new TRPCError({
