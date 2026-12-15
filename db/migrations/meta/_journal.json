@@ -8,6 +8,13 @@
       "when": 1796978431087,
       "tag": "0000_melodic_luke_cage",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1797322740786,
+      "tag": "0001_complete_chapter_version_snapshots",
+      "breakpoints": true
     }
   ]
 }
