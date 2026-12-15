@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { getDb } from "./queries/connection";
 import { canonFacts, chapters, characters, learningBriefs, plotEvents, worldRules } from "../db/schema";
 import { clip, ownNovel } from "./studio-helpers";
@@ -11,12 +11,30 @@ export async function buildNovelContext(novelId: number, userId: number) {
     getDb().select().from(worldRules).where(and(eq(worldRules.novelId, novelId), eq(worldRules.userId, userId))).orderBy(asc(worldRules.id)),
     getDb().select().from(chapters).where(and(eq(chapters.novelId, novelId), eq(chapters.userId, userId))).orderBy(asc(chapters.number)),
   ]);
+  const priorApprovedChapterIds = chapterRows
+    .filter((chapter) => chapter.status === "approved")
+    .map((chapter) => chapter.id);
   const [facts, events] = await Promise.all([
-    getDb().select().from(canonFacts)
-      .where(and(eq(canonFacts.novelId, novelId), eq(canonFacts.userId, userId)))
-      .orderBy(desc(canonFacts.createdAt), desc(canonFacts.id)).limit(240),
+    priorApprovedChapterIds.length
+      ? getDb().select().from(canonFacts)
+          .where(and(
+            eq(canonFacts.novelId, novelId),
+            eq(canonFacts.userId, userId),
+            inArray(canonFacts.chapterId, priorApprovedChapterIds)
+          ))
+          .orderBy(desc(canonFacts.createdAt), desc(canonFacts.id)).limit(240)
+      : Promise.resolve([]),
     getDb().select().from(plotEvents)
-      .where(and(eq(plotEvents.novelId, novelId), eq(plotEvents.userId, userId)))
+      .where(and(
+        eq(plotEvents.novelId, novelId),
+        eq(plotEvents.userId, userId),
+        or(
+          isNull(plotEvents.chapterId),
+          priorApprovedChapterIds.length
+            ? inArray(plotEvents.chapterId, priorApprovedChapterIds)
+            : isNull(plotEvents.chapterId)
+        )
+      ))
       .orderBy(desc(plotEvents.createdAt), desc(plotEvents.id)).limit(160),
   ]);
   return {
@@ -39,7 +57,6 @@ export function contextText(context: Awaited<ReturnType<typeof buildNovelContext
     chapter.status === "approved" &&
     (target ? chapter.number < target.number : chapter.id !== chapterId)
   ).slice(-4);
-  const previousIds = new Set(previous.map((chapter) => chapter.id));
   const priorChapterIds = new Set(
     context.chapters
       .filter((chapter) => chapter.status === "approved" && (!target || chapter.number < target.number))
