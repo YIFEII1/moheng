@@ -276,3 +276,18 @@
 - 发现并修正第一轮接入中的关键遗漏：激活 worker 的 UPDATE 必须显式执行 `fencingToken = fencingToken + 1`，否则新建 run 默认 token=0 会被激活校验拒绝。现在 claim 更新通过 SQL 原子表达式递增，且仍以 `workerId IS NULL AND status='running'` 作为 compare-and-set 条件。
 - 恢复器终态更新补充 fencingToken 条件；新增纯函数单测覆盖 token 代际不匹配。
 - 验证：静态核对原子表达式和测试断言；未执行 Vitest/TypeScript/MySQL。
+
+
+### SAFE-004 — 本轮提交记录（2026-12-16）
+| Commit | 内容 | 状态 |
+|---|---|---|
+| `3ef393eb747fb37e1384248f689f2ad221841458` | 0004 幂等化并登记 Drizzle journal | 已推送；MySQL 验证待执行 |
+| `eb30fe5ab0cc64aafd8613ba2f5fa99021b61e9f` | 增加 workflow/chapter fencing token schema 与 0005 migration | 已推送；MySQL 验证待执行 |
+| `f4fdee067b4d40f1249fef01abee7c847da9605e` | worker token 第一轮路由接入 | 已推送；后续提交补正 claim/lease 细节 |
+| `3125e08133b64d5ea0915b90720a02eabfb35181` | 修正 startOwnedRun 返回值并补充 live lease 条件 | 已推送 |
+| `c1f332a26a0836b0b1e0dbd295dced5e07a8220f` | migration statement-breakpoint 与 ENUM 转义修正 | 已推送；MySQL 验证待执行 |
+| `5acaf1698b9c9db80b4de06197bc4df29aeffce4` | 增加 token owner 纯函数及单测 | 已推送 |
+| `2fb80a07758e97fcd90a218ef9882b7142471b13` | worker claim 原子递增 fencingToken | 已推送 |
+| 当前提交 | 清理激活校验并补齐本轮提交台账 | 待推送 |
+
+- 当前 SAFE-004 仍为 IN_PROGRESS：取消状态、全部任务写入入口最终审计、DB race tests、真实 MySQL migration/并发验证尚未完成。

@@ -75,7 +75,7 @@ export async function activateRunHeartbeat(id: number) {
     where: and(eq(workflowRuns.id, id), eq(workflowRuns.status, "running")),
     columns: { workerId: true, fencingToken: true },
   });
-  if (!ownedRun || !isRunFenceOwner(ownedRun.workerId, ownedRun.fencingToken, workerId, ownedRun.fencingToken) || ownedRun.fencingToken < 1) {
+  if (!ownedRun || !isRunWorkerOwner(ownedRun.workerId, workerId) || ownedRun.fencingToken < 1) {
     throw new TRPCError({ code: "CONFLICT", message: "任务已被其他执行者接管，当前执行已停止" });
   }
 
