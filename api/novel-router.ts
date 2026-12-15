@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { createRouter, authedQuery } from "./middleware";
@@ -210,7 +210,8 @@ export const novelRouter = createRouter({
             eq(workflowRuns.id, runId),
             eq(workflowRuns.status, "running"),
             eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
           )).for("update");
           if (!ownedRun) throw new TRPCError({ code: "CONFLICT", message: "完整建档任务执行权已失效，档案未提交" });
           const [novel] = await tx
@@ -264,7 +265,8 @@ export const novelRouter = createRouter({
             workerId: null,
             leaseExpiresAt: null,
           }).where(and(eq(workflowRuns.id, runId),eq(workflowRuns.status, "running"),eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)));
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())));
           return novel.id;
         });
         stopRunHeartbeat(runId, workerId, fencingToken);
@@ -345,7 +347,8 @@ export const novelRouter = createRouter({
         await getDb().transaction(async tx => {
           const [ownedRun] = await tx.select().from(workflowRuns).where(and(
             eq(workflowRuns.id, runId), eq(workflowRuns.status, "running"), eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
           )).for("update");
           if (!ownedRun) throw new TRPCError({ code: "CONFLICT", message: "章节合同任务执行权已失效，章节未创建" });
           const current = await tx
@@ -393,7 +396,8 @@ export const novelRouter = createRouter({
             workerId: null,
             leaseExpiresAt: null,
           }).where(and(eq(workflowRuns.id, runId),eq(workflowRuns.status, "running"),eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)));
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())));
         });
         stopRunHeartbeat(runId, workerId, fencingToken);
         return {
@@ -596,7 +600,8 @@ export const novelRouter = createRouter({
         const created = await getDb().transaction(async tx => {
           const [ownedRun] = await tx.select().from(workflowRuns).where(and(
             eq(workflowRuns.id, runId),eq(workflowRuns.status, "running"),eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
           )).for("update");
           if (!ownedRun) throw new TRPCError({ code: "CONFLICT", message: "创作定位任务执行权已失效，项目未创建" });
           const [novel] = await tx.insert(novels).values({
@@ -620,7 +625,8 @@ export const novelRouter = createRouter({
             eq(workflowRuns.id, runId),
             eq(workflowRuns.status, "running"),
             eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
           ));
           await tx.update(workflowRuns).set({
             status: "succeeded",
@@ -766,7 +772,8 @@ export const novelRouter = createRouter({
         await getDb().transaction(async tx => {
           const [ownedRun] = await tx.select().from(workflowRuns).where(and(
             eq(workflowRuns.id, runId),eq(workflowRuns.status, "running"),eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
           )).for("update");
           if (!ownedRun) throw new TRPCError({ code: "CONFLICT", message: "设定生成任务执行权已失效，候选未保存" });
           await tx.insert(characters).values(
@@ -793,7 +800,8 @@ export const novelRouter = createRouter({
             workerId: null,
             leaseExpiresAt: null,
           }).where(and(eq(workflowRuns.id, runId),eq(workflowRuns.status, "running"),eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)));
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())));
         });
         stopRunHeartbeat(runId, workerId, fencingToken);
         return {

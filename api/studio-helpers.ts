@@ -227,8 +227,8 @@ export async function startOwnedRun(input: {
     heartbeatAt: null,
     leaseExpiresAt: null,
   }).$returningId();
-  const workerId = await activateRunHeartbeat(created.id);
-  return { id: created.id, workerId, fencingToken: (await getDb().query.workflowRuns.findFirst({ where: eq(workflowRuns.id, created.id), columns: { fencingToken: true } }))!.fencingToken };
+  const { workerId, fencingToken } = await activateRunHeartbeat(created.id);
+  return { id: created.id, workerId, fencingToken };
 }
 
 export async function finishRun(id: number, summary: string, expectedWorkerId: string, expectedFencingToken: number, waiting = false) {

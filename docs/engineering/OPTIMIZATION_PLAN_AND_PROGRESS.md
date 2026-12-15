@@ -257,3 +257,10 @@
 - 已同步章节、小说、研究、视觉路由中 start/activate 返回值、worker run 查询条件、心跳停止与失败调用；相关 helper 单测参数已更新。
 - 重要：本次为第一轮自动化接入，必须继续审查所有 worker-owned 事务写入条件，尤其确认 run terminal update 的 affected-row 结果与业务写入原子性；不得据此标记 SAFE-004 完成。
 - 验证：远程源码静态变更；未执行 TypeScript、Vitest、MySQL 并发测试或 build。
+
+
+### SAFE-004 — 运行时 token 校验加固（2026-12-16）
+- 修正 `startOwnedRun`：正确解构并返回 `activateRunHeartbeat` 的 `{ workerId, fencingToken }`，避免将对象误当 workerId 传入路由。
+- 加固所有章节/小说/研究/视觉 worker-owned workflowRuns 查询和状态更新：同时匹配 fencingToken 与 `leaseExpiresAt > now`；原有章节提取路径已包含租约检查，其他路径补齐租约条件。
+- 状态仍为 IN_PROGRESS；还需检查业务事务内终态更新是否检查影响行数、取消与重试是否形成新 token，以及迁移与并发集成测试。
+- 验证：静态源码检查；未运行 TypeScript、Vitest、MySQL 或 build。

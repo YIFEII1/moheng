@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gt } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import mammoth from "mammoth";
@@ -227,7 +227,8 @@ export const researchRouter = createRouter({
               eq(workflowRuns.id, runId),
               eq(workflowRuns.status, "running"),
               eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
             ))
             .for("update");
           if (!ownedRun) throw new TRPCError({ code: "CONFLICT", message: "创意研究任务已失去执行权，结果未提交" });
@@ -268,7 +269,8 @@ export const researchRouter = createRouter({
             eq(workflowRuns.id, runId),
             eq(workflowRuns.status, "running"),
             eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
           ));
           return brief.id;
         });
@@ -283,7 +285,8 @@ export const researchRouter = createRouter({
               eq(workflowRuns.id, runId),
               eq(workflowRuns.status, "running"),
               eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
             ))
             .for("update");
           if (!ownedRun) return;
@@ -303,7 +306,8 @@ export const researchRouter = createRouter({
             eq(workflowRuns.id, runId),
             eq(workflowRuns.status, "running"),
             eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
           ));
         });
         await failRun(runId, error, workerId, fencingToken, message);
@@ -447,7 +451,8 @@ export const researchRouter = createRouter({
               eq(workflowRuns.id, runId),
               eq(workflowRuns.status, "running"),
               eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
             ))
             .for("update");
           if (!ownedRun) throw new TRPCError({ code: "CONFLICT", message: "公开页面采集任务已失去执行权，来源未保存" });
@@ -476,7 +481,8 @@ export const researchRouter = createRouter({
             eq(workflowRuns.id, runId),
             eq(workflowRuns.status, "running"),
             eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
           ));
           return created.id;
         });
@@ -577,7 +583,8 @@ export const researchRouter = createRouter({
               eq(workflowRuns.id, runId),
               eq(workflowRuns.status, "running"),
               eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
             ))
             .for("update");
           if (!ownedRun) {
@@ -619,7 +626,8 @@ export const researchRouter = createRouter({
               eq(workflowRuns.id, runId),
               eq(workflowRuns.status, "running"),
               eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
             ));
         });
         stopRunHeartbeat(runId, workerId, fencingToken);
@@ -633,7 +641,8 @@ export const researchRouter = createRouter({
               eq(workflowRuns.id, runId),
               eq(workflowRuns.status, "running"),
               eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
             ))
             .for("update");
           if (!ownedRun) return;
@@ -657,7 +666,8 @@ export const researchRouter = createRouter({
               eq(workflowRuns.id, runId),
               eq(workflowRuns.status, "running"),
               eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
             ));
         });
         await failRun(runId, error, workerId, fencingToken, message);
@@ -766,7 +776,8 @@ export const researchRouter = createRouter({
               eq(workflowRuns.id, runId),
               eq(workflowRuns.status, "running"),
               eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
             ))
             .for("update");
           if (!ownedRun) throw new TRPCError({ code: "CONFLICT", message: "研究综合任务已失去执行权，简报未提交" });
@@ -796,7 +807,8 @@ export const researchRouter = createRouter({
             eq(workflowRuns.id, runId),
             eq(workflowRuns.status, "running"),
             eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
           ));
           return created.id;
         });

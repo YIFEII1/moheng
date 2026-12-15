@@ -66,7 +66,8 @@ export const chapterRouter = createRouter({
               eq(workflowRuns.id, runId),
               eq(workflowRuns.status, "running"),
               eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
             ))
             .for("update");
           if (!ownedRun)
@@ -134,7 +135,8 @@ export const chapterRouter = createRouter({
             eq(workflowRuns.id, runId),
             eq(workflowRuns.status, "running"),
             eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
           ));
         });
         stopRunHeartbeat(runId, workerId, fencingToken);
@@ -299,7 +301,8 @@ export const chapterRouter = createRouter({
               eq(workflowRuns.id, runId),
               eq(workflowRuns.status, "running"),
               eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
             ))
             .for("update");
           if (!ownedRun)
@@ -337,7 +340,8 @@ export const chapterRouter = createRouter({
             eq(workflowRuns.id, runId),
             eq(workflowRuns.status, "running"),
             eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
           ));
           return candidate.id;
         });
@@ -726,7 +730,8 @@ export const chapterRouter = createRouter({
                 eq(workflowRuns.id, runId),
                 eq(workflowRuns.status, "running"),
                 eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
               ))
               .for("update");
             if (!ownedRun) return;

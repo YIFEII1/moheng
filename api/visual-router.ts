@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { createRouter, authedQuery } from "./middleware";
@@ -64,7 +64,8 @@ export const visualRouter = createRouter({
             eq(workflowRuns.id, runId),
             eq(workflowRuns.status, "running"),
             eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
           ))
           .for("update");
         if (!ownedRun) throw new TRPCError({ code: "CONFLICT", message: "插图 Brief 任务已失去执行权，结果未保存" });
@@ -100,7 +101,8 @@ export const visualRouter = createRouter({
           eq(workflowRuns.id, runId),
           eq(workflowRuns.status, "running"),
           eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken)
+              eq(workflowRuns.fencingToken, fencingToken),
+              gt(workflowRuns.leaseExpiresAt, new Date())
         ));
         return created.id;
       });
