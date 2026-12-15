@@ -27,6 +27,7 @@ import {
 } from "./studio-helpers";
 import { structured } from "./ai/provider";
 import { buildNovelContext, contextText } from "./novel-context";
+import { canTransitionForeshadowing } from "./foreshadowing";
 import {
   approvalBlockReason,
   chapterBlueprintSchema,
@@ -765,6 +766,13 @@ export const novelRouter = createRouter({
         where: and(eq(foreshadowings.id, input.id), eq(foreshadowings.userId, ctx.user.id)),
       });
       if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "伏笔不存在" });
+      if (!canTransitionForeshadowing(current.status, input.status))
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: current.status === "paid_off" || current.status === "abandoned"
+            ? "已回收或已废弃的伏笔为终态；如需重新使用，请新建伏笔记录"
+            : "不允许该伏笔状态跳转，请按埋设、发展、强化、待回收、回收/废弃的生命周期推进",
+        });
       if (input.payoffChapterId) {
         const payoffChapter = await getDb().query.chapters.findFirst({
           where: and(eq(chapters.id, input.payoffChapterId), eq(chapters.novelId, current.novelId), eq(chapters.userId, ctx.user.id)),
