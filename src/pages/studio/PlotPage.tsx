@@ -30,6 +30,7 @@ export default function PlotPage() {
   const [sourceChapterId, setSourceChapterId] = useState("none");
   const [payoffChapterId, setPayoffChapterId] = useState("none");
   const [foreshadowingStatus, setForeshadowingStatus] = useState("planted");
+  const latestApprovedChapterNumber = Math.max(0, ...data.chapters.filter((chapter) => chapter.status === "approved").map((chapter) => chapter.number));
   const add = trpc.novel.addEvent.useMutation({ onSuccess: async () => { await utils.novel.detail.invalidate({ id: data.novel.id }); setOpen(false); toast.success("剧情事件已保存"); }, onError: (error) => toast.error(error.message) });
   const addForeshadowing = trpc.novel.addForeshadowing.useMutation({ onSuccess: async () => { await utils.novel.detail.invalidate({ id: data.novel.id }); setForeshadowingOpen(false); toast.success("伏笔已建立"); }, onError: (error) => toast.error(error.message) });
   const updateForeshadowing = trpc.novel.updateForeshadowing.useMutation({ onSuccess: async () => { await utils.novel.detail.invalidate({ id: data.novel.id }); setForeshadowingOpen(false); setEditing(null); toast.success("伏笔状态已更新"); }, onError: (error) => toast.error(error.message) });
@@ -81,7 +82,7 @@ export default function PlotPage() {
         const payoff = data.chapters.find((chapter) => chapter.id === item.payoffChapterId);
         return <article key={item.id} className="rounded-xl border p-4">
           <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-literary text-xl font-semibold">{item.title}</h3><p className="mt-1 text-sm leading-6 text-muted-foreground">{item.description}</p></div><Button size="sm" variant="outline" onClick={() => openEditForeshadowing(item)}>更新进度</Button></div>
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span className="rounded-full bg-muted px-2 py-1">{foreshadowingLabels[item.status] ?? item.status}</span>{source && <Link className="underline" to={`/novels/${data.novel.id}/chapters?chapter=${source.id}`}>埋设：第 {source.number} 章</Link>}{item.targetChapterNumber && <span>预期回收：第 {item.targetChapterNumber} 章</span>}{payoff && <Link className="underline" to={`/novels/${data.novel.id}/chapters?chapter=${payoff.id}`}>实际回收：第 {payoff.number} 章</Link>}</div>
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span className="rounded-full bg-muted px-2 py-1">{foreshadowingLabels[item.status] ?? item.status}</span>{item.targetChapterNumber && item.targetChapterNumber < latestApprovedChapterNumber && !["paid_off", "abandoned"].includes(item.status) && <span className="rounded-full bg-destructive/10 px-2 py-1 text-destructive">超过预期回收章节</span>}{source && <Link className="underline" to={`/novels/${data.novel.id}/chapters?chapter=${source.id}`}>埋设：第 {source.number} 章</Link>}{item.targetChapterNumber && <span>预期回收：第 {item.targetChapterNumber} 章</span>}{payoff && <Link className="underline" to={`/novels/${data.novel.id}/chapters?chapter=${payoff.id}`}>实际回收：第 {payoff.number} 章</Link>}</div>
           {item.payoffCondition && <p className="mt-3 text-sm"><span className="text-muted-foreground">回收条件：</span>{item.payoffCondition}</p>}
           {item.payoffNote && <p className="mt-2 text-sm"><span className="text-muted-foreground">回收结果：</span>{item.payoffNote}</p>}
         </article>;
