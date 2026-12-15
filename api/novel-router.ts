@@ -862,30 +862,47 @@ export const novelRouter = createRouter({
     )
     .mutation(async ({ ctx, input }) => {
       const context = await buildNovelContext(input.novelId, ctx.user.id);
-      const number = Math.max(0, ...context.chapters.map(c => c.number)) + 1;
-      const [created] = await getDb()
-        .insert(chapters)
-        .values({
-          novelId: input.novelId,
+      return await getDb().transaction(async tx => {
+        // Serialize chapter numbering per novel. Locking the parent novel row
+        // prevents two concurrent requests from allocating the same number.
+        const [lockedNovel] = await tx
+          .select({ id: novels.id })
+          .from(novels)
+          .where(and(eq(novels.id, input.novelId), eq(novels.userId, ctx.user.id)))
+          .for("update");
+        if (!lockedNovel)
+          throw new TRPCError({ code: "NOT_FOUND", message: "小说不存在" });
+        const [latestChapter] = await tx
+          .select({ number: chapters.number })
+          .from(chapters)
+          .where(and(eq(chapters.novelId, input.novelId), eq(chapters.userId, ctx.user.id)))
+          .orderBy(desc(chapters.number))
+          .limit(1);
+        const number = (latestChapter?.number ?? 0) + 1;
+        const [created] = await tx
+          .insert(chapters)
+          .values({
+            novelId: input.novelId,
+            userId: ctx.user.id,
+            number,
+            title: input.title,
+            wordTarget: input.wordTarget,
+            summary: "",
+            plan: "",
+            content: "",
+            pov: context.people[0]?.name ?? "待定",
+            hook: "",
+          })
+          .$returningId();
+        await tx.insert(chapterVersions).values({
+          chapterId: created.id,
           userId: ctx.user.id,
-          number,
-          title: input.title,
-          wordTarget: input.wordTarget,
-          summary: "",
-          plan: "",
+          version: 1,
           content: "",
-          pov: context.people[0]?.name ?? "待定",
-          hook: "",
-        })
-        .$returningId();
-      await getDb().insert(chapterVersions).values({
-        chapterId: created.id,
-        userId: ctx.user.id,
-        version: 1,
-        content: "",
-        plan: "",
-        changeNote: "创建章节",
+          plan: "",
+          changeNote: "创建章节",
+        });
+        return created;
       });
-      return created;
     }),
 });
