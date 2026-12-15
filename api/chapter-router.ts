@@ -138,7 +138,7 @@ export const chapterRouter = createRouter({
         stopRunHeartbeat(runId, workerId);
         return { runId };
       } catch (error) {
-        const message = await failRun(runId, error, undefined, workerId);
+        const message = await failRun(runId, error, workerId);
         if (error instanceof TRPCError) throw error;
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }
@@ -340,7 +340,7 @@ export const chapterRouter = createRouter({
         stopRunHeartbeat(runId, workerId);
         return { id: candidateId, runId };
       } catch (error) {
-        const message = await failRun(runId, error, undefined, workerId);
+        const message = await failRun(runId, error, workerId);
         if (error instanceof TRPCError) throw error;
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }
@@ -756,7 +756,7 @@ export const chapterRouter = createRouter({
             }
           });
         }
-        const message = await failRun(runId, error, undefined, workerId);
+        const message = await failRun(runId, error, workerId);
         if (error instanceof TRPCError) throw error;
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }

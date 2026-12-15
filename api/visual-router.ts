@@ -105,7 +105,7 @@ export const visualRouter = createRouter({
       stopRunHeartbeat(runId, workerId);
       return { id: createdId, runId };
     } catch (error) {
-      const message = await failRun(runId, error, undefined, workerId);
+      const message = await failRun(runId, error, workerId);
       throw new TRPCError({
         code: error instanceof TRPCError ? error.code : "INTERNAL_SERVER_ERROR",
         message,

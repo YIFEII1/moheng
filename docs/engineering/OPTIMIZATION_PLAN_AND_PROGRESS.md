@@ -103,7 +103,7 @@
 - 章节预留租约仅在确认 run 仍由当前 worker 持有有效租约后同步。
 - `finishRun` / `failRun` 改为必须提供 workerId，且只允许持有未过期租约的 worker 完成或失败任务；删除会丢失 worker 身份的 legacy `startRun` 包装器。当前各业务路由直接使用 `startOwnedRun`，并在业务写入处核对 workerId。
 - 验证结果：静态检查确认旧包装器已删除、结束接口不再允许省略 workerId、heartbeat/finish/fail 均含有效 lease 条件；未执行 TypeScript/Vitest/数据库竞争测试。
-- Commit：本次提交后回填。
+- Commit：`0846bf0e96e15258c469d4aa57c1f6bd9cbd0202`（心跳租约与结束接口所有权约束）；业务路由调用签名同步修复待提交。
 
 ### SAFE-003 — Blueprint 审批事务化
 - 工作项：把审批前置查询、版本检查、必需字段检查、状态迁移放入同一事务；锁定小说/蓝图记录；引入 expectedVersion；重复审批具有幂等语义。

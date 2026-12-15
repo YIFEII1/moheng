@@ -302,7 +302,7 @@ export const researchRouter = createRouter({
             eq(workflowRuns.workerId, workerId)
           ));
         });
-        await failRun(runId, error, message, workerId);
+        await failRun(runId, error, workerId, message);
         if (error instanceof TRPCError) throw error;
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }
@@ -479,7 +479,7 @@ export const researchRouter = createRouter({
       } catch (error) {
         const detail = error instanceof Error ? error.message : "公开页面采集失败";
         const message = `${detail}；未绕过访问控制`;
-        await failRun(runId, error, message, workerId);
+        await failRun(runId, error, workerId, message);
         throw new TRPCError({
           code: error instanceof TRPCError ? error.code : "BAD_REQUEST",
           message,
@@ -650,7 +650,7 @@ export const researchRouter = createRouter({
               eq(workflowRuns.workerId, workerId)
             ));
         });
-        await failRun(runId, error, message, workerId);
+        await failRun(runId, error, workerId, message);
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }
     }),
@@ -792,7 +792,7 @@ export const researchRouter = createRouter({
         return { id: createdId, runId };
       } catch (error) {
         const message = aiMessage(error);
-        await failRun(runId, error, message, workerId);
+        await failRun(runId, error, workerId, message);
         throw new TRPCError({
           code: error instanceof TRPCError ? error.code : "INTERNAL_SERVER_ERROR",
           message,

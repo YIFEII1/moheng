@@ -275,7 +275,7 @@ export const novelRouter = createRouter({
           eventCount: result.plotEvents.length,
         };
       } catch (error) {
-        const message = await failRun(runId, error, undefined, workerId);
+        const message = await failRun(runId, error, workerId);
         if (error instanceof TRPCError) throw error;
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }
@@ -401,7 +401,7 @@ export const novelRouter = createRouter({
           eventCount: events.length,
         };
       } catch (error) {
-        const message = await failRun(runId, error, undefined, workerId);
+        const message = await failRun(runId, error, workerId);
         if (error instanceof TRPCError) throw error;
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }
@@ -635,7 +635,7 @@ export const novelRouter = createRouter({
         stopRunHeartbeat(runId, workerId);
         return { id: created.id, runId };
       } catch (error) {
-        const message = await failRun(runId, error, undefined, workerId);
+        const message = await failRun(runId, error, workerId);
         if (error instanceof TRPCError) throw error;
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }
@@ -794,7 +794,7 @@ export const novelRouter = createRouter({
           ruleCount: result.worldRules.length,
         };
       } catch (error) {
-        const message = await failRun(runId, error, undefined, workerId);
+        const message = await failRun(runId, error, workerId);
         if (error instanceof TRPCError) throw error;
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }
