@@ -23,7 +23,7 @@ beforeEach(() => {
 describe("failRun", () => {
   it("persists a failed status and retains the original server-side error", async () => {
     const original = new Error("Failed query: Data too long for column 'pov' at row 1");
-    const message = await failRun(42, original, "worker-42");
+    const message = await failRun(42, original, "worker-42", 3);
     expect(message).toContain("字段 pov 超出长度限制");
     expect(mocks.logError).toHaveBeenCalledWith("workflow task failed", expect.objectContaining({
       runId: 42,
@@ -38,7 +38,7 @@ describe("failRun", () => {
   });
 
   it("keeps an explicit safe message while logging the underlying failure", async () => {
-    await failRun(7, new Error("network details"), "worker-7", "公开页面读取失败");
+    await failRun(7, new Error("network details"), "worker-7", 4, "公开页面读取失败");
     expect(mocks.set).toHaveBeenCalledWith(expect.objectContaining({ error: "公开页面读取失败" }));
     expect(mocks.logError).toHaveBeenCalledWith("workflow task failed", expect.objectContaining({ error: "network details" }));
   });
@@ -46,7 +46,7 @@ describe("failRun", () => {
 
 describe("finishRun", () => {
   it("only transitions a currently running task to its terminal state", async () => {
-    await finishRun(19, "已生成待审批内容", "worker-19", true);
+    await finishRun(19, "已生成待审批内容", "worker-19", 5, true);
     expect(mocks.set).toHaveBeenCalledWith(expect.objectContaining({
       status: "waiting_approval",
       currentStep: "等待作者审批",

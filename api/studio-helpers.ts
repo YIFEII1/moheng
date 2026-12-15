@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, lt, or } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "./queries/connection";
@@ -27,15 +27,15 @@ export async function ownChapter(id: number, userId: number) {
 
 const RUN_LEASE_MS = 2 * 60 * 1000;
 const RUN_HEARTBEAT_MS = 30 * 1000;
-const runHeartbeatTimers = new Map<number, { timer: ReturnType<typeof setInterval>; workerId: string }>();
+const runHeartbeatTimers = new Map<number, { timer: ReturnType<typeof setInterval>; workerId: string; fencingToken: number }>();
 
 export function isRunLeaseExpired(leaseExpiresAt: Date | null | undefined, now = new Date()) {
   return !leaseExpiresAt || leaseExpiresAt.getTime() <= now.getTime();
 }
 
-export function stopRunHeartbeat(id: number, expectedWorkerId?: string) {
+export function stopRunHeartbeat(id: number, expectedWorkerId?: string, expectedFencingToken?: number) {
   const active = runHeartbeatTimers.get(id);
-  if (!active || (expectedWorkerId && active.workerId !== expectedWorkerId)) return;
+  if (!active || (expectedWorkerId && active.workerId !== expectedWorkerId) || (expectedFencingToken !== undefined && active.fencingToken !== expectedFencingToken)) return;
   clearInterval(active.timer);
   runHeartbeatTimers.delete(id);
 }
@@ -63,12 +63,13 @@ export async function activateRunHeartbeat(id: number) {
 
   const ownedRun = await getDb().query.workflowRuns.findFirst({
     where: and(eq(workflowRuns.id, id), eq(workflowRuns.status, "running")),
-    columns: { workerId: true },
+    columns: { workerId: true, fencingToken: true },
   });
-  if (!ownedRun || !isRunWorkerOwner(ownedRun.workerId, workerId)) {
+  if (!ownedRun || !isRunWorkerOwner(ownedRun.workerId, workerId) || ownedRun.fencingToken < 1) {
     throw new TRPCError({ code: "CONFLICT", message: "任务已被其他执行者接管，当前执行已停止" });
   }
 
+  const fencingToken = ownedRun.fencingToken;
   let heartbeatInFlight = false;
   const touch = async () => {
     if (heartbeatInFlight) return true;
@@ -85,6 +86,7 @@ export async function activateRunHeartbeat(id: number) {
         eq(workflowRuns.id, id),
         eq(workflowRuns.status, "running"),
         eq(workflowRuns.workerId, workerId),
+        eq(workflowRuns.fencingToken, fencingToken),
         gt(workflowRuns.leaseExpiresAt, now)
       ));
       const stillOwned = await getDb().query.workflowRuns.findFirst({
@@ -92,19 +94,21 @@ export async function activateRunHeartbeat(id: number) {
           eq(workflowRuns.id, id),
           eq(workflowRuns.status, "running"),
           eq(workflowRuns.workerId, workerId),
+          eq(workflowRuns.fencingToken, fencingToken),
           gt(workflowRuns.leaseExpiresAt, now)
         ),
         columns: { id: true },
       });
       if (!stillOwned) {
-        stopRunHeartbeat(id, workerId);
+        stopRunHeartbeat(id, workerId, fencingToken);
         return false;
       }
       // Keep the chapter reservation deadline in sync only while this worker
       // still owns a live lease.
       await getDb().update(chapters).set({ reservationExpiresAt: leaseExpiresAt }).where(and(
         eq(chapters.reservationRunId, id),
-        eq(chapters.reservationWorkerId, workerId)
+        eq(chapters.reservationWorkerId, workerId),
+        eq(chapters.reservationFencingToken, fencingToken)
       ));
       return true;
     } finally {
@@ -113,7 +117,7 @@ export async function activateRunHeartbeat(id: number) {
   };
   const timer = setInterval(() => {
     void touch().catch(error => {
-      stopRunHeartbeat(id, workerId);
+      stopRunHeartbeat(id, workerId, fencingToken);
       log.error("workflow heartbeat failed", {
         runId: id,
         workerId,
@@ -122,8 +126,8 @@ export async function activateRunHeartbeat(id: number) {
     });
   }, RUN_HEARTBEAT_MS);
   (timer as NodeJS.Timeout).unref?.();
-  runHeartbeatTimers.set(id, { timer, workerId });
-  return workerId;
+  runHeartbeatTimers.set(id, { timer, workerId, fencingToken });
+  return { workerId, fencingToken };
 }
 
 export function startWorkflowRecoveryLoop(intervalMs = 30 * 1000) {
@@ -158,7 +162,8 @@ export async function recoverExpiredRuns() {
           .from(chapters)
           .where(and(
             eq(chapters.reservationRunId, run.id),
-            eq(chapters.reservationWorkerId, run.workerId)
+            eq(chapters.reservationWorkerId, run.workerId),
+            or(eq(chapters.reservationFencingToken, run.fencingToken), isNull(chapters.reservationFencingToken))
           ))
           .for("update");
         if (reservedChapter) {
@@ -166,6 +171,7 @@ export async function recoverExpiredRuns() {
             status: reservedChapter.reservationPreviousStatus ?? "draft",
             reservationRunId: null,
             reservationWorkerId: null,
+            reservationFencingToken: null,
             reservedChapterVersion: null,
             reservationExpiresAt: null,
             reservationPreviousStatus: null,
@@ -173,6 +179,7 @@ export async function recoverExpiredRuns() {
             eq(chapters.id, reservedChapter.id),
             eq(chapters.reservationRunId, run.id),
             eq(chapters.reservationWorkerId, run.workerId),
+            or(eq(chapters.reservationFencingToken, run.fencingToken), isNull(chapters.reservationFencingToken)),
             eq(chapters.reservedChapterVersion, reservedChapter.reservedChapterVersion)
           ));
         }
@@ -221,11 +228,11 @@ export async function startOwnedRun(input: {
     leaseExpiresAt: null,
   }).$returningId();
   const workerId = await activateRunHeartbeat(created.id);
-  return { id: created.id, workerId };
+  return { id: created.id, workerId, fencingToken: (await getDb().query.workflowRuns.findFirst({ where: eq(workflowRuns.id, created.id), columns: { fencingToken: true } }))!.fencingToken };
 }
 
-export async function finishRun(id: number, summary: string, expectedWorkerId: string, waiting = false) {
-  stopRunHeartbeat(id, expectedWorkerId);
+export async function finishRun(id: number, summary: string, expectedWorkerId: string, expectedFencingToken: number, waiting = false) {
+  stopRunHeartbeat(id, expectedWorkerId, expectedFencingToken);
   const now = new Date();
   await getDb().update(workflowRuns).set({
     status: waiting ? "waiting_approval" : "succeeded",
@@ -239,12 +246,13 @@ export async function finishRun(id: number, summary: string, expectedWorkerId: s
     eq(workflowRuns.id, id),
     eq(workflowRuns.status, "running"),
     eq(workflowRuns.workerId, expectedWorkerId),
+    eq(workflowRuns.fencingToken, expectedFencingToken),
     gt(workflowRuns.leaseExpiresAt, now)
   ));
 }
 
-export async function failRun(id: number, error: unknown, expectedWorkerId: string, safeMessage?: string) {
-  stopRunHeartbeat(id, expectedWorkerId);
+export async function failRun(id: number, error: unknown, expectedWorkerId: string, expectedFencingToken: number, safeMessage?: string) {
+  stopRunHeartbeat(id, expectedWorkerId, expectedFencingToken);
   const message = safeMessage ?? aiMessage(error);
   log.error("workflow task failed", {
     runId: id,
@@ -262,6 +270,7 @@ export async function failRun(id: number, error: unknown, expectedWorkerId: stri
     eq(workflowRuns.id, id),
     eq(workflowRuns.status, "running"),
     eq(workflowRuns.workerId, expectedWorkerId),
+    eq(workflowRuns.fencingToken, expectedFencingToken),
     gt(workflowRuns.leaseExpiresAt, new Date())
   ));
   return message;

@@ -249,3 +249,11 @@
 - 新增 `0005_workflow_fencing_tokens.sql`，通过 INFORMATION_SCHEMA 检查列是否存在后再添加；对已有数据库可避免重复 ADD COLUMN。journal 登记 idx=5；0004 的幂等兼容修复及 journal 登记已在前一提交完成。
 - 仅完成数据结构，不代表 token 已在运行时生效。下一步必须把原子递增 claim、worker 心跳、终态更新、Canon 预留/释放/恢复和各业务事务校验全部接入 token。
 - 验证：静态核对 schema 与迁移列定义一致；未执行 MySQL、TypeScript、Vitest 或 build。
+
+
+### SAFE-004 — 运行时 fencing 接入（2026-12-16）
+- 状态：IN_PROGRESS（需要继续逐路由核对并运行测试）
+- 已实现：worker claim 时使用数据库原子表达式递增 `workflow_runs.fencingToken`；激活函数返回 workerId 与 fencingToken；心跳更新/复核、finishRun/failRun 均匹配 token；heartbeat timer 绑定 token；章节 reservation 写入 token，心跳续租、失败释放和过期恢复按 token 比对（兼容释放历史 null token reservation）。
+- 已同步章节、小说、研究、视觉路由中 start/activate 返回值、worker run 查询条件、心跳停止与失败调用；相关 helper 单测参数已更新。
+- 重要：本次为第一轮自动化接入，必须继续审查所有 worker-owned 事务写入条件，尤其确认 run terminal update 的 affected-row 结果与业务写入原子性；不得据此标记 SAFE-004 完成。
+- 验证：远程源码静态变更；未执行 TypeScript、Vitest、MySQL 并发测试或 build。

@@ -44,7 +44,7 @@ export const chapterRouter = createRouter({
           message: "本章正在进行正史审查，完成审查后才能修改章节合同",
         });
       const context = await buildNovelContext(chapter.novelId, ctx.user.id, chapter.number);
-      const { id: runId, workerId } = await startOwnedRun({
+      const { id: runId, workerId, fencingToken } = await startOwnedRun({
         userId: ctx.user.id,
         researchId: context.novel.researchId ?? undefined,
         novelId: chapter.novelId,
@@ -65,7 +65,8 @@ export const chapterRouter = createRouter({
             .where(and(
               eq(workflowRuns.id, runId),
               eq(workflowRuns.status, "running"),
-              eq(workflowRuns.workerId, workerId)
+              eq(workflowRuns.workerId, workerId),
+              eq(workflowRuns.fencingToken, fencingToken)
             ))
             .for("update");
           if (!ownedRun)
@@ -132,13 +133,14 @@ export const chapterRouter = createRouter({
           }).where(and(
             eq(workflowRuns.id, runId),
             eq(workflowRuns.status, "running"),
-            eq(workflowRuns.workerId, workerId)
+            eq(workflowRuns.workerId, workerId),
+              eq(workflowRuns.fencingToken, fencingToken)
           ));
         });
-        stopRunHeartbeat(runId, workerId);
+        stopRunHeartbeat(runId, workerId, fencingToken);
         return { runId };
       } catch (error) {
-        const message = await failRun(runId, error, workerId);
+        const message = await failRun(runId, error, workerId, fencingToken);
         if (error instanceof TRPCError) throw error;
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }
@@ -276,7 +278,7 @@ export const chapterRouter = createRouter({
       });
       if (blocked)
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: blocked });
-      const { id: runId, workerId } = await startOwnedRun({
+      const { id: runId, workerId, fencingToken } = await startOwnedRun({
         userId: ctx.user.id,
         researchId: context.novel.researchId ?? undefined,
         novelId: chapter.novelId,
@@ -296,7 +298,8 @@ export const chapterRouter = createRouter({
             .where(and(
               eq(workflowRuns.id, runId),
               eq(workflowRuns.status, "running"),
-              eq(workflowRuns.workerId, workerId)
+              eq(workflowRuns.workerId, workerId),
+              eq(workflowRuns.fencingToken, fencingToken)
             ))
             .for("update");
           if (!ownedRun)
@@ -333,14 +336,15 @@ export const chapterRouter = createRouter({
           }).where(and(
             eq(workflowRuns.id, runId),
             eq(workflowRuns.status, "running"),
-            eq(workflowRuns.workerId, workerId)
+            eq(workflowRuns.workerId, workerId),
+              eq(workflowRuns.fencingToken, fencingToken)
           ));
           return candidate.id;
         });
-        stopRunHeartbeat(runId, workerId);
+        stopRunHeartbeat(runId, workerId, fencingToken);
         return { id: candidateId, runId };
       } catch (error) {
-        const message = await failRun(runId, error, workerId);
+        const message = await failRun(runId, error, workerId, fencingToken);
         if (error instanceof TRPCError) throw error;
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }
@@ -490,7 +494,7 @@ export const chapterRouter = createRouter({
           message: "正文不足 30 字，无法提交正史审查",
         });
       const context = await buildNovelContext(chapter.novelId, ctx.user.id, chapter.number);
-      const { id: runId, workerId } = await startOwnedRun({
+      const { id: runId, workerId, fencingToken } = await startOwnedRun({
         userId: ctx.user.id,
         researchId: context.novel.researchId ?? undefined,
         novelId: chapter.novelId,
@@ -509,6 +513,7 @@ export const chapterRouter = createRouter({
               eq(workflowRuns.id, runId),
               eq(workflowRuns.status, "running"),
               eq(workflowRuns.workerId, workerId),
+              eq(workflowRuns.fencingToken, fencingToken),
               gt(workflowRuns.leaseExpiresAt, new Date())
             ))
             .for("update");
@@ -555,6 +560,7 @@ export const chapterRouter = createRouter({
               status: "review",
               reservationRunId: runId,
               reservationWorkerId: workerId,
+              reservationFencingToken: fencingToken,
               reservedChapterVersion: chapter.version,
               reservationExpiresAt: ownedRun.leaseExpiresAt,
               reservationPreviousStatus: current.status,
@@ -615,6 +621,7 @@ export const chapterRouter = createRouter({
               eq(workflowRuns.id, runId),
               eq(workflowRuns.status, "running"),
               eq(workflowRuns.workerId, workerId),
+              eq(workflowRuns.fencingToken, fencingToken),
               gt(workflowRuns.leaseExpiresAt, new Date())
             ))
             .for("update");
@@ -652,6 +659,7 @@ export const chapterRouter = createRouter({
               version,
               reservationRunId: null,
               reservationWorkerId: null,
+              reservationFencingToken: null,
               reservedChapterVersion: null,
               reservationExpiresAt: null,
               reservationPreviousStatus: null,
@@ -702,10 +710,11 @@ export const chapterRouter = createRouter({
             eq(workflowRuns.id, runId),
             eq(workflowRuns.status, "running"),
             eq(workflowRuns.workerId, workerId),
+              eq(workflowRuns.fencingToken, fencingToken),
             gt(workflowRuns.leaseExpiresAt, new Date())
           ));
         });
-        stopRunHeartbeat(runId, workerId);
+        stopRunHeartbeat(runId, workerId, fencingToken);
         return { runId, count: result.changes.length };
       } catch (error) {
         if (reserved) {
@@ -716,7 +725,8 @@ export const chapterRouter = createRouter({
               .where(and(
                 eq(workflowRuns.id, runId),
                 eq(workflowRuns.status, "running"),
-                eq(workflowRuns.workerId, workerId)
+                eq(workflowRuns.workerId, workerId),
+              eq(workflowRuns.fencingToken, fencingToken)
               ))
               .for("update");
             if (!ownedRun) return;
@@ -728,6 +738,7 @@ export const chapterRouter = createRouter({
                 eq(chapters.userId, ctx.user.id),
                 eq(chapters.reservationRunId, runId),
                 eq(chapters.reservationWorkerId, workerId),
+                eq(chapters.reservationFencingToken, fencingToken),
                 eq(chapters.reservedChapterVersion, chapter.version)
               ))
               .for("update");
@@ -744,6 +755,7 @@ export const chapterRouter = createRouter({
                 status: pendingForChapter.length ? "review" : (reservedChapter.reservationPreviousStatus ?? originalStatus),
                 reservationRunId: null,
                 reservationWorkerId: null,
+              reservationFencingToken: null,
                 reservedChapterVersion: null,
                 reservationExpiresAt: null,
                 reservationPreviousStatus: null,
@@ -751,12 +763,13 @@ export const chapterRouter = createRouter({
                 eq(chapters.id, reservedChapter.id),
                 eq(chapters.reservationRunId, runId),
                 eq(chapters.reservationWorkerId, workerId),
+                eq(chapters.reservationFencingToken, fencingToken),
                 eq(chapters.reservedChapterVersion, chapter.version)
               ));
             }
           });
         }
-        const message = await failRun(runId, error, workerId);
+        const message = await failRun(runId, error, workerId, fencingToken);
         if (error instanceof TRPCError) throw error;
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }

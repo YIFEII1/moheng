@@ -43,7 +43,7 @@ export const visualRouter = createRouter({
     if (chapter.novelId !== input.novelId) throw new TRPCError({ code: "BAD_REQUEST", message: "章节不属于当前小说" });
     const context = await buildNovelContext(input.novelId, ctx.user.id);
     const chapterVersion = chapter.version;
-    const { id: runId, workerId } = await startOwnedRun({
+    const { id: runId, workerId, fencingToken } = await startOwnedRun({
       userId: ctx.user.id,
       researchId: context.novel.researchId ?? undefined,
       novelId: input.novelId,
@@ -63,7 +63,8 @@ export const visualRouter = createRouter({
           .where(and(
             eq(workflowRuns.id, runId),
             eq(workflowRuns.status, "running"),
-            eq(workflowRuns.workerId, workerId)
+            eq(workflowRuns.workerId, workerId),
+              eq(workflowRuns.fencingToken, fencingToken)
           ))
           .for("update");
         if (!ownedRun) throw new TRPCError({ code: "CONFLICT", message: "插图 Brief 任务已失去执行权，结果未保存" });
@@ -98,14 +99,15 @@ export const visualRouter = createRouter({
         }).where(and(
           eq(workflowRuns.id, runId),
           eq(workflowRuns.status, "running"),
-          eq(workflowRuns.workerId, workerId)
+          eq(workflowRuns.workerId, workerId),
+              eq(workflowRuns.fencingToken, fencingToken)
         ));
         return created.id;
       });
-      stopRunHeartbeat(runId, workerId);
+      stopRunHeartbeat(runId, workerId, fencingToken);
       return { id: createdId, runId };
     } catch (error) {
-      const message = await failRun(runId, error, workerId);
+      const message = await failRun(runId, error, workerId, fencingToken);
       throw new TRPCError({
         code: error instanceof TRPCError ? error.code : "INTERNAL_SERVER_ERROR",
         message,
