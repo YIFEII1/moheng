@@ -43,7 +43,7 @@
 |---|---|---|---|---|
 | DOC-001 | P0 | 建立本优化计划与进度台账 | DONE | 无 |
 | SAFE-001 | P0 | Canon 提取最终提交增加 worker/lease/fencing 所有权校验 | VERIFY_REQUIRED | DOC-001 |
-| SAFE-002 | P0 | Canon 提取资源预留与崩溃恢复闭环 | TODO | SAFE-001 |
+| SAFE-002 | P0 | Canon 提取资源预留与崩溃恢复闭环 | VERIFY_REQUIRED | SAFE-001 |
 | SAFE-003 | P0 | Blueprint 审批改为事务内读取、校验和状态迁移 | TODO | 无 |
 | SAFE-004 | P0 | 统一所有 AI workflow 的 worker 所有权与租约语义 | TODO | SAFE-001 |
 | DB-001 | P0 | 梳理并补齐关键唯一约束、外键和索引 | TODO | 数据审计 |
@@ -183,6 +183,13 @@
 - 验证结果：源码变更已完成并完成静态锚点检查；当前环境不能运行 TypeScript、Vitest、数据库并发测试或构建，故未标记 DONE。
 - 风险说明：当前 schema 没有独立 fencingToken 字段，本次以随机 workerId、run 状态和 lease 截止时间做所有权校验；独立单调 fencing token 纳入 SAFE-004。
 - Commit：`d0326cc0e96d74f685277a64239aab55f9c2252f`。
+
+### SAFE-002 — 资源预留与故障恢复
+- 状态：VERIFY_REQUIRED
+- 修改：章节增加 runId、workerId、预留章节版本、租约截止时间和预留前状态；提取启动时原子建立预留，成功后清除预留但保留 review 状态；异常捕获时只释放仍归属当前 run/worker/章节版本的预留；定时/启动恢复器在事务内先锁定过期 run，再按 runId + workerId 精确恢复章节原状态并清理预留；章节正文审批拒绝存在预留的章节。
+- 迁移：`0004_chapter_extraction_reservations.sql`。
+- 验证结果：源码锚点检查待完成；尚未运行数据库迁移、类型检查和并发测试。
+- Commit：本次提交后回填。
 
 ## 6. 每次提交记录
 

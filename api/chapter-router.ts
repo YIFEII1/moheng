@@ -551,8 +551,18 @@ export const chapterRouter = createRouter({
             });
           await tx
             .update(chapters)
-            .set({ status: "review" })
-            .where(eq(chapters.id, chapter.id));
+            .set({
+              status: "review",
+              reservationRunId: runId,
+              reservationWorkerId: workerId,
+              reservedChapterVersion: chapter.version,
+              reservationExpiresAt: ownedRun.leaseExpiresAt,
+              reservationPreviousStatus: current.status,
+            })
+            .where(and(
+              eq(chapters.id, chapter.id),
+              eq(chapters.version, chapter.version)
+            ));
         });
         reserved = true;
         const result = await structured(
@@ -640,6 +650,11 @@ export const chapterRouter = createRouter({
               status: "review",
               summary: result.chapterSummary,
               version,
+              reservationRunId: null,
+              reservationWorkerId: null,
+              reservedChapterVersion: null,
+              reservationExpiresAt: null,
+              reservationPreviousStatus: null,
             })
             .where(
               and(
@@ -705,6 +720,40 @@ export const chapterRouter = createRouter({
               ))
               .for("update");
             if (!ownedRun) return;
+            const [reservedChapter] = await tx
+              .select()
+              .from(chapters)
+              .where(and(
+                eq(chapters.id, chapter.id),
+                eq(chapters.userId, ctx.user.id),
+                eq(chapters.reservationRunId, runId),
+                eq(chapters.reservationWorkerId, workerId),
+                eq(chapters.reservedChapterVersion, chapter.version)
+              ))
+              .for("update");
+            if (reservedChapter) {
+              const pendingForChapter = await tx
+                .select({ id: canonChanges.id })
+                .from(canonChanges)
+                .where(and(
+                  eq(canonChanges.chapterId, chapter.id),
+                  eq(canonChanges.userId, ctx.user.id),
+                  eq(canonChanges.status, "pending")
+                ));
+              await tx.update(chapters).set({
+                status: pendingForChapter.length ? "review" : (reservedChapter.reservationPreviousStatus ?? originalStatus),
+                reservationRunId: null,
+                reservationWorkerId: null,
+                reservedChapterVersion: null,
+                reservationExpiresAt: null,
+                reservationPreviousStatus: null,
+              }).where(and(
+                eq(chapters.id, reservedChapter.id),
+                eq(chapters.reservationRunId, runId),
+                eq(chapters.reservationWorkerId, workerId),
+                eq(chapters.reservedChapterVersion, chapter.version)
+              ));
+            }
             const pending = await tx
               .select({ id: canonChanges.id })
               .from(canonChanges)
@@ -713,13 +762,7 @@ export const chapterRouter = createRouter({
                 eq(canonChanges.userId, ctx.user.id),
                 eq(canonChanges.status, "pending")
               ));
-            if (!pending.length)
-              await tx.update(chapters).set({ status: originalStatus }).where(and(
-                eq(chapters.id, chapter.id),
-                eq(chapters.userId, ctx.user.id),
-                eq(chapters.version, chapter.version),
-                eq(chapters.status, "review")
-              ));
+
           });
         }
         const message = await failRun(runId, error, undefined, workerId);
@@ -884,6 +927,11 @@ export const chapterRouter = createRouter({
           throw new TRPCError({
             code: "PRECONDITION_FAILED",
             message: "请先提交本章正史审查，完成后再单独批准正文",
+          });
+        if (chapter.reservationRunId !== null)
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "本章正史提取仍有执行预留，请等待任务恢复或重新提取后再批准正文",
           });
         const activeExtraction = await tx
           .select({ id: workflowRuns.id })

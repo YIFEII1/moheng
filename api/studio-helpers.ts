@@ -104,18 +104,62 @@ export function startWorkflowRecoveryLoop(intervalMs = 30 * 1000) {
 
 export async function recoverExpiredRuns() {
   const now = new Date();
-  const result = await getDb().update(workflowRuns).set({
-    status: "failed",
-    currentStep: "执行进程中断",
-    summary: "检测到执行租约过期，任务未自动重放以避免重复写入；请检查任务产物后人工重试",
-    error: "执行进程已退出或心跳超时。系统已安全终止该运行记录。",
-    workerId: null,
-    leaseExpiresAt: null,
-  }).where(and(
-    eq(workflowRuns.status, "running"),
-    or(isNull(workflowRuns.leaseExpiresAt), lt(workflowRuns.leaseExpiresAt, now))
-  ));
-  log.info("workflow recovery scan completed", { recoveredAt: now.toISOString() });
+  const result = await getDb().transaction(async tx => {
+    // Lock expired runs first. Extraction failure cleanup uses the same
+    // run -> chapter lock order, preventing stale recovery from releasing a
+    // reservation that belongs to a newer worker attempt.
+    const expiredRuns = await tx
+      .select()
+      .from(workflowRuns)
+      .where(and(
+        eq(workflowRuns.status, "running"),
+        or(isNull(workflowRuns.leaseExpiresAt), lt(workflowRuns.leaseExpiresAt, now))
+      ))
+      .for("update");
+
+    for (const run of expiredRuns) {
+      if (run.type === "canon_extraction" && run.workerId) {
+        const [reservedChapter] = await tx
+          .select()
+          .from(chapters)
+          .where(and(
+            eq(chapters.reservationRunId, run.id),
+            eq(chapters.reservationWorkerId, run.workerId)
+          ))
+          .for("update");
+        if (reservedChapter) {
+          await tx.update(chapters).set({
+            status: reservedChapter.reservationPreviousStatus ?? "draft",
+            reservationRunId: null,
+            reservationWorkerId: null,
+            reservedChapterVersion: null,
+            reservationExpiresAt: null,
+            reservationPreviousStatus: null,
+          }).where(and(
+            eq(chapters.id, reservedChapter.id),
+            eq(chapters.reservationRunId, run.id),
+            eq(chapters.reservationWorkerId, run.workerId),
+            eq(chapters.reservedChapterVersion, reservedChapter.reservedChapterVersion)
+          ));
+        }
+      }
+
+      await tx.update(workflowRuns).set({
+        status: "failed",
+        currentStep: "执行进程中断",
+        summary: "检测到执行租约过期，任务未自动重放以避免重复写入；请检查任务产物后人工重试",
+        error: "执行进程已退出或心跳超时。系统已安全终止该运行记录。",
+        workerId: null,
+        leaseExpiresAt: null,
+      }).where(and(
+        eq(workflowRuns.id, run.id),
+        eq(workflowRuns.status, "running"),
+        or(isNull(workflowRuns.leaseExpiresAt), lt(workflowRuns.leaseExpiresAt, now))
+      ));
+    }
+    return expiredRuns.length;
+  });
+  log.info("workflow recovery scan completed", { recoveredAt: now.toISOString(), recoveredCount: result });
   return result;
 }
 
