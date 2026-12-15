@@ -17,6 +17,7 @@ describe("contextText chapter timeline", () => {
         { id: 2, chapterId: 4, title: "第四章事件", storyTime: "第四日" },
         { id: 3, chapterId: null, title: "未锚定事件", storyTime: "未知" },
       ],
+      foreshadowings: [],
       chapters: [
         { id: 1, number: 1, title: "第一章", summary: "第一章摘要", content: "第一章正文", status: "approved" },
         { id: 2, number: 2, title: "第二章", summary: "第二章摘要", content: "第二章正文", status: "approved" },
@@ -44,6 +45,7 @@ describe("contextText chapter timeline", () => {
       rules: [],
       facts: [{ id: 1, chapterId: 3, title: "未来事实", content: "不可提前知道" }],
       events: [{ id: 1, chapterId: 3, title: "未来事件", storyTime: "未来" }],
+      foreshadowings: [],
       chapters: [
         { id: 1, number: 1, title: "第一章", summary: "摘要", content: "正文", status: "approved" },
         { id: 2, number: 2, title: "第二章", summary: "摘要", content: "正文", status: "draft" },
