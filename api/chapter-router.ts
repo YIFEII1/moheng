@@ -911,6 +911,21 @@ export const chapterRouter = createRouter({
               eq(chapters.version, chapter.version)
             )
           );
+        await tx.update(workflowRuns).set({
+          status: "succeeded",
+          currentStep: "已完成",
+          progress: 100,
+          summary: "作者已批准章节正文及其正史审查结果",
+          error: null,
+          workerId: null,
+          leaseExpiresAt: null,
+        }).where(and(
+          eq(workflowRuns.novelId, chapter.novelId),
+          eq(workflowRuns.userId, ctx.user.id),
+          eq(workflowRuns.type, "canon_extraction"),
+          eq(workflowRuns.title, `审查第 ${chapter.number} 章正史`),
+          eq(workflowRuns.status, "waiting_approval")
+        ));
       });
       return { ok: true };
     }),
