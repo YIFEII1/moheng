@@ -51,8 +51,13 @@ export async function buildNovelContext(novelId: number, userId: number, beforeC
             .orderBy(desc(plotEvents.createdAt), desc(plotEvents.id)).limit(160)
         : Promise.resolve([]),
     getDb().select().from(foreshadowings)
-      .where(and(eq(foreshadowings.novelId, novelId), eq(foreshadowings.userId, userId)))
-      .orderBy(asc(foreshadowings.createdAt), asc(foreshadowings.id)),
+      .where(and(
+        eq(foreshadowings.novelId, novelId),
+        eq(foreshadowings.userId, userId),
+        inArray(foreshadowings.status, ["planted", "developing", "reinforced", "ready"])
+      ))
+      .orderBy(asc(foreshadowings.createdAt), asc(foreshadowings.id))
+      .limit(120),
   ]);
   return {
     novel,
