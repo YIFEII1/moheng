@@ -264,3 +264,9 @@
 - 加固所有章节/小说/研究/视觉 worker-owned workflowRuns 查询和状态更新：同时匹配 fencingToken 与 `leaseExpiresAt > now`；原有章节提取路径已包含租约检查，其他路径补齐租约条件。
 - 状态仍为 IN_PROGRESS；还需检查业务事务内终态更新是否检查影响行数、取消与重试是否形成新 token，以及迁移与并发集成测试。
 - 验证：静态源码检查；未运行 TypeScript、Vitest、MySQL 或 build。
+
+
+### SAFE-004 — 迁移语句分段修正（2026-12-16）
+- 修正 MySQL Drizzle migration 的执行分段：0004/0005 中每条 SET、PREPARE、EXECUTE、DEALLOCATE 均以 `--> statement-breakpoint` 分隔，避免迁移执行器将多条语句作为单条 query 发送。
+- 修正 0004 的 ENUM 动态 DDL 字符串转义，避免 `planned/draft` 字面量提前结束外层 SQL 字符串。
+- 验证：静态检查迁移语句分段与字符串转义；未连接 MySQL 实际执行。
