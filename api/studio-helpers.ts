@@ -27,15 +27,16 @@ export async function ownChapter(id: number, userId: number) {
 
 const RUN_LEASE_MS = 2 * 60 * 1000;
 const RUN_HEARTBEAT_MS = 30 * 1000;
-const runHeartbeatTimers = new Map<number, ReturnType<typeof setInterval>>();
+const runHeartbeatTimers = new Map<number, { timer: ReturnType<typeof setInterval>; workerId: string }>();
 
 export function isRunLeaseExpired(leaseExpiresAt: Date | null | undefined, now = new Date()) {
   return !leaseExpiresAt || leaseExpiresAt.getTime() <= now.getTime();
 }
 
-export function stopRunHeartbeat(id: number) {
-  const timer = runHeartbeatTimers.get(id);
-  if (timer) clearInterval(timer);
+export function stopRunHeartbeat(id: number, expectedWorkerId?: string) {
+  const active = runHeartbeatTimers.get(id);
+  if (!active || (expectedWorkerId && active.workerId !== expectedWorkerId)) return;
+  clearInterval(active.timer);
   runHeartbeatTimers.delete(id);
 }
 
@@ -87,7 +88,7 @@ export async function activateRunHeartbeat(id: number) {
     }));
   }, RUN_HEARTBEAT_MS);
   (timer as NodeJS.Timeout).unref?.();
-  runHeartbeatTimers.set(id, timer);
+  runHeartbeatTimers.set(id, { timer, workerId });
   return workerId;
 }
 
@@ -146,7 +147,7 @@ export async function startRun(input: {
 }
 
 export async function finishRun(id: number, summary: string, waiting = false, expectedWorkerId?: string) {
-  stopRunHeartbeat(id);
+  stopRunHeartbeat(id, expectedWorkerId);
   await getDb().update(workflowRuns).set({
     status: waiting ? "waiting_approval" : "succeeded",
     currentStep: waiting ? "等待作者审批" : "已完成",
@@ -163,7 +164,7 @@ export async function finishRun(id: number, summary: string, waiting = false, ex
 }
 
 export async function failRun(id: number, error: unknown, safeMessage?: string, expectedWorkerId?: string) {
-  stopRunHeartbeat(id);
+  stopRunHeartbeat(id, expectedWorkerId);
   const message = safeMessage ?? aiMessage(error);
   log.error("workflow task failed", {
     runId: id,
