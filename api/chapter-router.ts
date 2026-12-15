@@ -427,6 +427,30 @@ export const chapterRouter = createRouter({
               changeNote: "接受 AI 候选正文",
             });
         }
+        const pendingCandidates = await tx.select({ id: draftCandidates.id })
+          .from(draftCandidates)
+          .where(and(
+            eq(draftCandidates.chapterId, chapter.id),
+            eq(draftCandidates.userId, ctx.user.id),
+            eq(draftCandidates.status, "pending")
+          ));
+        if (!pendingCandidates.length) {
+          await tx.update(workflowRuns).set({
+            status: "succeeded",
+            currentStep: "已完成",
+            progress: 100,
+            summary: "该章节生成的候选正文已全部由作者处理",
+            error: null,
+            workerId: null,
+            leaseExpiresAt: null,
+          }).where(and(
+            eq(workflowRuns.novelId, chapter.novelId),
+            eq(workflowRuns.userId, ctx.user.id),
+            eq(workflowRuns.type, "chapter_draft"),
+            eq(workflowRuns.title, `起草第 ${chapter.number} 章`),
+            eq(workflowRuns.status, "waiting_approval")
+          ));
+        }
       });
       return { ok: true };
     }),
