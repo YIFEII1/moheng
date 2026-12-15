@@ -20,10 +20,10 @@ import {
 } from "../db/schema";
 import {
   failRun,
-  finishRun,
   ownNovel,
   ownResearch,
-  startRun,
+  startOwnedRun,
+  stopRunHeartbeat,
 } from "./studio-helpers";
 import { structured } from "./ai/provider";
 import { buildNovelContext, contextText } from "./novel-context";
@@ -187,7 +187,7 @@ export const novelRouter = createRouter({
       if (!brief)
         throw new TRPCError({ code: "NOT_FOUND", message: "研究简报不存在" });
       const project = await ownResearch(brief.researchId, ctx.user.id);
-      const runId = await startRun({
+      const { id: runId, workerId } = await startOwnedRun({
         userId: ctx.user.id,
         researchId: project.id,
         type: "full_story_blueprint",
@@ -206,6 +206,12 @@ export const novelRouter = createRouter({
             "生成档案中的人物或马甲名称重复，为避免身份混淆，本次未入库"
           );
         const novelId = await getDb().transaction(async tx => {
+          const [ownedRun] = await tx.select().from(workflowRuns).where(and(
+            eq(workflowRuns.id, runId),
+            eq(workflowRuns.status, "running"),
+            eq(workflowRuns.workerId, workerId)
+          )).for("update");
+          if (!ownedRun) throw new TRPCError({ code: "CONFLICT", message: "完整建档任务执行权已失效，档案未提交" });
           const [novel] = await tx
             .insert(novels)
             .values({
@@ -247,16 +253,19 @@ export const novelRouter = createRouter({
               userId: ctx.user.id,
             }))
           );
+          await tx.update(workflowRuns).set({
+            novelId,
+            title: `完整建档《${result.title}》`,
+            status: "waiting_approval",
+            currentStep: "等待作者审批基础档案",
+            progress: 100,
+            summary: `基础候选档案已保存：${result.characters.length} 份人物/马甲、${result.worldRules.length} 条规则、${result.plotEvents.length} 个事件；可继续生成首批章节合同`,
+            workerId: null,
+            leaseExpiresAt: null,
+          }).where(and(eq(workflowRuns.id, runId),eq(workflowRuns.status, "running"),eq(workflowRuns.workerId, workerId)));
           return novel.id;
         });
-        await getDb()
-          .update(workflowRuns)
-          .set({ novelId, title: `完整建档《${result.title}》` })
-          .where(eq(workflowRuns.id, runId));
-        await finishRun(
-          runId,
-          `基础候选档案已保存：${result.characters.length} 份人物/马甲、${result.worldRules.length} 条规则、${result.plotEvents.length} 个事件；可继续生成首批章节合同`
-        );
+        stopRunHeartbeat(runId, workerId);
         return {
           id: novelId,
           existing: false,
@@ -266,7 +275,7 @@ export const novelRouter = createRouter({
           eventCount: result.plotEvents.length,
         };
       } catch (error) {
-        const message = await failRun(runId, error);
+        const message = await failRun(runId, error, undefined, workerId);
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }
     }),
@@ -316,7 +325,7 @@ export const novelRouter = createRouter({
           message: "基础档案不完整，请从研究详情页恢复完整建档",
         });
       }
-      const runId = await startRun({
+      const { id: runId, workerId } = await startOwnedRun({
         userId: ctx.user.id,
         researchId: context.novel.researchId ?? undefined,
         novelId: context.novel.id,
@@ -331,6 +340,10 @@ export const novelRouter = createRouter({
           chapterBlueprintSchema
         );
         await getDb().transaction(async tx => {
+          const [ownedRun] = await tx.select().from(workflowRuns).where(and(
+            eq(workflowRuns.id, runId), eq(workflowRuns.status, "running"), eq(workflowRuns.workerId, workerId)
+          )).for("update");
+          if (!ownedRun) throw new TRPCError({ code: "CONFLICT", message: "章节合同任务执行权已失效，章节未创建" });
           const current = await tx
             .select({ id: chapters.id })
             .from(chapters)
@@ -368,12 +381,16 @@ export const novelRouter = createRouter({
               changeNote: "AI 完整章节规划候选，等待总审批",
             });
           }
+          await tx.update(workflowRuns).set({
+            status: "waiting_approval",
+            currentStep: "等待作者总审批章节合同",
+            progress: 100,
+            summary: "六章完整合同已保存，整套候选档案等待作者总审批",
+            workerId: null,
+            leaseExpiresAt: null,
+          }).where(and(eq(workflowRuns.id, runId),eq(workflowRuns.status, "running"),eq(workflowRuns.workerId, workerId)));
         });
-        await finishRun(
-          runId,
-          "六章完整合同已保存，整套候选档案等待作者总审批",
-          true
-        );
+        stopRunHeartbeat(runId, workerId);
         return {
           id: input.novelId,
           existing: false,
@@ -499,7 +516,7 @@ export const novelRouter = createRouter({
       if (!brief)
         throw new TRPCError({ code: "NOT_FOUND", message: "学习简报不存在" });
       await ownResearch(brief.researchId, ctx.user.id);
-      const runId = await startRun({
+      const { id: runId, workerId } = await startOwnedRun({
         userId: ctx.user.id,
         researchId: brief.researchId,
         type: "creative_positioning",
@@ -518,19 +535,23 @@ export const novelRouter = createRouter({
             originalityBoundary: z.string().max(4000),
           })
         );
-        const [created] = await getDb()
-          .insert(novels)
-          .values({
-            userId: ctx.user.id,
-            researchId: brief.researchId,
-            learningBriefId: brief.id,
-            title: input.title,
-            genre: input.genre,
-            audience: input.audience,
-            ...result,
-          })
-          .$returningId();
-        await finishRun(runId, "原创创作定位已确认到项目，可继续生成设定候选");
+        const created = await getDb().transaction(async tx => {
+          const [ownedRun] = await tx.select().from(workflowRuns).where(and(
+            eq(workflowRuns.id, runId),eq(workflowRuns.status, "running"),eq(workflowRuns.workerId, workerId)
+          )).for("update");
+          if (!ownedRun) throw new TRPCError({ code: "CONFLICT", message: "创作定位任务执行权已失效，项目未创建" });
+          const [novel] = await tx.insert(novels).values({
+            userId: ctx.user.id, researchId: brief.researchId, learningBriefId: brief.id,
+            title: input.title, genre: input.genre, audience: input.audience, ...result,
+          }).$returningId();
+          await tx.update(workflowRuns).set({
+            novelId: novel.id, status: "completed", currentStep: "创作定位已保存",
+            progress: 100, summary: "原创创作定位已确认到项目，可继续生成设定候选",
+            workerId: null, leaseExpiresAt: null,
+          }).where(and(eq(workflowRuns.id, runId),eq(workflowRuns.status, "running"),eq(workflowRuns.workerId, workerId)));
+          return novel;
+        });
+        stopRunHeartbeat(runId, workerId);
         return { id: created.id, runId };
       } catch (error) {
         const message = await failRun(runId, error);
@@ -593,7 +614,7 @@ export const novelRouter = createRouter({
     .input(z.object({ novelId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
       const context = await buildNovelContext(input.novelId, ctx.user.id);
-      const runId = await startRun({
+      const { id: runId, workerId } = await startOwnedRun({
         userId: ctx.user.id,
         researchId: context.novel.researchId ?? undefined,
         novelId: input.novelId,
@@ -635,6 +656,10 @@ export const novelRouter = createRouter({
           })
         );
         await getDb().transaction(async tx => {
+          const [ownedRun] = await tx.select().from(workflowRuns).where(and(
+            eq(workflowRuns.id, runId),eq(workflowRuns.status, "running"),eq(workflowRuns.workerId, workerId)
+          )).for("update");
+          if (!ownedRun) throw new TRPCError({ code: "CONFLICT", message: "设定生成任务执行权已失效，候选未保存" });
           await tx.insert(characters).values(
             result.characters.map(c => ({
               ...c,
@@ -651,12 +676,16 @@ export const novelRouter = createRouter({
               status: "candidate" as const,
             }))
           );
+          await tx.update(workflowRuns).set({
+            status: "waiting_approval",
+            currentStep: "等待作者审阅人物与规则候选",
+            progress: 100,
+            summary: `生成 ${result.characters.length} 个人物候选、${result.worldRules.length} 条规则候选`,
+            workerId: null,
+            leaseExpiresAt: null,
+          }).where(and(eq(workflowRuns.id, runId),eq(workflowRuns.status, "running"),eq(workflowRuns.workerId, workerId)));
         });
-        await finishRun(
-          runId,
-          `生成 ${result.characters.length} 个人物候选、${result.worldRules.length} 条规则候选`,
-          true
-        );
+        stopRunHeartbeat(runId, workerId);
         return {
           runId,
           characterCount: result.characters.length,
