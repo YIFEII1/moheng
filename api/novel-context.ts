@@ -73,8 +73,14 @@ export function contextText(context: Awaited<ReturnType<typeof buildNovelContext
   return clip(JSON.stringify({
     创作定位: context.novel,
     学习简报: context.brief ? { principles: context.brief.principles, avoidances: context.brief.avoidances } : null,
-    人物档案与当前状态: context.people.filter((person) => person.status === "confirmed"),
-    世界规则: context.rules.filter((rule) => rule.status === "confirmed"),
+    人物基础档案: context.people
+      .filter((person) => person.status === "confirmed")
+      .map(({ id, name, role, goal, fear, secret, personality, appearance }) => ({
+        id, name, role, goal, fear, secret, personality, appearance,
+      })),
+    // Dynamic state and knowledge are represented only by chapter-scoped
+    // canon facts below, never by mutable aggregate columns.
+    世界基础规则: context.rules.filter((rule) => rule.status === "confirmed"),
     截至本章之前已确认正史: facts,
     截至本章之前已发生剧情事件: events,
     最近正式章节: previous.map((chapter) => ({
