@@ -466,6 +466,17 @@ export const chapterRouter = createRouter({
           throw new Error(
             "模型未提取到明确变化，请人工补充一条本章事实后再提交"
           );
+        const confirmedCharacters = context.people.filter(person => person.status === "confirmed");
+        const unboundCharacterChanges = result.changes.filter(change =>
+          ["character_state", "knowledge"].includes(change.kind) &&
+          (!change.characterName ||
+            confirmedCharacters.filter(person => person.name === change.characterName).length !== 1)
+        );
+        if (unboundCharacterChanges.length)
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "人物状态/知识变更必须精确关联一个已确认人物；请检查人物名称后重新提取",
+          });
         await getDb().transaction(async tx => {
           const [current] = await tx
             .select()
