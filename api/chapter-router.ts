@@ -39,6 +39,11 @@ export const chapterRouter = createRouter({
           code: "CONFLICT",
           message: "正式章节不可直接覆盖章节合同，请通过后续修订流程变更",
         });
+      if (chapter.status === "review")
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "本章正在进行正史审查，完成审查后才能修改章节合同",
+        });
       const context = await buildNovelContext(chapter.novelId, ctx.user.id);
       const runId = await startRun({
         userId: ctx.user.id,
@@ -70,10 +75,10 @@ export const chapterRouter = createRouter({
               code: "NOT_FOUND",
               message: "章节不存在或无权访问",
             });
-          if (current.version !== chapter.version)
+          if (current.version !== chapter.version || current.status === "review")
             throw new TRPCError({
               code: "CONFLICT",
-              message: "章节在合同生成期间已发生变化，请刷新后重新生成",
+              message: "章节在合同生成期间已发生变化或进入正史审查，请刷新后重新生成",
             });
           const version = current.version + 1;
           await tx
@@ -145,6 +150,11 @@ export const chapterRouter = createRouter({
             code: "CONFLICT",
             message: "正式章节需先创建后续修订流程，首版不可直接覆盖已审批正文",
           });
+        if (chapter.status === "review")
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "本章正在进行正史审查，请完成审查后再编辑",
+          });
         if (chapter.version !== input.expectedVersion)
           throw new TRPCError({
             code: "CONFLICT",
@@ -189,6 +199,11 @@ export const chapterRouter = createRouter({
         throw new TRPCError({
           code: "CONFLICT",
           message: "正式章节不可直接生成覆盖候选",
+        });
+      if (chapter.status === "review")
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "本章正在进行正史审查，完成审查后才能生成候选正文",
         });
       if (!chapter.plan.trim())
         throw new TRPCError({
@@ -280,6 +295,11 @@ export const chapterRouter = createRouter({
             message: "章节不存在或无权访问",
           });
         if (input.decision === "accepted") {
+          if (chapter.status === "review")
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "本章正在进行正史审查，请先完成审查后再接受候选正文",
+            });
           if (chapter.version !== draft.baseVersion)
             throw new TRPCError({
               code: "CONFLICT",
@@ -565,7 +585,7 @@ export const chapterRouter = createRouter({
             .where(eq(chapters.id, chapter.id));
       });
       return { ok: true };
-    }),,
+    }),
 
   approve: authedQuery
     .input(z.object({ chapterId: z.number().int().positive() }))
