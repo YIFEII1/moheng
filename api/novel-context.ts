@@ -56,7 +56,9 @@ export async function buildNovelContext(novelId: number, userId: number, beforeC
         eq(foreshadowings.userId, userId),
         inArray(foreshadowings.status, ["planted", "developing", "reinforced", "ready"])
       ))
-      .orderBy(asc(foreshadowings.createdAt), asc(foreshadowings.id))
+      // Prefer recently updated active threads; oldest-first ordering caused
+      // newly planted or recently advanced foreshadowings to be starved by the cap.
+      .orderBy(desc(foreshadowings.updatedAt), desc(foreshadowings.id))
       .limit(120),
   ]);
   return {
