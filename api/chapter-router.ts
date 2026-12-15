@@ -1,4 +1,4 @@
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { createRouter, authedQuery } from "./middleware";
@@ -730,11 +730,7 @@ export const chapterRouter = createRouter({
               eq(workflowRuns.novelId, chapter.novelId),
               eq(workflowRuns.type, "canon_extraction"),
               eq(workflowRuns.title, `审查第 ${chapter.number} 章正史`),
-              eq(workflowRuns.status, "running"),
-              gt(
-                workflowRuns.createdAt,
-                new Date(Date.now() - 10 * 60 * 1000)
-              )
+              eq(workflowRuns.status, "running")
             )
           );
         if (activeExtraction.length)
