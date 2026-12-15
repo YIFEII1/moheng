@@ -3,7 +3,7 @@ import { getDb } from "./queries/connection";
 import { canonFacts, chapters, characters, learningBriefs, plotEvents, worldRules } from "../db/schema";
 import { clip, ownNovel } from "./studio-helpers";
 
-export async function buildNovelContext(novelId: number, userId: number) {
+export async function buildNovelContext(novelId: number, userId: number, beforeChapterNumber?: number) {
   const novel = await ownNovel(novelId, userId);
   const [briefRows, people, rules, chapterRows] = await Promise.all([
     novel.learningBriefId ? getDb().select().from(learningBriefs).where(and(eq(learningBriefs.id, novel.learningBriefId), eq(learningBriefs.userId, userId))).limit(1) : Promise.resolve([]),
@@ -12,7 +12,10 @@ export async function buildNovelContext(novelId: number, userId: number) {
     getDb().select().from(chapters).where(and(eq(chapters.novelId, novelId), eq(chapters.userId, userId))).orderBy(asc(chapters.number)),
   ]);
   const priorApprovedChapterIds = chapterRows
-    .filter((chapter) => chapter.status === "approved")
+    .filter((chapter) =>
+      chapter.status === "approved" &&
+      (beforeChapterNumber == null || chapter.number < beforeChapterNumber)
+    )
     .map((chapter) => chapter.id);
   const [facts, events] = await Promise.all([
     priorApprovedChapterIds.length
