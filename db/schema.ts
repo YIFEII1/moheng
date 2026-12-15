@@ -206,6 +206,26 @@ export const canonFacts = mysqlTable("canon_facts", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (t) => ({ novelIdx: index("fact_novel_idx").on(t.novelId) }));
 
+export const foreshadowings = mysqlTable("foreshadowings", {
+  id: primaryId(),
+  novelId: entityId("novelId"),
+  userId: ownerId(),
+  sourceChapterId: optionalEntityId("sourceChapterId"),
+  targetChapterNumber: int("targetChapterNumber"),
+  payoffChapterId: optionalEntityId("payoffChapterId"),
+  title: varchar("title", { length: 200 }).notNull(),
+  description: text("description").notNull(),
+  payoffCondition: text("payoffCondition").notNull(),
+  payoffNote: text("payoffNote").notNull(),
+  status: mysqlEnum("status", ["planted", "developing", "reinforced", "ready", "paid_off", "abandoned"]).default("planted").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull().$onUpdate(() => new Date()),
+}, (t) => ({
+  novelIdx: index("foreshadowing_novel_idx").on(t.novelId),
+  sourceIdx: index("foreshadowing_source_idx").on(t.sourceChapterId),
+  payoffIdx: index("foreshadowing_payoff_idx").on(t.payoffChapterId),
+}));
+
 export const plotEvents = mysqlTable("plot_events", {
   id: primaryId(),
   novelId: entityId("novelId"),
