@@ -8,7 +8,6 @@ import {
   canonFacts,
   chapters,
   chapterVersions,
-  characters,
   draftCandidates,
   plotEvents,
   workflowRuns,
