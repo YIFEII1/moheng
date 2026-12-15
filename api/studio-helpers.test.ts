@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { failRun, finishRun, isRunLeaseExpired } from "./studio-helpers";
+import { failRun, finishRun, isRunLeaseExpired, isRunWorkerOwner } from "./studio-helpers";
 
 const mocks = vi.hoisted(() => ({
   set: vi.fn(),
@@ -74,8 +74,7 @@ describe("isRunLeaseExpired", () => {
 });
 
 describe("isRunWorkerOwner", () => {
-  it("rejects stale or missing worker identities", async () => {
-    const { isRunWorkerOwner } = await import("./studio-helpers");
+  it("rejects stale or missing worker identities", () => {
     expect(isRunWorkerOwner("worker-current", "worker-current")).toBe(true);
     expect(isRunWorkerOwner("worker-new", "worker-old")).toBe(false);
     expect(isRunWorkerOwner(null, "worker-old")).toBe(false);
