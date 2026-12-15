@@ -25,6 +25,10 @@ export function canTransitionForeshadowing(
   return current === next || allowedTransitions[current].includes(next);
 }
 
+export function isChapterAfter(sourceChapterNumber: number, payoffChapterNumber: number): boolean {
+  return payoffChapterNumber > sourceChapterNumber;
+}
+
 export function isForeshadowingOverdue(
   targetChapterNumber: number | null,
   latestApprovedChapterNumber: number,
