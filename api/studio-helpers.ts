@@ -71,13 +71,19 @@ export async function activateRunHeartbeat(id: number) {
 
   const touch = async () => {
     const now = new Date();
+    const leaseExpiresAt = new Date(now.getTime() + RUN_LEASE_MS);
     await getDb().update(workflowRuns).set({
       heartbeatAt: now,
-      leaseExpiresAt: new Date(now.getTime() + RUN_LEASE_MS),
+      leaseExpiresAt,
     }).where(and(
       eq(workflowRuns.id, id),
       eq(workflowRuns.status, "running"),
       eq(workflowRuns.workerId, workerId)
+    ));
+    // Keep the chapter reservation deadline in sync with its owning run.
+    await getDb().update(chapters).set({ reservationExpiresAt: leaseExpiresAt }).where(and(
+      eq(chapters.reservationRunId, id),
+      eq(chapters.reservationWorkerId, workerId)
     ));
   };
   const timer = setInterval(() => {

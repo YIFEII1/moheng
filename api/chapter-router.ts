@@ -754,15 +754,6 @@ export const chapterRouter = createRouter({
                 eq(chapters.reservedChapterVersion, chapter.version)
               ));
             }
-            const pending = await tx
-              .select({ id: canonChanges.id })
-              .from(canonChanges)
-              .where(and(
-                eq(canonChanges.chapterId, chapter.id),
-                eq(canonChanges.userId, ctx.user.id),
-                eq(canonChanges.status, "pending")
-              ));
-
           });
         }
         const message = await failRun(runId, error, undefined, workerId);
