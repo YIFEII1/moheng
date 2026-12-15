@@ -57,4 +57,40 @@ describe("contextText chapter timeline", () => {
     expect(promptContext).not.toContain("未来事件");
     expect(promptContext).not.toContain("第三章");
   });
+
+  it("excludes timeless character state and legacy future world-rule aggregates", () => {
+    const context = {
+      novel: { title: "测试小说" },
+      brief: null,
+      people: [{
+        id: 7, name: "林", role: "主角", goal: "寻找真相", fear: "失去同伴",
+        secret: "身世秘密", personality: "谨慎", appearance: "黑发",
+        state: "第九章才受伤", knowledge: "第八章才知道真相", status: "confirmed",
+      }],
+      rules: [
+        { id: 1, title: "基础规则", category: "物理", content: "魔法需要代价", status: "confirmed" },
+        { id: 2, title: "未来规则", category: "正史补充", content: "第九章才出现的规则", status: "confirmed" },
+      ],
+      facts: [
+        { id: 1, chapterId: 1, title: "第一章人物变化", content: "林获得一把钥匙" },
+        { id: 2, chapterId: 9, title: "未来人物变化", content: "林失去左臂" },
+      ],
+      events: [],
+      chapters: [
+        { id: 1, number: 1, title: "第一章", summary: "摘要", content: "正文", status: "approved" },
+        { id: 2, number: 2, title: "第二章", summary: "当前", content: "", status: "draft" },
+        { id: 9, number: 9, title: "第九章", summary: "未来", content: "未来", status: "approved" },
+      ],
+    } as unknown as Parameters<typeof contextText>[0];
+
+    const promptContext = contextText(context, 2);
+
+    expect(promptContext).toContain("第一章人物变化");
+    expect(promptContext).toContain("谨慎");
+    expect(promptContext).toContain("魔法需要代价");
+    expect(promptContext).not.toContain("第九章才受伤");
+    expect(promptContext).not.toContain("第八章才知道真相");
+    expect(promptContext).not.toContain("未来人物变化");
+    expect(promptContext).not.toContain("第九章才出现的规则");
+  });
 });
