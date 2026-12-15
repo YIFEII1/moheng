@@ -219,6 +219,21 @@ export const chapterRouter = createRouter({
             chapterStatus: values.content.trim() ? "draft" : "planned",
             changeNote,
           });
+        await tx.update(workflowRuns).set({
+          status: "succeeded",
+          currentStep: "已完成",
+          progress: 100,
+          summary: "作者已保存并确认章节合同",
+          error: null,
+          workerId: null,
+          leaseExpiresAt: null,
+        }).where(and(
+          eq(workflowRuns.novelId, chapter.novelId),
+          eq(workflowRuns.userId, ctx.user.id),
+          eq(workflowRuns.type, "chapter_plan"),
+          eq(workflowRuns.title, `规划第 ${chapter.number} 章`),
+          eq(workflowRuns.status, "waiting_approval")
+        ));
         return version;
       });
       return { version: nextVersion };
