@@ -91,7 +91,9 @@ describe("contextText chapter timeline", () => {
     expect(promptContext).toContain("林知道钥匙可以开启旧门");
     expect(promptContext).toContain("谨慎");
     expect(promptContext).toContain("魔法需要代价");
-    expect(promptContext).toContain("作者保密设定");\n    expect(promptContext).toContain("身世秘密");\n    expect(promptContext).toContain("林已知情报");
+    expect(promptContext).toContain("作者保密设定");
+    expect(promptContext).toContain("身世秘密");
+    expect(promptContext).toContain("林已知情报");
     expect(promptContext).not.toContain("第九章才受伤");
     expect(promptContext).not.toContain("第八章才知道真相");
     expect(promptContext).not.toContain("未来人物变化");
