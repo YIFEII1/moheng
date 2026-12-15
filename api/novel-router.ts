@@ -20,6 +20,7 @@ import {
 } from "../db/schema";
 import {
   failRun,
+  finishRun,
   ownNovel,
   ownResearch,
   startOwnedRun,
