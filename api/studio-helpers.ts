@@ -119,7 +119,7 @@ export async function recoverExpiredRuns() {
   return result;
 }
 
-export async function startRun(input: {
+export async function startOwnedRun(input: {
   userId: number;
   researchId?: number;
   novelId?: number;
@@ -142,8 +142,13 @@ export async function startRun(input: {
     heartbeatAt: null,
     leaseExpiresAt: null,
   }).$returningId();
-  await activateRunHeartbeat(created.id);
-  return created.id;
+  const workerId = await activateRunHeartbeat(created.id);
+  return { id: created.id, workerId };
+}
+
+export async function startRun(input: Parameters<typeof startOwnedRun>[0]) {
+  const owned = await startOwnedRun(input);
+  return owned.id;
 }
 
 export async function finishRun(id: number, summary: string, waiting = false, expectedWorkerId?: string) {
