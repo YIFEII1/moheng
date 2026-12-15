@@ -182,38 +182,72 @@ export const chapterRouter = createRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const draft = await getDb().query.draftCandidates.findFirst({
-        where: and(
-          eq(draftCandidates.id, input.id),
-          eq(draftCandidates.userId, ctx.user.id),
-          eq(draftCandidates.status, "pending")
-        ),
-      });
-      if (!draft)
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "候选不存在或已处理",
-        });
-      const chapter = await ownChapter(draft.chapterId, ctx.user.id);
-      if (
-        input.decision === "accepted" &&
-        chapter.version !== draft.baseVersion
-      )
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: "正文已在候选生成后变化，请拒绝旧候选并重新生成",
-        });
       await getDb().transaction(async tx => {
+        // Lock the candidate row so concurrent accept/reject requests serialize.
+        const [draft] = await tx
+          .select()
+          .from(draftCandidates)
+          .where(
+            and(
+              eq(draftCandidates.id, input.id),
+              eq(draftCandidates.userId, ctx.user.id)
+            )
+          )
+          .for("update");
+        if (!draft || draft.status !== "pending")
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "候选不存在或已处理",
+          });
+
+        const [chapter] = await tx
+          .select()
+          .from(chapters)
+          .where(
+            and(
+              eq(chapters.id, draft.chapterId),
+              eq(chapters.userId, ctx.user.id)
+            )
+          )
+          .for("update");
+        if (!chapter)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "章节不存在或无权访问",
+          });
+        if (input.decision === "accepted") {
+          if (chapter.version !== draft.baseVersion)
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "正文已在候选生成后变化，请拒绝旧候选并重新生成",
+            });
+          if (chapter.status === "approved")
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "正式章节不可直接接受候选正文",
+            });
+        }
+
         await tx
           .update(draftCandidates)
           .set({ status: input.decision })
-          .where(eq(draftCandidates.id, draft.id));
+          .where(
+            and(
+              eq(draftCandidates.id, draft.id),
+              eq(draftCandidates.status, "pending")
+            )
+          );
         if (input.decision === "accepted") {
           const version = chapter.version + 1;
           await tx
             .update(chapters)
             .set({ content: draft.content, version, status: "draft" })
-            .where(eq(chapters.id, chapter.id));
+            .where(
+              and(
+                eq(chapters.id, chapter.id),
+                eq(chapters.version, draft.baseVersion)
+              )
+            );
           await tx
             .insert(chapterVersions)
             .values({
@@ -332,32 +366,58 @@ export const chapterRouter = createRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const change = await getDb().query.canonChanges.findFirst({
-        where: and(
-          eq(canonChanges.id, input.id),
-          eq(canonChanges.userId, ctx.user.id),
-          eq(canonChanges.status, "pending")
-        ),
-      });
-      if (!change)
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "变更不存在或已处理",
-        });
-      const chapter = await ownChapter(change.chapterId, ctx.user.id);
-      if (
-        input.decision === "approved" &&
-        chapter.version !== change.baseVersion
-      )
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: "正文版本已变化，不能审批旧变更；请拒绝旧记录并重新提取",
-        });
       await getDb().transaction(async tx => {
+        // Serialize decisions on the same canon change; a second reviewer must
+        // observe the first review instead of applying the same fact twice.
+        const [change] = await tx
+          .select()
+          .from(canonChanges)
+          .where(
+            and(
+              eq(canonChanges.id, input.id),
+              eq(canonChanges.userId, ctx.user.id)
+            )
+          )
+          .for("update");
+        if (!change || change.status !== "pending")
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "变更不存在或已处理",
+          });
+
+        const [chapter] = await tx
+          .select()
+          .from(chapters)
+          .where(
+            and(
+              eq(chapters.id, change.chapterId),
+              eq(chapters.userId, ctx.user.id)
+            )
+          )
+          .for("update");
+        if (!chapter)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "章节不存在或无权访问",
+          });
+        if (
+          input.decision === "approved" &&
+          chapter.version !== change.baseVersion
+        )
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "正文版本已变化，不能审批旧变更；请拒绝旧记录并重新提取",
+          });
+
         await tx
           .update(canonChanges)
           .set({ status: input.decision, reviewedAt: new Date() })
-          .where(eq(canonChanges.id, change.id));
+          .where(
+            and(
+              eq(canonChanges.id, change.id),
+              eq(canonChanges.status, "pending")
+            )
+          );
         if (input.decision === "approved") {
           await tx
             .insert(canonFacts)
