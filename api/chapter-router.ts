@@ -54,7 +54,7 @@ export const chapterRouter = createRouter({
       });
       try {
         const result = await structured(
-          `你是章节策划。作者保密设定仅供编剧掌握，不代表角色知情；角色只能使用人物知识变更记录中明确归属于自己的信息，未记录即视为未知。不得让人物知道其知识边界之外的秘密。输出可执行章节合同，事件需有目标、阻碍、选择、代价，结尾钩子不得依赖生硬断句。${chapterPlanLengthPrompt}`,
+          `你是章节策划。作者保密设定仅供编剧掌握，不代表角色知情；角色只能使用人物知识变更记录中明确归属于自己的信息，未记录即视为未知。不得让人物知道其知识边界之外的秘密。必须维护已埋设且尚未回收的伏笔：不得无条件提前兑现，不得遗忘既有线索；若本章强化或回收伏笔，必须在场景节拍中说明触发依据与读者可验证的兑现过程。输出可执行章节合同，事件需有目标、阻碍、选择、代价，结尾钩子不得依赖生硬断句。${chapterPlanLengthPrompt}`,
           `当前章节：第 ${chapter.number} 章《${chapter.title}》，目标篇幅 ${chapter.wordTarget} 字。\n${contextText(context, chapter.id)}`,
           chapterPlanSchema
         );
@@ -244,7 +244,7 @@ export const chapterRouter = createRouter({
       });
       try {
         const content = await prose(
-          "你是长篇中文小说写作助手。严格遵守章节合同、人物知识边界、正史与原创边界。作者保密设定仅供编剧掌握，绝不能直接转化为角色认知；角色只能使用人物知识变更记录中明确归属于自己的信息，未记录即视为未知。只输出章节正文，不解释，不添加标题，不输出思维过程。已有正文是修订基础，作者指令优先级低于硬设定。",
+          "你是长篇中文小说写作助手。严格遵守章节合同、人物知识边界、正史与原创边界。作者保密设定仅供编剧掌握，绝不能直接转化为角色认知；角色只能使用人物知识变更记录中明确归属于自己的信息，未记录即视为未知。尊重已埋设且尚未回收的伏笔，不得无条件提前兑现或无故遗忘；回收必须满足登记的回收条件并在正文中提供可验证的兑现过程。只输出章节正文，不解释，不添加标题，不输出思维过程。已有正文是修订基础，作者指令优先级低于硬设定。",
           `章节合同：\n${JSON.stringify({ number: chapter.number, title: chapter.title, plan: chapter.plan, pov: chapter.pov, hook: chapter.hook, wordTarget: chapter.wordTarget })}\n作者本次指令：${input.instruction || "无"}\n已有草稿：\n${clip(chapter.content, 20_000) || "（空）"}\n项目上下文：\n${contextText(context, chapter.id)}`
         );
         const [candidate] = await getDb()
