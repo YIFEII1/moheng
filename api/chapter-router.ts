@@ -45,7 +45,7 @@ export const chapterRouter = createRouter({
           code: "CONFLICT",
           message: "本章正在进行正史审查，完成审查后才能修改章节合同",
         });
-      const context = await buildNovelContext(chapter.novelId, ctx.user.id);
+      const context = await buildNovelContext(chapter.novelId, ctx.user.id, chapter.number);
       const runId = await startRun({
         userId: ctx.user.id,
         researchId: context.novel.researchId ?? undefined,
@@ -223,7 +223,7 @@ export const chapterRouter = createRouter({
           code: "PRECONDITION_FAILED",
           message: "请先生成或填写章节合同",
         });
-      const context = await buildNovelContext(chapter.novelId, ctx.user.id);
+      const context = await buildNovelContext(chapter.novelId, ctx.user.id, chapter.number);
       const blocked = draftBlockReason({
         novelStatus: context.novel.status,
         candidateCharacters: context.people.filter(
@@ -385,7 +385,7 @@ export const chapterRouter = createRouter({
           code: "PRECONDITION_FAILED",
           message: "正文不足 30 字，无法提交正史审查",
         });
-      const context = await buildNovelContext(chapter.novelId, ctx.user.id);
+      const context = await buildNovelContext(chapter.novelId, ctx.user.id, chapter.number);
       const runId = await startRun({
         userId: ctx.user.id,
         researchId: context.novel.researchId ?? undefined,
