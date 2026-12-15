@@ -259,7 +259,7 @@ export const chapterRouter = createRouter({
       });
       if (blocked)
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: blocked });
-      const runId = await startRun({
+      const { id: runId, workerId } = await startOwnedRun({
         userId: ctx.user.id,
         researchId: context.novel.researchId ?? undefined,
         novelId: chapter.novelId,
@@ -272,19 +272,58 @@ export const chapterRouter = createRouter({
           "你是长篇中文小说写作助手。严格遵守章节合同、人物知识边界、正史与原创边界。作者保密设定仅供编剧掌握，绝不能直接转化为角色认知；角色只能使用人物知识变更记录中明确归属于自己的信息，未记录即视为未知。尊重已埋设且尚未回收的伏笔，不得无条件提前兑现或无故遗忘；回收必须满足登记的回收条件并在正文中提供可验证的兑现过程。只输出章节正文，不解释，不添加标题，不输出思维过程。已有正文是修订基础，作者指令优先级低于硬设定。",
           `章节合同：\n${JSON.stringify({ number: chapter.number, title: chapter.title, plan: chapter.plan, pov: chapter.pov, hook: chapter.hook, wordTarget: chapter.wordTarget })}\n作者本次指令：${input.instruction || "无"}\n已有草稿：\n${clip(chapter.content, 20_000) || "（空）"}\n项目上下文：\n${contextText(context, chapter.id)}`
         );
-        const [candidate] = await getDb()
-          .insert(draftCandidates)
-          .values({
-            chapterId: chapter.id,
-            userId: ctx.user.id,
-            baseVersion: chapter.version,
-            content,
-          })
-          .$returningId();
-        await finishRun(runId, "候选正文已生成，需逐段审阅并接受或拒绝", true);
-        return { id: candidate.id, runId };
+        const candidateId = await getDb().transaction(async tx => {
+          const [ownedRun] = await tx
+            .select()
+            .from(workflowRuns)
+            .where(and(
+              eq(workflowRuns.id, runId),
+              eq(workflowRuns.status, "running"),
+              eq(workflowRuns.workerId, workerId)
+            ))
+            .for("update");
+          if (!ownedRun)
+            throw new TRPCError({ code: "CONFLICT", message: "候选正文任务执行权已失效，结果未提交" });
+
+          const [current] = await tx
+            .select()
+            .from(chapters)
+            .where(and(
+              eq(chapters.id, chapter.id),
+              eq(chapters.userId, ctx.user.id)
+            ))
+            .for("update");
+          if (!current || current.version !== chapter.version ||
+              current.status === "review" || current.status === "approved")
+            throw new TRPCError({ code: "CONFLICT", message: "章节在正文生成期间已变化或进入审查，候选未保存" });
+
+          const [candidate] = await tx
+            .insert(draftCandidates)
+            .values({
+              chapterId: chapter.id,
+              userId: ctx.user.id,
+              baseVersion: chapter.version,
+              content,
+            })
+            .$returningId();
+          await tx.update(workflowRuns).set({
+            status: "waiting_approval",
+            currentStep: "等待作者审阅候选正文",
+            progress: 100,
+            summary: "候选正文已生成，需逐段审阅并接受或拒绝",
+            workerId: null,
+            leaseExpiresAt: null,
+          }).where(and(
+            eq(workflowRuns.id, runId),
+            eq(workflowRuns.status, "running"),
+            eq(workflowRuns.workerId, workerId)
+          ));
+          return candidate.id;
+        });
+        stopRunHeartbeat(runId, workerId);
+        return { id: candidateId, runId };
       } catch (error) {
-        const message = await failRun(runId, error);
+        const message = await failRun(runId, error, undefined, workerId);
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }
     }),
