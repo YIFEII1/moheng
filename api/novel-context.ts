@@ -80,7 +80,7 @@ export function contextText(context: Awaited<ReturnType<typeof buildNovelContext
       })),
     // Dynamic state and knowledge are represented only by chapter-scoped
     // canon facts below, never by mutable aggregate columns.
-    世界基础规则: context.rules.filter((rule) => rule.status === "confirmed"),
+    世界基础规则: context.rules.filter((rule) => rule.status === "confirmed" && rule.category !== "正史补充"),
     截至本章之前已确认正史: facts,
     截至本章之前已发生剧情事件: events,
     最近正式章节: previous.map((chapter) => ({
