@@ -17,7 +17,6 @@ import {
   activateRunHeartbeat,
   clip,
   failRun,
-  finishRun,
   ownResearch,
   startOwnedRun,
   stopRunHeartbeat,
@@ -614,6 +613,7 @@ export const researchRouter = createRouter({
               eq(workflowRuns.workerId, workerId)
             ));
         });
+        stopRunHeartbeat(runId, workerId);
         return { count: result.findings.length, runId };
       } catch (error) {
         const message = aiMessage(error);
