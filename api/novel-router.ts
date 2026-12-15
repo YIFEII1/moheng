@@ -778,8 +778,8 @@ export const novelRouter = createRouter({
           where: and(eq(chapters.id, input.payoffChapterId), eq(chapters.novelId, current.novelId), eq(chapters.userId, ctx.user.id)),
         });
         if (!payoffChapter) throw new TRPCError({ code: "BAD_REQUEST", message: "回收章节不属于当前小说" });
-        if (payoffChapter.status !== "approved" && input.status === "paid_off")
-          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "只有正式批准的章节才能完成伏笔回收" });
+        if (payoffChapter.status !== "approved")
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "实际回收章节必须已经正式批准；未完成的计划请填写预期回收章节" });
       }
       if (input.status === "paid_off" && !input.payoffChapterId)
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: "完成回收必须关联正式章节" });
