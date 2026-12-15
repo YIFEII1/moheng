@@ -3,8 +3,8 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { createRouter, authedQuery } from "./middleware";
 import { getDb } from "./queries/connection";
-import { storedFiles, visualAssets } from "../db/schema";
-import { failRun, finishRun, ownChapter, ownNovel, startRun } from "./studio-helpers";
+import { chapters, storedFiles, visualAssets, workflowRuns } from "../db/schema";
+import { failRun, ownChapter, ownNovel, startOwnedRun, stopRunHeartbeat } from "./studio-helpers";
 import { structured } from "./ai/provider";
 import { buildNovelContext, contextText } from "./novel-context";
 import { storage } from "./lib/storage";
@@ -42,22 +42,74 @@ export const visualRouter = createRouter({
     const chapter = await ownChapter(input.chapterId, ctx.user.id);
     if (chapter.novelId !== input.novelId) throw new TRPCError({ code: "BAD_REQUEST", message: "章节不属于当前小说" });
     const context = await buildNovelContext(input.novelId, ctx.user.id);
-    const runId = await startRun({ userId: ctx.user.id, researchId: context.novel.researchId ?? undefined, novelId: input.novelId, type: "illustration_brief", title: `生成第 ${chapter.number} 章插图 Brief`, step: "绑定人物版本并生成构图与提示词" });
+    const chapterVersion = chapter.version;
+    const { id: runId, workerId } = await startOwnedRun({
+      userId: ctx.user.id,
+      researchId: context.novel.researchId ?? undefined,
+      novelId: input.novelId,
+      type: "illustration_brief",
+      title: `生成第 ${chapter.number} 章插图 Brief`,
+      step: "绑定人物版本并生成构图与提示词",
+    });
     try {
       const result = await structured(
         "你是视觉导演。只生成插图 Brief 与提示词，不调用图像生成。固定人物外貌锚点，明确服装、站位、构图、光线和不可改变约束。title 不超过 80 字；appearanceVersion 只是简短版本名（例如“沈恪·夜值·第一章”），不得超过 60 字，完整人物描述放入 description，不要塞进版本名。不得声称已生成图片。",
         `目标类型：${input.kind}\n章节：${JSON.stringify({ number: chapter.number, title: chapter.title, summary: chapter.summary, plan: chapter.plan, content: chapter.content.slice(-12000) })}\n项目设定：${contextText(context, chapter.id)}`,
         z.object({ title: z.string().max(200), description: z.string(), appearanceVersion: z.string().max(120), outfit: z.string(), composition: z.string(), lighting: z.string(), prompt: z.string(), negativePrompt: z.string() }),
       );
-      const [created] = await getDb().insert(visualAssets).values({
-        ...result, novelId: input.novelId, chapterId: input.chapterId, characterId: null,
-        userId: ctx.user.id, kind: input.kind, status: "brief",
-      }).$returningId();
-      await finishRun(runId, "插图 Brief 与提示词已保存；未调用生图服务");
-      return { id: created.id, runId };
+      const createdId = await getDb().transaction(async tx => {
+        const [ownedRun] = await tx.select({ id: workflowRuns.id })
+          .from(workflowRuns)
+          .where(and(
+            eq(workflowRuns.id, runId),
+            eq(workflowRuns.status, "running"),
+            eq(workflowRuns.workerId, workerId)
+          ))
+          .for("update");
+        if (!ownedRun) throw new TRPCError({ code: "CONFLICT", message: "插图 Brief 任务已失去执行权，结果未保存" });
+        const [lockedChapter] = await tx.select()
+          .from(chapters)
+          .where(and(
+            eq(chapters.id, chapter.id),
+            eq(chapters.userId, ctx.user.id),
+            eq(chapters.novelId, input.novelId)
+          ))
+          .for("update");
+        if (!lockedChapter || lockedChapter.version !== chapterVersion) {
+          throw new TRPCError({ code: "CONFLICT", message: "章节内容已变化，请重新生成插图 Brief" });
+        }
+        const [created] = await tx.insert(visualAssets).values({
+          ...result,
+          novelId: input.novelId,
+          chapterId: input.chapterId,
+          characterId: null,
+          userId: ctx.user.id,
+          kind: input.kind,
+          status: "brief",
+        }).$returningId();
+        await tx.update(workflowRuns).set({
+          status: "succeeded",
+          currentStep: "已完成",
+          progress: 100,
+          summary: "插图 Brief 与提示词已保存；未调用生图服务",
+          error: null,
+          workerId: null,
+          leaseExpiresAt: null,
+        }).where(and(
+          eq(workflowRuns.id, runId),
+          eq(workflowRuns.status, "running"),
+          eq(workflowRuns.workerId, workerId)
+        ));
+        return created.id;
+      });
+      stopRunHeartbeat(runId, workerId);
+      return { id: createdId, runId };
     } catch (error) {
-      const message = await failRun(runId, error);
-      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
+      const message = await failRun(runId, error, undefined, workerId);
+      throw new TRPCError({
+        code: error instanceof TRPCError ? error.code : "INTERNAL_SERVER_ERROR",
+        message,
+      });
     }
   }),
 
