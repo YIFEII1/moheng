@@ -9,6 +9,7 @@ import {
   chapterVersions,
   characters,
   draftCandidates,
+  foreshadowings,
   learningBriefs,
   novels,
   plotEvents,
@@ -71,7 +72,7 @@ export const novelRouter = createRouter({
     .query(async ({ ctx, input }) => {
       const context = await buildNovelContext(input.id, ctx.user.id);
       const chapterIds = context.chapters.map(chapter => chapter.id);
-      const [versions, drafts, changes, events, visuals] = await Promise.all([
+      const [versions, drafts, changes, events, visuals, foreshadowingRows] = await Promise.all([
         chapterIds.length
           ? getDb()
               .select()
@@ -126,8 +127,18 @@ export const novelRouter = createRouter({
             )
           )
           .orderBy(desc(visualAssets.updatedAt)),
+        getDb()
+          .select()
+          .from(foreshadowings)
+          .where(
+            and(
+              eq(foreshadowings.novelId, input.id),
+              eq(foreshadowings.userId, ctx.user.id)
+            )
+          )
+          .orderBy(asc(foreshadowings.createdAt), asc(foreshadowings.id)),
       ]);
-      return { ...context, versions, drafts, changes, events, visuals };
+      return { ...context, versions, drafts, changes, events, visuals, foreshadowings: foreshadowingRows };
     }),
 
   createFullProject: authedQuery
@@ -711,6 +722,69 @@ export const novelRouter = createRouter({
         .values({ ...values, userId: ctx.user.id })
         .$returningId();
       return created;
+    }),
+
+  addForeshadowing: authedQuery
+    .input(z.object({
+      novelId: z.number().int().positive(),
+      sourceChapterId: z.number().int().positive().nullable().default(null),
+      targetChapterNumber: z.number().int().positive().nullable().default(null),
+      title: z.string().trim().min(2).max(200),
+      description: z.string().trim().min(1).max(5000),
+      payoffCondition: z.string().trim().max(3000).default(""),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      await ownNovel(input.novelId, ctx.user.id);
+      if (input.sourceChapterId) {
+        const source = await getDb().query.chapters.findFirst({
+          where: and(eq(chapters.id, input.sourceChapterId), eq(chapters.novelId, input.novelId), eq(chapters.userId, ctx.user.id)),
+        });
+        if (!source) throw new TRPCError({ code: "BAD_REQUEST", message: "埋设章节不属于当前小说" });
+      }
+      const [created] = await getDb().insert(foreshadowings).values({
+        ...input,
+        targetChapterNumber: input.targetChapterNumber,
+        userId: ctx.user.id,
+        payoffNote: "",
+        status: "planted",
+      }).$returningId();
+      return created;
+    }),
+
+  updateForeshadowing: authedQuery
+    .input(z.object({
+      id: z.number().int().positive(),
+      status: z.enum(["planted", "developing", "reinforced", "ready", "paid_off", "abandoned"]),
+      targetChapterNumber: z.number().int().positive().nullable(),
+      payoffChapterId: z.number().int().positive().nullable(),
+      payoffCondition: z.string().trim().max(3000),
+      payoffNote: z.string().trim().max(3000),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const current = await getDb().query.foreshadowings.findFirst({
+        where: and(eq(foreshadowings.id, input.id), eq(foreshadowings.userId, ctx.user.id)),
+      });
+      if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "伏笔不存在" });
+      if (input.payoffChapterId) {
+        const payoffChapter = await getDb().query.chapters.findFirst({
+          where: and(eq(chapters.id, input.payoffChapterId), eq(chapters.novelId, current.novelId), eq(chapters.userId, ctx.user.id)),
+        });
+        if (!payoffChapter) throw new TRPCError({ code: "BAD_REQUEST", message: "回收章节不属于当前小说" });
+        if (payoffChapter.status !== "approved" && input.status === "paid_off")
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "只有正式批准的章节才能完成伏笔回收" });
+      }
+      if (input.status === "paid_off" && !input.payoffChapterId)
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "完成回收必须关联正式章节" });
+      if (input.status === "paid_off" && !input.payoffNote.trim())
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "完成回收必须填写回收结果" });
+      await getDb().update(foreshadowings).set({
+        status: input.status,
+        targetChapterNumber: input.targetChapterNumber,
+        payoffChapterId: input.payoffChapterId,
+        payoffCondition: input.payoffCondition,
+        payoffNote: input.payoffNote,
+      }).where(and(eq(foreshadowings.id, input.id), eq(foreshadowings.userId, ctx.user.id)));
+      return { ok: true };
     }),
 
   addEvent: authedQuery
