@@ -1,4 +1,4 @@
-import { and, eq, isNull, lt, or } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "./queries/connection";
@@ -69,29 +69,57 @@ export async function activateRunHeartbeat(id: number) {
     throw new TRPCError({ code: "CONFLICT", message: "任务已被其他执行者接管，当前执行已停止" });
   }
 
+  let heartbeatInFlight = false;
   const touch = async () => {
-    const now = new Date();
-    const leaseExpiresAt = new Date(now.getTime() + RUN_LEASE_MS);
-    await getDb().update(workflowRuns).set({
-      heartbeatAt: now,
-      leaseExpiresAt,
-    }).where(and(
-      eq(workflowRuns.id, id),
-      eq(workflowRuns.status, "running"),
-      eq(workflowRuns.workerId, workerId)
-    ));
-    // Keep the chapter reservation deadline in sync with its owning run.
-    await getDb().update(chapters).set({ reservationExpiresAt: leaseExpiresAt }).where(and(
-      eq(chapters.reservationRunId, id),
-      eq(chapters.reservationWorkerId, workerId)
-    ));
+    if (heartbeatInFlight) return true;
+    heartbeatInFlight = true;
+    try {
+      const now = new Date();
+      const leaseExpiresAt = new Date(now.getTime() + RUN_LEASE_MS);
+      // An expired worker must never resurrect its lease. Recovery or a new
+      // attempt owns the run as soon as the previous lease has elapsed.
+      await getDb().update(workflowRuns).set({
+        heartbeatAt: now,
+        leaseExpiresAt,
+      }).where(and(
+        eq(workflowRuns.id, id),
+        eq(workflowRuns.status, "running"),
+        eq(workflowRuns.workerId, workerId),
+        gt(workflowRuns.leaseExpiresAt, now)
+      ));
+      const stillOwned = await getDb().query.workflowRuns.findFirst({
+        where: and(
+          eq(workflowRuns.id, id),
+          eq(workflowRuns.status, "running"),
+          eq(workflowRuns.workerId, workerId),
+          gt(workflowRuns.leaseExpiresAt, now)
+        ),
+        columns: { id: true },
+      });
+      if (!stillOwned) {
+        stopRunHeartbeat(id, workerId);
+        return false;
+      }
+      // Keep the chapter reservation deadline in sync only while this worker
+      // still owns a live lease.
+      await getDb().update(chapters).set({ reservationExpiresAt: leaseExpiresAt }).where(and(
+        eq(chapters.reservationRunId, id),
+        eq(chapters.reservationWorkerId, workerId)
+      ));
+      return true;
+    } finally {
+      heartbeatInFlight = false;
+    }
   };
   const timer = setInterval(() => {
-    void touch().catch(error => log.error("workflow heartbeat failed", {
-      runId: id,
-      workerId,
-      error: error instanceof Error ? error.message : String(error),
-    }));
+    void touch().catch(error => {
+      stopRunHeartbeat(id, workerId);
+      log.error("workflow heartbeat failed", {
+        runId: id,
+        workerId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
   }, RUN_HEARTBEAT_MS);
   (timer as NodeJS.Timeout).unref?.();
   runHeartbeatTimers.set(id, { timer, workerId });
@@ -196,13 +224,9 @@ export async function startOwnedRun(input: {
   return { id: created.id, workerId };
 }
 
-export async function startRun(input: Parameters<typeof startOwnedRun>[0]) {
-  const owned = await startOwnedRun(input);
-  return owned.id;
-}
-
-export async function finishRun(id: number, summary: string, waiting = false, expectedWorkerId?: string) {
+export async function finishRun(id: number, summary: string, expectedWorkerId: string, waiting = false) {
   stopRunHeartbeat(id, expectedWorkerId);
+  const now = new Date();
   await getDb().update(workflowRuns).set({
     status: waiting ? "waiting_approval" : "succeeded",
     currentStep: waiting ? "等待作者审批" : "已完成",
@@ -214,11 +238,12 @@ export async function finishRun(id: number, summary: string, waiting = false, ex
   }).where(and(
     eq(workflowRuns.id, id),
     eq(workflowRuns.status, "running"),
-    ...(expectedWorkerId ? [eq(workflowRuns.workerId, expectedWorkerId)] : [])
+    eq(workflowRuns.workerId, expectedWorkerId),
+    gt(workflowRuns.leaseExpiresAt, now)
   ));
 }
 
-export async function failRun(id: number, error: unknown, safeMessage?: string, expectedWorkerId?: string) {
+export async function failRun(id: number, error: unknown, expectedWorkerId: string, safeMessage?: string) {
   stopRunHeartbeat(id, expectedWorkerId);
   const message = safeMessage ?? aiMessage(error);
   log.error("workflow task failed", {
@@ -236,7 +261,8 @@ export async function failRun(id: number, error: unknown, safeMessage?: string, 
   }).where(and(
     eq(workflowRuns.id, id),
     eq(workflowRuns.status, "running"),
-    ...(expectedWorkerId ? [eq(workflowRuns.workerId, expectedWorkerId)] : [])
+    eq(workflowRuns.workerId, expectedWorkerId),
+    gt(workflowRuns.leaseExpiresAt, new Date())
   ));
   return message;
 }

@@ -45,7 +45,7 @@
 | SAFE-001 | P0 | Canon 提取最终提交增加 worker/lease/fencing 所有权校验 | VERIFY_REQUIRED | DOC-001 |
 | SAFE-002 | P0 | Canon 提取资源预留与崩溃恢复闭环 | VERIFY_REQUIRED | SAFE-001 |
 | SAFE-003 | P0 | Blueprint 审批改为事务内读取、校验和状态迁移 | VERIFY_REQUIRED | 无 |
-| SAFE-004 | P0 | 统一所有 AI workflow 的 worker 所有权与租约语义 | TODO | SAFE-001 |
+| SAFE-004 | P0 | 统一所有 AI workflow 的 worker 所有权与租约语义 | VERIFY_REQUIRED | SAFE-001 |
 | DB-001 | P0 | 梳理并补齐关键唯一约束、外键和索引 | TODO | 数据审计 |
 | DB-002 | P0 | 章节/候选/Canon 写入幂等键与乐观并发控制 | TODO | DB-001 |
 | TEST-001 | P0 | 补齐 workflow、Canon、审批、恢复的数据库集成与并发测试 | TODO | SAFE-001~004 |
@@ -97,7 +97,15 @@
   - 章节审批必须检查提取预留和待处理变更，不能绕过未完成的 Canon 提取。
 - 验收：模拟进程崩溃、租约过期、任务重试和新旧 worker 交错，章节不会永久卡死，也不会越过 Canon 审批。
 
-#### SAFE-003 — Blueprint 审批事务化
+#### SAFE-004 — Workflow 所有权统一
+- 状态：VERIFY_REQUIRED
+- 修改：心跳续租必须同时匹配 runId、running、workerId 和尚未过期的 lease；续租后重新确认数据库中仍由当前 worker 持有有效租约，失去所有权后停止本地 heartbeat；心跳更新增加进程内重入保护，避免长时间 DB 请求导致并发心跳。
+- 章节预留租约仅在确认 run 仍由当前 worker 持有有效租约后同步。
+- `finishRun` / `failRun` 改为必须提供 workerId，且只允许持有未过期租约的 worker 完成或失败任务；删除会丢失 worker 身份的 legacy `startRun` 包装器。当前各业务路由直接使用 `startOwnedRun`，并在业务写入处核对 workerId。
+- 验证结果：静态检查确认旧包装器已删除、结束接口不再允许省略 workerId、heartbeat/finish/fail 均含有效 lease 条件；未执行 TypeScript/Vitest/数据库竞争测试。
+- Commit：本次提交后回填。
+
+### SAFE-003 — Blueprint 审批事务化
 - 工作项：把审批前置查询、版本检查、必需字段检查、状态迁移放入同一事务；锁定小说/蓝图记录；引入 expectedVersion；重复审批具有幂等语义。
 - 验收：并发编辑与审批只能有一个合法结果；过期页面不能覆盖新版本；重复请求不会重复推进状态。
 
