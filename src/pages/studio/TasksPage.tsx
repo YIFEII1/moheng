@@ -17,7 +17,10 @@ export default function TasksPage() {
     {query.isLoading && <LoadingState label="正在读取任务记录" />}{query.error && <ErrorState error={query.error} retry={() => query.refetch()} />}
     {query.data && (rows.length ? <div className="border-t">{rows.map((run) => <article key={run.id} className="grid gap-4 border-b py-5 md:grid-cols-[minmax(0,1fr)_180px_140px] md:items-start">
       <div><div className="flex flex-wrap items-center gap-2"><h2 className="font-medium">{run.title}</h2><StatusBadge status={run.status} /></div><p className="mt-2 text-sm text-muted-foreground">{run.currentStep} · {run.summary}</p>{run.error && <p className="mt-2 text-sm text-destructive">{run.error}</p>}<div className="mt-3 flex items-center gap-3"><Progress value={run.progress} className="h-1 max-w-72" /><span className="text-xs text-muted-foreground">{run.progress}%</span></div></div>
-      <div className="text-xs leading-5 text-muted-foreground">{run.type}<br />{formatDate(run.createdAt)}</div>
+      <div className="text-xs leading-5 text-muted-foreground">
+        {run.type}<br />创建于 {formatDate(run.createdAt)}
+        {run.status === "running" && <><br />最近心跳 {run.heartbeatAt ? formatDate(run.heartbeatAt) : "尚未上报"}<br />执行尝试 {run.attempt}/{run.maxAttempts}</>}
+      </div>
       <div>{run.novelId ? <Link to={run.status === "waiting_approval" && run.type === "canon_extraction" ? `/novels/${run.novelId}/canon` : `/novels/${run.novelId}/overview`} className="inline-flex min-h-11 items-center gap-1 text-sm text-primary">打开项目<ArrowUpRight className="h-4 w-4" /></Link> : run.researchId ? <Link to={`/research/${run.researchId}`} className="inline-flex min-h-11 items-center gap-1 text-sm text-primary">打开研究<ArrowUpRight className="h-4 w-4" /></Link> : null}</div>
     </article>)}</div> : <EmptyState title={query.data.length ? "当前筛选没有任务" : "还没有工作流记录"} description={query.data.length ? "切换状态筛选查看其他任务。" : "运行一次 AI 分析或章节任务后，状态、进度、产物摘要与错误会保存在这里。"} />)}
   </div>;
