@@ -64,6 +64,16 @@ export async function activateRunHeartbeat(id: number) {
   runHeartbeatTimers.set(id, timer);
 }
 
+export function startWorkflowRecoveryLoop(intervalMs = 30 * 1000) {
+  const timer = setInterval(() => {
+    void recoverExpiredRuns().catch(error => log.error("workflow periodic recovery scan failed", {
+      error: error instanceof Error ? error.message : String(error),
+    }));
+  }, intervalMs);
+  (timer as NodeJS.Timeout).unref?.();
+  return () => clearInterval(timer);
+}
+
 export async function recoverExpiredRuns() {
   const now = new Date();
   const result = await getDb().update(workflowRuns).set({
@@ -119,7 +129,7 @@ export async function finishRun(id: number, summary: string, waiting = false) {
     error: null,
     workerId: null,
     leaseExpiresAt: null,
-  }).where(eq(workflowRuns.id, id));
+  }).where(and(eq(workflowRuns.id, id), eq(workflowRuns.status, "running")));
 }
 
 export async function failRun(id: number, error: unknown, safeMessage?: string) {
@@ -137,7 +147,7 @@ export async function failRun(id: number, error: unknown, safeMessage?: string) 
     error: message,
     workerId: null,
     leaseExpiresAt: null,
-  }).where(eq(workflowRuns.id, id));
+  }).where(and(eq(workflowRuns.id, id), eq(workflowRuns.status, "running")));
   return message;
 }
 
