@@ -453,7 +453,7 @@ export const chapterRouter = createRouter({
           message: "正文不足 30 字，无法提交正史审查",
         });
       const context = await buildNovelContext(chapter.novelId, ctx.user.id, chapter.number);
-      const runId = await startRun({
+      const { id: runId, workerId } = await startOwnedRun({
         userId: ctx.user.id,
         researchId: context.novel.researchId ?? undefined,
         novelId: chapter.novelId,
@@ -465,6 +465,17 @@ export const chapterRouter = createRouter({
       let reserved = false;
       try {
         await getDb().transaction(async tx => {
+          const [ownedRun] = await tx
+            .select()
+            .from(workflowRuns)
+            .where(and(
+              eq(workflowRuns.id, runId),
+              eq(workflowRuns.status, "running"),
+              eq(workflowRuns.workerId, workerId)
+            ))
+            .for("update");
+          if (!ownedRun)
+            throw new TRPCError({ code: "CONFLICT", message: "正史提取任务执行权已失效，结果未提交" });
           const [current] = await tx
             .select()
             .from(chapters)
@@ -609,43 +620,55 @@ export const chapterRouter = createRouter({
                 null,
             }))
           );
+          await tx.update(workflowRuns).set({
+            status: "waiting_approval",
+            currentStep: "等待作者审批正史变更",
+            progress: 100,
+            summary: `提取 ${result.changes.length} 条正史变更，等待作者逐项审批`,
+            workerId: null,
+            leaseExpiresAt: null,
+          }).where(and(
+            eq(workflowRuns.id, runId),
+            eq(workflowRuns.status, "running"),
+            eq(workflowRuns.workerId, workerId)
+          ));
         });
-        await finishRun(
-          runId,
-          `提取 ${result.changes.length} 条正史变更，等待作者逐项审批`,
-          true
-        );
+        stopRunHeartbeat(runId, workerId);
         return { runId, count: result.changes.length };
       } catch (error) {
         if (reserved) {
           await getDb().transaction(async tx => {
+            const [ownedRun] = await tx
+              .select()
+              .from(workflowRuns)
+              .where(and(
+                eq(workflowRuns.id, runId),
+                eq(workflowRuns.status, "running"),
+                eq(workflowRuns.workerId, workerId)
+              ))
+              .for("update");
+            if (!ownedRun) return;
             const pending = await tx
               .select({ id: canonChanges.id })
               .from(canonChanges)
-              .where(
-                and(
-                  eq(canonChanges.chapterId, chapter.id),
-                  eq(canonChanges.userId, ctx.user.id),
-                  eq(canonChanges.status, "pending")
-                )
-              );
+              .where(and(
+                eq(canonChanges.chapterId, chapter.id),
+                eq(canonChanges.userId, ctx.user.id),
+                eq(canonChanges.status, "pending")
+              ));
             if (!pending.length)
-              await tx
-                .update(chapters)
-                .set({ status: originalStatus })
-                .where(
-                  and(
-                    eq(chapters.id, chapter.id),
-                    eq(chapters.userId, ctx.user.id),
-                    eq(chapters.version, chapter.version),
-                    eq(chapters.status, "review")
-                  )
-                );
+              await tx.update(chapters).set({ status: originalStatus }).where(and(
+                eq(chapters.id, chapter.id),
+                eq(chapters.userId, ctx.user.id),
+                eq(chapters.version, chapter.version),
+                eq(chapters.status, "review")
+              ));
           });
         }
-        const message = await failRun(runId, error);
+        const message = await failRun(runId, error, undefined, workerId);
         if (error instanceof TRPCError) throw error;
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
+      }
       }
     }),
 
