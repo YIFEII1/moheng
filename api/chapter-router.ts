@@ -99,8 +99,14 @@ export const chapterRouter = createRouter({
             chapterId: current.id,
             userId: ctx.user.id,
             version,
-            content: current.content,
+            title: result.title,
+            summary: result.summary,
             plan: result.plan,
+            content: current.content,
+            pov: result.pov,
+            hook: result.hook,
+            wordTarget: result.wordTarget,
+            chapterStatus: current.content.trim() ? "draft" : "planned",
             changeNote: "AI 生成章节合同",
           });
         });
@@ -178,8 +184,14 @@ export const chapterRouter = createRouter({
             chapterId,
             userId: ctx.user.id,
             version,
-            content: values.content,
+            title: values.title,
+            summary: values.summary,
             plan: values.plan,
+            content: values.content,
+            pov: values.pov,
+            hook: values.hook,
+            wordTarget: values.wordTarget,
+            chapterStatus: values.content.trim() ? "draft" : "planned",
             changeNote,
           });
         return version;
@@ -339,8 +351,14 @@ export const chapterRouter = createRouter({
               chapterId: chapter.id,
               userId: ctx.user.id,
               version,
-              content: draft.content,
+              title: chapter.title,
+              summary: chapter.summary,
               plan: chapter.plan,
+              content: draft.content,
+              pov: chapter.pov,
+              hook: chapter.hook,
+              wordTarget: chapter.wordTarget,
+              chapterStatus: "draft",
               changeNote: "接受 AI 候选正文",
             });
         }
@@ -488,8 +506,14 @@ export const chapterRouter = createRouter({
             chapterId: current.id,
             userId: ctx.user.id,
             version,
-            content: current.content,
+            title: current.title,
+            summary: result.chapterSummary,
             plan: current.plan,
+            content: current.content,
+            pov: current.pov,
+            hook: current.hook,
+            wordTarget: current.wordTarget,
+            chapterStatus: "review",
             changeNote: "正史提取摘要更新",
           });
           await tx.insert(canonChanges).values(
