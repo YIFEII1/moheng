@@ -303,6 +303,7 @@ export const researchRouter = createRouter({
           ));
         });
         await failRun(runId, error, message, workerId);
+        if (error instanceof TRPCError) throw error;
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }
     }),
