@@ -18,6 +18,8 @@ import {
   finishRun,
   ownChapter,
   startRun,
+  startOwnedRun,
+  stopRunHeartbeat,
 } from "./studio-helpers";
 import { prose, structured } from "./ai/provider";
 import { buildNovelContext, contextText } from "./novel-context";
@@ -44,7 +46,7 @@ export const chapterRouter = createRouter({
           message: "本章正在进行正史审查，完成审查后才能修改章节合同",
         });
       const context = await buildNovelContext(chapter.novelId, ctx.user.id, chapter.number);
-      const runId = await startRun({
+      const { id: runId, workerId } = await startOwnedRun({
         userId: ctx.user.id,
         researchId: context.novel.researchId ?? undefined,
         novelId: chapter.novelId,
@@ -59,6 +61,17 @@ export const chapterRouter = createRouter({
           chapterPlanSchema
         );
         await getDb().transaction(async tx => {
+          const [ownedRun] = await tx
+            .select()
+            .from(workflowRuns)
+            .where(and(
+              eq(workflowRuns.id, runId),
+              eq(workflowRuns.status, "running"),
+              eq(workflowRuns.workerId, workerId)
+            ))
+            .for("update");
+          if (!ownedRun)
+            throw new TRPCError({ code: "CONFLICT", message: "章节合同任务执行权已失效，结果未提交" });
           const [current] = await tx
             .select()
             .from(chapters)
@@ -107,11 +120,23 @@ export const chapterRouter = createRouter({
             chapterStatus: current.content.trim() ? "draft" : "planned",
             changeNote: "AI 生成章节合同",
           });
+          await tx.update(workflowRuns).set({
+            status: "waiting_approval",
+            currentStep: "等待作者确认章节合同",
+            progress: 100,
+            summary: "章节合同已生成并记录新版本，作者可继续修改",
+            workerId: null,
+            leaseExpiresAt: null,
+          }).where(and(
+            eq(workflowRuns.id, runId),
+            eq(workflowRuns.status, "running"),
+            eq(workflowRuns.workerId, workerId)
+          ));
         });
-        await finishRun(runId, "章节合同已生成并记录新版本，作者可继续修改");
+        stopRunHeartbeat(runId, workerId);
         return { runId };
       } catch (error) {
-        const message = await failRun(runId, error);
+        const message = await failRun(runId, error, undefined, workerId);
         if (error instanceof TRPCError) throw error;
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }
