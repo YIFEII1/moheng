@@ -432,18 +432,6 @@ export const novelRouter = createRouter({
       });
       if (blocked)
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: blocked });
-      const waitingRun = await getDb().query.workflowRuns.findFirst({
-        where: and(
-          eq(workflowRuns.novelId, novel.id),
-          eq(workflowRuns.userId, ctx.user.id),
-          inArray(workflowRuns.type, [
-            "full_story_blueprint",
-            "chapter_blueprint",
-          ]),
-          eq(workflowRuns.status, "waiting_approval")
-        ),
-        orderBy: desc(workflowRuns.id),
-      });
       await getDb().transaction(async tx => {
         await tx
           .update(characters)
@@ -493,21 +481,23 @@ export const novelRouter = createRouter({
             eq(novels.id, novel.id),
             eq(novels.userId, ctx.user.id)
           ));
-        if (waitingRun) {
-          await tx.update(workflowRuns).set({
-            status: "succeeded",
-            currentStep: "已完成",
-            progress: 100,
-            summary: "作者已批准研究简报与整套档案，AI 候选正文生产已解锁",
-            error: null,
-            workerId: null,
-            leaseExpiresAt: null,
-          }).where(and(
-            eq(workflowRuns.id, waitingRun.id),
-            eq(workflowRuns.userId, ctx.user.id),
-            eq(workflowRuns.status, "waiting_approval")
-          ));
-        }
+        await tx.update(workflowRuns).set({
+          status: "succeeded",
+          currentStep: "已完成",
+          progress: 100,
+          summary: "作者已批准研究简报与整套档案，AI 候选正文生产已解锁",
+          error: null,
+          workerId: null,
+          leaseExpiresAt: null,
+        }).where(and(
+          eq(workflowRuns.novelId, novel.id),
+          eq(workflowRuns.userId, ctx.user.id),
+          inArray(workflowRuns.type, [
+            "full_story_blueprint",
+            "chapter_blueprint",
+          ]),
+          eq(workflowRuns.status, "waiting_approval")
+        ));
       });
       return { ok: true, alreadyApproved: false };
     }),
