@@ -346,7 +346,10 @@ export default function ChaptersPage() {
                     variant="outline"
                     onClick={() => plan.mutate({ chapterId: selected.id })}
                     disabled={
-                      plan.isPending || selected.status === "approved" || dirty
+                      plan.isPending ||
+                      selected.status === "approved" ||
+                      selected.status === "review" ||
+                      dirty
                     }
                   >
                     {plan.isPending ? (
@@ -365,6 +368,7 @@ export default function ChaptersPage() {
                     disabled={
                       draft.isPending ||
                       selected.status === "approved" ||
+                      selected.status === "review" ||
                       dirty ||
                       !selected.plan.trim() ||
                       draftLocked
@@ -381,7 +385,7 @@ export default function ChaptersPage() {
                     size="sm"
                     variant="outline"
                     onClick={saveCurrent}
-                    disabled={!dirty || save.isPending}
+                    disabled={!dirty || save.isPending || selected.status === "review" || selected.status === "approved"}
                   >
                     <Save />
                     保存
@@ -431,6 +435,11 @@ export default function ChaptersPage() {
                   请先保存当前修改，再生成合同、候选正文或提交正史审查。
                 </p>
               )}
+              {selected.status === "review" && (
+                <p className="border-b py-2 text-xs text-muted-foreground">
+                  本章正在进行正史审查，正文与章节合同暂时锁定。所有正史变更处理完成后，可单独批准正文成为正式章节。
+                </p>
+              )}
               <Tabs value={tab} onValueChange={setTab} className="mt-5">
                 <TabsList>
                   <TabsTrigger value="manuscript">正文</TabsTrigger>
@@ -446,7 +455,7 @@ export default function ChaptersPage() {
                   <Input
                     value={editor.title}
                     onChange={e => update("title", e.target.value)}
-                    disabled={selected.status === "approved"}
+                    disabled={selected.status === "approved" || selected.status === "review"}
                     className="font-literary h-auto border-0 border-b px-0 py-3 text-2xl font-semibold shadow-none focus-visible:ring-0"
                     aria-label="章节标题"
                   />
@@ -606,7 +615,8 @@ export default function ChaptersPage() {
                             disabled={
                               resolve.isPending ||
                               dirty ||
-                              pendingDraft.baseVersion !== selected.version
+                              pendingDraft.baseVersion !== selected.version ||
+                              selected.status === "review"
                             }
                           >
                             <Check />
