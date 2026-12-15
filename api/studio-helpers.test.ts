@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { failRun } from "./studio-helpers";
+import { failRun, isRunLeaseExpired } from "./studio-helpers";
 
 const mocks = vi.hoisted(() => ({
   set: vi.fn(),
@@ -41,5 +41,20 @@ describe("failRun", () => {
     await failRun(7, new Error("network details"), "公开页面读取失败");
     expect(mocks.set).toHaveBeenCalledWith(expect.objectContaining({ error: "公开页面读取失败" }));
     expect(mocks.logError).toHaveBeenCalledWith("workflow task failed", expect.objectContaining({ error: "network details" }));
+  });
+});
+
+describe("isRunLeaseExpired", () => {
+  const now = new Date("2026-12-15T10:00:00.000Z");
+
+  it("treats missing leases as expired for legacy running tasks", () => {
+    expect(isRunLeaseExpired(null, now)).toBe(true);
+    expect(isRunLeaseExpired(undefined, now)).toBe(true);
+  });
+
+  it("distinguishes active and expired leases", () => {
+    expect(isRunLeaseExpired(new Date("2026-12-15T10:01:00.000Z"), now)).toBe(false);
+    expect(isRunLeaseExpired(new Date("2026-12-15T09:59:00.000Z"), now)).toBe(true);
+    expect(isRunLeaseExpired(now, now)).toBe(true);
   });
 });
