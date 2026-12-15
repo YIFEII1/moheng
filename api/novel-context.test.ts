@@ -77,6 +77,11 @@ describe("contextText chapter timeline", () => {
         { id: 2, chapterId: 9, title: "未来人物变化", content: "林失去左臂" },
       ],
       events: [],
+      foreshadowings: [
+        { id: 1, sourceChapterId: 1, title: "钥匙的来历", description: "钥匙来自失踪的守门人", status: "developing" },
+        { id: 2, sourceChapterId: 9, title: "未来的黑匣子", description: "第九章才埋设", status: "planted" },
+        { id: 3, sourceChapterId: 1, title: "已回收的旧债", description: "已经揭晓", status: "paid_off" },
+      ],
       chapters: [
         { id: 1, number: 1, title: "第一章", summary: "摘要", content: "正文", status: "approved" },
         { id: 2, number: 2, title: "第二章", summary: "当前", content: "", status: "draft" },
@@ -87,6 +92,9 @@ describe("contextText chapter timeline", () => {
     const promptContext = contextText(context, 2);
 
     expect(promptContext).toContain("第一章人物变化");
+    expect(promptContext).toContain("钥匙的来历");
+    expect(promptContext).not.toContain("未来的黑匣子");
+    expect(promptContext).not.toContain("已回收的旧债");
     expect(promptContext).toContain("林已知情报");
     expect(promptContext).toContain("林知道钥匙可以开启旧门");
     expect(promptContext).toContain("谨慎");
