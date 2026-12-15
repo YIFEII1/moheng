@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { failRun, isRunLeaseExpired } from "./studio-helpers";
+import { failRun, finishRun, isRunLeaseExpired } from "./studio-helpers";
 
 const mocks = vi.hoisted(() => ({
   set: vi.fn(),
@@ -41,6 +41,20 @@ describe("failRun", () => {
     await failRun(7, new Error("network details"), "公开页面读取失败");
     expect(mocks.set).toHaveBeenCalledWith(expect.objectContaining({ error: "公开页面读取失败" }));
     expect(mocks.logError).toHaveBeenCalledWith("workflow task failed", expect.objectContaining({ error: "network details" }));
+  });
+});
+
+describe("finishRun", () => {
+  it("only transitions a currently running task to its terminal state", async () => {
+    await finishRun(19, "已生成待审批内容", true);
+    expect(mocks.set).toHaveBeenCalledWith(expect.objectContaining({
+      status: "waiting_approval",
+      currentStep: "等待作者审批",
+      progress: 100,
+      workerId: null,
+      leaseExpiresAt: null,
+    }));
+    expect(mocks.where).toHaveBeenCalledOnce();
   });
 });
 
