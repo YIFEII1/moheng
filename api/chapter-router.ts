@@ -81,20 +81,35 @@ export const chapterRouter = createRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const chapter = await ownChapter(input.chapterId, ctx.user.id);
-      if (chapter.status === "approved")
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: "正式章节需先创建后续修订流程，首版不可直接覆盖已审批正文",
-        });
       const { chapterId, changeNote, ...values } = input;
-      const nextVersion = chapter.version + 1;
-      await getDb().transaction(async tx => {
+      const nextVersion = await getDb().transaction(async tx => {
+        const [chapter] = await tx
+          .select()
+          .from(chapters)
+          .where(
+            and(
+              eq(chapters.id, chapterId),
+              eq(chapters.userId, ctx.user.id)
+            )
+          )
+          .for("update");
+        if (!chapter)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "章节不存在或无权访问",
+          });
+        if (chapter.status === "approved")
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "正式章节需先创建后续修订流程，首版不可直接覆盖已审批正文",
+          });
+
+        const version = chapter.version + 1;
         await tx
           .update(chapters)
           .set({
             ...values,
-            version: nextVersion,
+            version,
             status: values.content.trim() ? "draft" : "planned",
           })
           .where(eq(chapters.id, chapterId));
@@ -103,11 +118,12 @@ export const chapterRouter = createRouter({
           .values({
             chapterId,
             userId: ctx.user.id,
-            version: nextVersion,
+            version,
             content: values.content,
             plan: values.plan,
             changeNote,
           });
+        return version;
       });
       return { version: nextVersion };
     }),
