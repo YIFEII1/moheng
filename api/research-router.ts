@@ -426,48 +426,64 @@ export const researchRouter = createRouter({
     )
     .mutation(async ({ ctx, input }) => {
       await ownResearch(input.researchId, ctx.user.id);
-      const runId = await startRun({
+      const { id: runId, workerId } = await startOwnedRun({
         userId: ctx.user.id,
         researchId: input.researchId,
         type: "public_source_import",
-        title: `采集公开页面：${input.url}`,
+        title: \`采集公开页面：\${input.url}\`,
         step: "检查访问权限、robots 与页面内容",
         summary: "任务已持久化，正在检查公开页面",
       });
       try {
         const page = await importPublicPage(input.url);
-        const id = await addSource(ctx.user.id, input.researchId, {
-          kind: "url",
-          title: page.title,
-          url: page.finalUrl,
-          rawText: page.text,
-          rightsNote: "用户确认公开采集权限；已检查 robots，未绕过访问控制",
-          permissionStatus: "public_robots_checked",
-          fetchedAt: new Date(),
+        const id = await getDb().transaction(async tx => {
+          const [ownedRun] = await tx.select({ id: workflowRuns.id })
+            .from(workflowRuns)
+            .where(and(
+              eq(workflowRuns.id, runId),
+              eq(workflowRuns.status, "running"),
+              eq(workflowRuns.workerId, workerId)
+            ))
+            .for("update");
+          if (!ownedRun) throw new TRPCError({ code: "CONFLICT", message: "公开页面采集任务已失去执行权，来源未保存" });
+          const [created] = await tx.insert(researchSources).values({
+            researchId: input.researchId,
+            userId: ctx.user.id,
+            kind: "url",
+            title: page.title,
+            url: page.finalUrl,
+            rawText: page.text,
+            rightsNote: "用户确认公开采集权限；已检查 robots，未绕过访问控制",
+            permissionStatus: "public_robots_checked",
+            contentHash: hash(page.text),
+            parserVersion: "source-v1",
+            fetchedAt: new Date(),
+          }).$returningId();
+          await tx.update(workflowRuns).set({
+            status: "succeeded",
+            currentStep: "已完成",
+            progress: 100,
+            summary: \`已保存公开来源《\${page.title}》及权限证据\`,
+            error: null,
+            workerId: null,
+            leaseExpiresAt: null,
+          }).where(and(
+            eq(workflowRuns.id, runId),
+            eq(workflowRuns.status, "running"),
+            eq(workflowRuns.workerId, workerId)
+          ));
+          return created.id;
         });
-        await finishRun(runId, `已保存公开来源《${page.title}》及权限证据`);
+        stopRunHeartbeat(runId, workerId);
         return { id, title: page.title, runId };
       } catch (error) {
-        const detail =
-          error instanceof Error ? error.message : "公开页面采集失败";
-        const message = await failRun(
-          runId,
-          error,
-          `${detail}；未绕过访问控制`
-        );
-        await addSource(ctx.user.id, input.researchId, {
-          kind: "url",
-          title: `采集失败：${input.url}`,
-          url: input.url,
-          rawText: "",
-          rightsNote:
-            "用户声明公开采集权限；系统在访问前或解析时停止，未绕过访问控制",
-          permissionStatus: "public_check_failed",
-          status: "failed",
-          error: message,
-          fetchedAt: new Date(),
+        const detail = error instanceof Error ? error.message : "公开页面采集失败";
+        const message = \`\${detail}；未绕过访问控制\`;
+        await failRun(runId, error, message, workerId);
+        throw new TRPCError({
+          code: error instanceof TRPCError ? error.code : "BAD_REQUEST",
+          message,
         });
-        throw new TRPCError({ code: "BAD_REQUEST", message });
       }
     }),
 
@@ -679,44 +695,71 @@ export const researchRouter = createRouter({
           code: "PRECONDITION_FAILED",
           message: "请先确认至少一条有证据的研究结论",
         });
-      const runId = await startRun({
+      const { id: runId, workerId } = await startOwnedRun({
         userId: ctx.user.id,
         researchId: input.researchId,
         type: "learning_brief",
-        title: `综合《${project.title}》`,
+        title: \`综合《\${project.title}》\`,
         step: "生成研究报告与学习简报",
       });
       try {
         const result = await structured(
           "你是创作研究主编。只能使用作者已确认的结论。研究报告须说明样本限制；学习简报提炼可复用机制，不复制原作表达、专名、桥段组合或独特设定。",
-          `研究主题：${project.title}\n题材：${project.genre}\n目标读者：${project.audience}\n研究目的：${project.goal}\n样本结论数：${findings.length}\n\n${clip(JSON.stringify(findings.map(f => ({ type: f.type, title: f.title, content: f.content, evidence: f.evidence, confidence: f.confidence }))))}`,
+          \`研究主题：\${project.title}\\n题材：\${project.genre}\\n目标读者：\${project.audience}\\n研究目的：\${project.goal}\\n样本结论数：\${findings.length}\\n\\n\${clip(JSON.stringify(findings.map(f => ({ type: f.type, title: f.title, content: f.content, evidence: f.evidence, confidence: f.confidence }))))}\`,
           z.object({
             report: z.string().max(60_000),
             principles: z.array(z.string().max(10_000)).min(3).max(10),
             avoidances: z.array(z.string().max(10_000)).min(2).max(8),
           })
         );
-        const [created] = await getDb()
-          .insert(learningBriefs)
-          .values({
+        const createdId = await getDb().transaction(async tx => {
+          const [ownedRun] = await tx.select({ id: workflowRuns.id })
+            .from(workflowRuns)
+            .where(and(
+              eq(workflowRuns.id, runId),
+              eq(workflowRuns.status, "running"),
+              eq(workflowRuns.workerId, workerId)
+            ))
+            .for("update");
+          if (!ownedRun) throw new TRPCError({ code: "CONFLICT", message: "研究综合任务已失去执行权，简报未提交" });
+          const [created] = await tx.insert(learningBriefs).values({
             researchId: input.researchId,
             userId: ctx.user.id,
-            title: `${project.title} · 学习简报`,
+            title: \`\${project.title} · 学习简报\`,
             report: result.report,
-            principles: result.principles.map(x => `- ${x}`).join("\n"),
-            avoidances: result.avoidances.map(x => `- ${x}`).join("\n"),
+            principles: result.principles.map(x => \`- \${x}\`).join("\\n"),
+            avoidances: result.avoidances.map(x => \`- \${x}\`).join("\\n"),
             status: "confirmed",
-          })
-          .$returningId();
-        await getDb()
-          .update(researchProjects)
-          .set({ status: "brief_ready" })
-          .where(eq(researchProjects.id, input.researchId));
-        await finishRun(runId, "研究报告与学习简报已生成，可进入创作定位");
-        return { id: created.id, runId };
+          }).$returningId();
+          await tx.update(researchProjects).set({ status: "brief_ready" })
+            .where(and(
+              eq(researchProjects.id, input.researchId),
+              eq(researchProjects.userId, ctx.user.id)
+            ));
+          await tx.update(workflowRuns).set({
+            status: "succeeded",
+            currentStep: "已完成",
+            progress: 100,
+            summary: "研究报告与学习简报已生成，可进入创作定位",
+            error: null,
+            workerId: null,
+            leaseExpiresAt: null,
+          }).where(and(
+            eq(workflowRuns.id, runId),
+            eq(workflowRuns.status, "running"),
+            eq(workflowRuns.workerId, workerId)
+          ));
+          return created.id;
+        });
+        stopRunHeartbeat(runId, workerId);
+        return { id: createdId, runId };
       } catch (error) {
-        const message = await failRun(runId, error);
-        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
+        const message = aiMessage(error);
+        await failRun(runId, error, message, workerId);
+        throw new TRPCError({
+          code: error instanceof TRPCError ? error.code : "INTERNAL_SERVER_ERROR",
+          message,
+        });
       }
     }),
 });
