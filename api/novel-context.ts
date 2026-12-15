@@ -88,7 +88,10 @@ export function contextText(context: Awaited<ReturnType<typeof buildNovelContext
       .map(({ id, name, role, goal, fear, personality, appearance }) => ({
         id, name, role, goal, fear, personality, appearance,
       })),
-    // Secrets are author-only metadata and must not be disclosed to drafting models.
+    作者保密设定: context.people
+      .filter((person) => person.status === "confirmed" && person.secret.trim())
+      .map(({ id, name, secret }) => ({ characterId: id, characterName: name, secret })),
+    // Secrets are explicitly labeled author-only; never treat them as character knowledge.
     // Dynamic state and knowledge are represented only by chapter-scoped
     // canon facts below, never by mutable aggregate columns.
     世界基础规则: context.rules.filter((rule) => rule.status === "confirmed" && rule.category !== "正史补充"),
