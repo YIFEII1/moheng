@@ -425,3 +425,5 @@
 - 在模型提取结果落库前，最终事务除验证 workflow run 的 status/workerId/fencingToken/lease 外，现同时验证章节仍处于 review、版本未变化，且 reservationRunId、reservationWorkerId、reservationFencingToken、reservedChapterVersion 与本次执行代次完全一致。
 - 章节清理 reservation 的 UPDATE 增加完整 generation/version 条件；随后在同一事务内回读并验证章节仍为 review、新版本已写入、reservationRunId 已清空，否则抛 CONFLICT 回滚整个 Canon 结果写入。
 - 代码提交 `aa58070`。CI #16 的旧断言修正提交 `0f4bab2` 与台账提交 `61ec84c` 已推送；两条对应 CI 正在运行。当前 Canon 最终提交修复也已推送，等待新 CI 验证。SAFE-004 / TEST-001 保持 IN_PROGRESS。
+
+- 额外数据完整性保护：`chapters.reservationRunId` 目前只有普通索引而非唯一约束。恢复器现对同一 run 关联多条章节 reservation 的异常状态 fail-closed，单条 run 事务回滚并记录冲突，不再只释放查询结果中的第一条 reservation。提交 `4af8769`。
