@@ -104,12 +104,32 @@ export const chapterRouter = createRouter({
               version,
               status: current.content.trim() ? "draft" : "planned",
             })
-            .where(
-              and(
-                eq(chapters.id, current.id),
-                eq(chapters.version, chapter.version)
-              )
-            );
+            .where(and(
+              eq(chapters.id, current.id),
+              eq(chapters.version, chapter.version),
+              eq(chapters.reservationRunId, runId),
+              eq(chapters.reservationWorkerId, workerId),
+              eq(chapters.reservationFencingToken, fencingToken),
+              eq(chapters.reservedChapterVersion, chapter.version)
+            ));
+          const [committedChapter] = await tx
+            .select({
+              status: chapters.status,
+              version: chapters.version,
+              reservationRunId: chapters.reservationRunId,
+            })
+            .from(chapters)
+            .where(eq(chapters.id, current.id));
+          if (
+            !committedChapter ||
+            committedChapter.status !== "review" ||
+            committedChapter.version !== version ||
+            committedChapter.reservationRunId !== null
+          )
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "章节正史预留释放未能确认，提取结果事务已回滚",
+            });
           await tx.insert(chapterVersions).values({
             chapterId: current.id,
             userId: ctx.user.id,
@@ -646,11 +666,15 @@ export const chapterRouter = createRouter({
           if (
             !current ||
             current.status !== "review" ||
-            current.version !== chapter.version
+            current.version !== chapter.version ||
+            current.reservationRunId !== runId ||
+            current.reservationWorkerId !== workerId ||
+            current.reservationFencingToken !== fencingToken ||
+            current.reservedChapterVersion !== chapter.version
           )
             throw new TRPCError({
               code: "CONFLICT",
-              message: "章节在正史提取期间发生变化，提取结果未写入",
+              message: "章节内容或正史预留执行权在提取期间发生变化，提取结果未写入",
             });
           const version = current.version + 1;
           await tx
