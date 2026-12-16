@@ -218,6 +218,98 @@ export async function recoverExpiredRuns() {
   return result;
 }
 
+
+export async function cancelWorkflowRun(runId: number, userId: number) {
+  const canceled = await getDb().transaction(async tx => {
+    const [run] = await tx.select().from(workflowRuns).where(and(
+      eq(workflowRuns.id, runId),
+      eq(workflowRuns.userId, userId)
+    )).for("update");
+    if (!run) throw new TRPCError({ code: "NOT_FOUND", message: "任务不存在或无权访问" });
+    if (run.status !== "running" && run.status !== "queued") {
+      throw new TRPCError({ code: "CONFLICT", message: "只有排队中或运行中的任务可以取消" });
+    }
+
+    // Keep the global lock order run -> chapter, matching extraction cleanup
+    // and recovery. The reservation release and run invalidation are one commit.
+    if (run.type === "canon_extraction" && run.workerId) {
+      const [reservedChapter] = await tx.select().from(chapters).where(and(
+        eq(chapters.reservationRunId, run.id),
+        eq(chapters.reservationWorkerId, run.workerId),
+        or(eq(chapters.reservationFencingToken, run.fencingToken), isNull(chapters.reservationFencingToken))
+      )).for("update");
+      if (reservedChapter) {
+        await tx.update(chapters).set({
+          status: reservedChapter.reservationPreviousStatus ?? "draft",
+          reservationRunId: null,
+          reservationWorkerId: null,
+          reservationFencingToken: null,
+          reservedChapterVersion: null,
+          reservationExpiresAt: null,
+          reservationPreviousStatus: null,
+        }).where(and(
+          eq(chapters.id, reservedChapter.id),
+          eq(chapters.reservationRunId, run.id),
+          eq(chapters.reservationWorkerId, run.workerId),
+          or(eq(chapters.reservationFencingToken, run.fencingToken), isNull(chapters.reservationFencingToken)),
+          reservedChapter.reservedChapterVersion === null
+            ? isNull(chapters.reservedChapterVersion)
+            : eq(chapters.reservedChapterVersion, reservedChapter.reservedChapterVersion)
+        ));
+
+        // Verify the reservation was actually released before committing the
+        // run cancellation. A predicate/schema drift must roll back both writes.
+        const [stillReserved] = await tx.select({ id: chapters.id }).from(chapters).where(and(
+          eq(chapters.id, reservedChapter.id),
+          eq(chapters.reservationRunId, run.id),
+          eq(chapters.reservationWorkerId, run.workerId)
+        ));
+        if (stillReserved) {
+          throw new TRPCError({ code: "CONFLICT", message: "章节预留状态未能安全释放，取消操作已回滚" });
+        }
+      }
+    }
+
+    await tx.update(workflowRuns).set({
+      status: "canceled",
+      currentStep: "已取消",
+      summary: "任务已由作者取消；旧 worker 的执行权已失效",
+      error: null,
+      workerId: null,
+      leaseExpiresAt: null,
+      fencingToken: sql`${workflowRuns.fencingToken} + 1`,
+    }).where(and(
+      eq(workflowRuns.id, run.id),
+      eq(workflowRuns.userId, userId),
+      eq(workflowRuns.status, run.status),
+      eq(workflowRuns.fencingToken, run.fencingToken)
+    ));
+
+    // Do not report success if the guarded state transition did not persist.
+    const [updatedRun] = await tx.select({
+      id: workflowRuns.id,
+      status: workflowRuns.status,
+      workerId: workflowRuns.workerId,
+      leaseExpiresAt: workflowRuns.leaseExpiresAt,
+      fencingToken: workflowRuns.fencingToken,
+    }).from(workflowRuns).where(and(
+      eq(workflowRuns.id, run.id),
+      eq(workflowRuns.userId, userId),
+      eq(workflowRuns.status, "canceled"),
+      eq(workflowRuns.fencingToken, run.fencingToken + 1),
+      isNull(workflowRuns.workerId),
+      isNull(workflowRuns.leaseExpiresAt)
+    ));
+    if (!updatedRun) {
+      throw new TRPCError({ code: "CONFLICT", message: "任务状态已变化，取消操作未提交" });
+    }
+    return { workerId: run.workerId, fencingToken: run.fencingToken };
+  });
+
+  if (canceled.workerId) stopRunHeartbeat(runId, canceled.workerId, canceled.fencingToken);
+  return { ok: true as const };
+}
+
 export async function startOwnedRun(input: {
   userId: number;
   researchId?: number;

@@ -391,3 +391,10 @@
   - worker 先持有 run 锁：worker 原子提交 waiting_approval 终态；等待中的取消查询随后只能看到终态，不能再撤销已经提交的结果。
 - 测试使用两个独立 MySQL connection 和真实事务锁，不调用模型服务；仍属于 SQL/事务协议集成测试，不等同于调用 system.cancelTask 路由或完整业务 worker 函数。
 - 验证状态：等待本次 GitHub Actions MySQL、Vitest、TypeScript、build 执行；当前未在本地运行。
+
+
+### SAFE-004 — 取消事务结果校验与原子回滚（2026-12-16）
+- 将取消任务事务逻辑从 system router 提取为可独立测试的 `cancelWorkflowRun(runId, userId)`，路由只负责认证上下文和参数转发。
+- Canon extraction 取消时，按 run → chapter 顺序锁定并释放匹配 worker/token 的 reservation；释放后在同一事务内复查 reservation 是否仍存在。若仍存在则抛出 CONFLICT，事务回滚，不允许 run 单独进入 canceled。
+- run 状态/token 更新后，在同一事务内复查 canceled、workerId=NULL、leaseExpiresAt=NULL、fencingToken=旧值+1。若 guarded update 未生效则回滚并返回 CONFLICT，避免 API 静默报告成功。
+- 本次增加事务后置条件验证；后续需补 helper 级单元测试和 MySQL 函数级集成测试。当前尚未执行 CI。
