@@ -64,7 +64,9 @@ export const systemRouter = createRouter({
             eq(chapters.reservationRunId, run.id),
             eq(chapters.reservationWorkerId, run.workerId),
             or(eq(chapters.reservationFencingToken, run.fencingToken), isNull(chapters.reservationFencingToken)),
-            eq(chapters.reservedChapterVersion, reservedChapter.reservedChapterVersion)
+            reservedChapter.reservedChapterVersion === null
+              ? isNull(chapters.reservedChapterVersion)
+              : eq(chapters.reservedChapterVersion, reservedChapter.reservedChapterVersion)
           ));
         }
       }
