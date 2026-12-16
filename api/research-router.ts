@@ -693,14 +693,21 @@ export const researchRouter = createRouter({
       await getDb().transaction(async tx => {
         // Serialize all finding reviews belonging to one workflow. The same
         // workflow -> finding lock order is used by approveBlueprint.
+        let lockedRun: { id: number; type: string } | undefined;
         if (reference.workflowRunId !== null) {
-          await tx.select({ id: workflowRuns.id })
+          const [run] = await tx.select({ id: workflowRuns.id, type: workflowRuns.type })
             .from(workflowRuns)
             .where(and(
               eq(workflowRuns.id, reference.workflowRunId),
               eq(workflowRuns.userId, ctx.user.id)
             ))
             .for("update");
+          if (!run)
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "研究结论关联的工作流不存在，拒绝修改孤立产物",
+            });
+          lockedRun = run;
         }
         const [finding] = await tx.select()
           .from(researchFindings)
@@ -710,6 +717,11 @@ export const researchRouter = createRouter({
           ))
           .for("update");
         if (!finding) throw new TRPCError({ code: "NOT_FOUND" });
+        if (finding.workflowRunId !== reference.workflowRunId)
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "研究结论来源已变化，请刷新后重试",
+          });
 
         await tx.update(researchFindings)
           .set({ reviewStatus: input.status })
@@ -718,7 +730,7 @@ export const researchRouter = createRouter({
             eq(researchFindings.userId, ctx.user.id)
           ));
 
-        if (finding.workflowRunId !== null) {
+        if (finding.workflowRunId !== null && lockedRun) {
           const pending = await tx.select({ id: researchFindings.id })
             .from(researchFindings)
             .where(and(
@@ -731,14 +743,14 @@ export const researchRouter = createRouter({
               status: "succeeded",
               currentStep: "已完成",
               progress: 100,
-              summary: "本次研究分析任务的候选结论已全部由作者复核",
+              summary: "本次研究任务的候选结论已全部由作者复核",
               error: null,
               workerId: null,
               leaseExpiresAt: null,
             }).where(and(
               eq(workflowRuns.id, finding.workflowRunId),
               eq(workflowRuns.userId, ctx.user.id),
-              eq(workflowRuns.type, "research_analysis"),
+              inArray(workflowRuns.type, ["research_analysis", "idea_research"]),
               eq(workflowRuns.status, "waiting_approval")
             ));
           }
