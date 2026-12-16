@@ -239,6 +239,7 @@ export const researchRouter = createRouter({
             userId: ctx.user.id,
             sampleSize: 0,
             reviewStatus: "pending" as const,
+            workflowRunId: runId,
           })));
           const [brief] = await tx.insert(learningBriefs).values({
             researchId: project.id,
@@ -248,6 +249,7 @@ export const researchRouter = createRouter({
             principles: result.principles.map(item => `- ${item}`).join("\n"),
             avoidances: result.avoidances.map(item => `- ${item}`).join("\n"),
             status: "draft",
+            workflowRunId: runId,
           }).$returningId();
           await tx.update(researchSources).set({ status: "analyzed", error: null })
             .where(and(eq(researchSources.id, source.id), eq(researchSources.userId, ctx.user.id)));
@@ -594,6 +596,7 @@ export const researchRouter = createRouter({
               sourceId: source.id,
               userId: ctx.user.id,
               sampleSize: 1,
+              workflowRunId: runId,
             }))
           );
           await tx.update(researchSources)
@@ -678,31 +681,28 @@ export const researchRouter = createRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const finding = await getDb().query.researchFindings.findFirst({
-        where: and(
-          eq(researchFindings.id, input.id),
-          eq(researchFindings.userId, ctx.user.id)
-        ),
-      });
-      if (!finding) throw new TRPCError({ code: "NOT_FOUND" });
-      const source = await getDb().query.researchSources.findFirst({
-        where: and(
-          eq(researchSources.id, finding.sourceId),
-          eq(researchSources.userId, ctx.user.id)
-        ),
-      });
       await getDb().transaction(async tx => {
+        const [finding] = await tx.select()
+          .from(researchFindings)
+          .where(and(
+            eq(researchFindings.id, input.id),
+            eq(researchFindings.userId, ctx.user.id)
+          ))
+          .for("update");
+        if (!finding) throw new TRPCError({ code: "NOT_FOUND" });
+
         await tx.update(researchFindings)
           .set({ reviewStatus: input.status })
           .where(and(
             eq(researchFindings.id, finding.id),
             eq(researchFindings.userId, ctx.user.id)
           ));
-        if (source) {
+
+        if (finding.workflowRunId !== null) {
           const pending = await tx.select({ id: researchFindings.id })
             .from(researchFindings)
             .where(and(
-              eq(researchFindings.sourceId, source.id),
+              eq(researchFindings.workflowRunId, finding.workflowRunId),
               eq(researchFindings.userId, ctx.user.id),
               eq(researchFindings.reviewStatus, "pending")
             ));
@@ -711,15 +711,14 @@ export const researchRouter = createRouter({
               status: "succeeded",
               currentStep: "已完成",
               progress: 100,
-              summary: "该研究样本的候选结论已全部由作者复核",
+              summary: "本次研究分析任务的候选结论已全部由作者复核",
               error: null,
               workerId: null,
               leaseExpiresAt: null,
             }).where(and(
-              eq(workflowRuns.researchId, finding.researchId),
+              eq(workflowRuns.id, finding.workflowRunId),
               eq(workflowRuns.userId, ctx.user.id),
               eq(workflowRuns.type, "research_analysis"),
-              eq(workflowRuns.title, `拆解《${source.title}》`),
               eq(workflowRuns.status, "waiting_approval")
             ));
           }
@@ -784,6 +783,7 @@ export const researchRouter = createRouter({
             principles: result.principles.map(x => `- ${x}`).join("\n"),
             avoidances: result.avoidances.map(x => `- ${x}`).join("\n"),
             status: "confirmed",
+            workflowRunId: runId,
           }).$returningId();
           await tx.update(researchProjects).set({ status: "brief_ready" })
             .where(and(
