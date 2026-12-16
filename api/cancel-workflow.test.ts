@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { TRPCError } from "@trpc/server";
 import { cancelWorkflowRun } from "./studio-helpers";
 
 const mocks = vi.hoisted(() => ({
@@ -50,13 +49,15 @@ beforeEach(() => {
         const result = mocks.selectResults[mocks.selectCalls++] ?? [];
         let builder: {
           from: () => typeof builder;
-          where: () => Promise<unknown>;
-          for: () => Promise<unknown>;
+          where: () => typeof builder;
+          for: () => typeof builder;
+          then: (resolve: (value: unknown) => unknown) => Promise<unknown>;
         };
         builder = {
           from: () => builder,
-          where: async () => result,
-          for: async () => result,
+          where: () => builder,
+          for: () => builder,
+          then: (resolve) => Promise.resolve(result).then(resolve),
         };
         return builder;
       },
