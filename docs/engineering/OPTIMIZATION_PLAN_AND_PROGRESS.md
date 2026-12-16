@@ -375,3 +375,11 @@
 - 状态：代码已提交后等待 CI。SAFE-004 / TEST-001 仍为 IN_PROGRESS，尚未完成真实路由级并发测试和完整取消/恢复 race 验收。
 - 提交后静态复核发现 novel 路由中三处单行 `.where(and(...))` 的闭合括号与租约谓词位于同一行，批量移除谓词时一并删除了行尾闭合符；已在本补丁中补回并逐段核对。该补丁尚待 CI 编译验证。
 
+
+
+### TEST-001 — Canon 过期恢复事务覆盖（2026-12-16）
+- 新增 MySQL 集成场景：构造已过期的 Canon extraction run 和带 worker/token/version 的章节预留。
+- 单个事务按生产恢复器的 run → chapter 锁顺序执行；恢复章节原状态并清空 reservation 字段，再将 run 标记 failed、清空 worker/lease 并递增 fencingToken。
+- 断言提交后章节状态恢复为预留前状态、预留元数据全部清空，run 进入 failed 且 token 从 14 递增到 15。
+- 测试验证恢复事务的 SQL 锁/条件/原子提交协议，不等同于直接调用 `recoverExpiredRuns()` 的函数级集成测试；后续仍需补真实 helper 调用与 cancel-vs-worker 并发竞态。
+- 验证状态：等待本次 GitHub Actions 的 MySQL migration、TypeScript、Vitest 与 build 结果；未在本地执行。
