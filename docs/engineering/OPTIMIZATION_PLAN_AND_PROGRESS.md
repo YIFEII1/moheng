@@ -464,3 +464,8 @@
 - 并发复核补充：研究结论逐条审批若只锁各自 finding 行，并发处理同一 run 的不同 finding 可能出现双方都观察到对方仍 pending，导致任务一直无法完成。现改为先锁定来源 workflowRun，再锁 finding 并统计该 run 的 pending 项；整套蓝图审批也按 runId 排序先锁所有相关 workflow，再更新研究结论，统一 run → finding 锁顺序，降低死锁与漏完成风险。代码提交：`1ca386a`、`ffb5f17`。
 - 类型覆盖复核：发现人物/世界规则生成任务实际类型为 `story_bible`，已纳入来源产物审批后的精确任务完成类型集合，避免产物已批准但该任务仍停留 waiting_approval；提交 `1aa9500`。
 - 最终 CI 验证：Run `49741285175` 对应 HEAD `089dd9ad0aee8d8c31ccfc8f74686df03cc51c06`，migration（含 0009）、ESLint、TypeScript、Vitest、production build 全部通过。审批串行化和 `story_bible` 类型覆盖均已包含在该 HEAD 中。SAFE-004 / TEST-001 继续保持 IN_PROGRESS，尚需路由级并发测试与完整业务验收。
+
+- 审批范围复核（本轮）：发现 `approveBlueprint` 曾按整个 `researchId` 确认所有待审研究结论，并收集同项目所有 finding 的 workflowRunId。这会把同项目其他独立分析任务的候选结论一并批准。现收窄为仅确认与当前小说所绑定 learning brief 的精确 `workflowRunId`；历史 brief 的 `workflowRunId = NULL` 时不推断来源、不批量确认。
+- `reviewFinding` 对非空但不存在的来源 workflowRunId 改为 fail-closed；事务内再次校验 finding 的 workflowRunId 与事务外引用一致；并支持 `idea_research` 与 `research_analysis` 在该来源 run 的所有 finding 复核完成后精确结束。
+- 新增 MySQL 双连接测试覆盖同一 run 不同 finding 的并发审批串行化，以及同一 research project 下无关 run 的审批隔离。该测试验证数据库锁与过滤契约，不等同于 tRPC HTTP/router 端到端测试。
+- 当前状态：SAFE-004 / TEST-001 仍为 IN_PROGRESS，待本轮 CI 与真实 tRPC 路由级并发验证。
