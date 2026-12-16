@@ -446,6 +446,8 @@
 - `chapter_versions`、`draft_candidates` 新增可空 `workflowRunId` 和对应索引；新增幂等迁移 `0008_plan_draft_workflow_ownership.sql` 并登记 Drizzle journal。历史数据保持 NULL，不推测旧记录归属。
 - 章节合同生成时把 runId 写入对应版本快照；作者保存时只根据当前章节版本快照的 workflowRunId 完成该条 chapter_plan run。
 - 候选正文生成时把 runId 写入 draftCandidates；接受/拒绝候选后仅统计该 runId 的待处理候选，并只完成对应 chapter_draft run。移除按章节标题批量完成所有同名任务的逻辑。
-- 新增 MySQL 集成测试覆盖两个 run 的章节合同版本/候选正文关联及候选处理隔离；测试等待新 CI 执行。
+- 新增 MySQL 集成测试覆盖两个 run 的章节合同版本/候选正文关联及候选处理隔离；CI Run `49730453939`（HEAD `a76f3008afe0f74d7771e00ac9735e4e5becbf77`）的 MySQL migration（含 0008）、ESLint、TypeScript、Vitest、production build 全部成功。
 - 本轮代码提交：`2b2e817`（schema）、`89588fe`（0008 migration）、`242e18b`（journal）、`d4b698d`（路由归属接入）、`0a74fa5`（集成测试）。SAFE-004 / TEST-001 仍为 IN_PROGRESS。
 - 前序 Canon 精确归属和空结果修复 CI：Run `49730068884`，提交 `056e1b2d5a3df733bea0091e1ac699358114689f`，MySQL migration、ESLint、TypeScript、Vitest、production build 全部成功；本节新增 0008 尚未纳入该次 CI。
+
+- CI 验证：Run `49730453939` 对应提交 `a76f3008afe0f74d7771e00ac9735e4e5becbf77`，迁移 0000–0008、ESLint、TypeScript、Vitest、production build 全部通过。SAFE-004 / TEST-001 仍为 IN_PROGRESS，尚未完成 tRPC 路由级审批并发与全链路业务验收。
