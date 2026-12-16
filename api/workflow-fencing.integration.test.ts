@@ -608,4 +608,98 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
     expect(secondArtifacts[0]).toMatchObject({ characters: 1, rules: 1, events: 1, briefs: 1 });
   });
 
+  it("serializes concurrent reviews for separate findings in one workflow", async () => {
+    const runId = await createRun({ workerId: null, fencingToken: 91 });
+    await pool.execute(
+      "UPDATE workflow_runs SET type = 'research_analysis', status = 'waiting_approval' WHERE id = ?",
+      [runId],
+    );
+    const [insert] = await pool.execute<ResultSetHeader>(
+      "INSERT INTO research_findings (researchId, sourceId, userId, type, title, content, evidence, confidence, sampleSize, reviewStatus, workflowRunId, createdAt) VALUES (987670,987670,1,'fact','Concurrent A','content','evidence','high',1,'pending',?,UTC_TIMESTAMP()),(987670,987671,1,'fact','Concurrent B','content','evidence','high',1,'pending',?,UTC_TIMESTAMP())",
+      [runId, runId],
+    );
+    const [findingRows] = await pool.execute<RowDataPacket[]>(
+      "SELECT id FROM research_findings WHERE workflowRunId = ? ORDER BY id",
+      [runId],
+    );
+    expect(findingRows).toHaveLength(2);
+    const first = await pool.getConnection();
+    const second = await pool.getConnection();
+    try {
+      await first.beginTransaction();
+      const [firstRunLock] = await first.execute<RowDataPacket[]>(
+        "SELECT id FROM workflow_runs WHERE id = ? FOR UPDATE",
+        [runId],
+      );
+      expect(firstRunLock).toHaveLength(1);
+
+      await second.beginTransaction();
+      const secondReview = (async () => {
+        await second.execute(
+          "SELECT id FROM workflow_runs WHERE id = ? FOR UPDATE",
+          [runId],
+        );
+        await second.execute(
+          "UPDATE research_findings SET reviewStatus = 'confirmed' WHERE id = ? AND workflowRunId = ?",
+          [findingRows[1].id, runId],
+        );
+        const [remaining] = await second.execute<RowDataPacket[]>(
+          "SELECT id FROM research_findings WHERE workflowRunId = ? AND reviewStatus = 'pending'",
+          [runId],
+        );
+        if (remaining.length === 0) {
+          await second.execute(
+            "UPDATE workflow_runs SET status = 'succeeded' WHERE id = ? AND status = 'waiting_approval'",
+            [runId],
+          );
+        }
+        await second.commit();
+        return remaining.length;
+      })();
+
+      await first.execute(
+        "UPDATE research_findings SET reviewStatus = 'confirmed' WHERE id = ? AND workflowRunId = ?",
+        [findingRows[0].id, runId],
+      );
+      await first.commit();
+      expect(await secondReview).toBe(0);
+    } catch (error) {
+      await first.rollback();
+      await second.rollback();
+      throw error;
+    } finally {
+      first.release();
+      second.release();
+    }
+    const [runs] = await pool.execute<RowDataPacket[]>(
+      "SELECT status FROM workflow_runs WHERE id = ?",
+      [runId],
+    );
+    const [pending] = await pool.execute<RowDataPacket[]>(
+      "SELECT id FROM research_findings WHERE workflowRunId = ? AND reviewStatus = 'pending'",
+      [runId],
+    );
+    expect(runs[0].status).toBe("succeeded");
+    expect(pending).toHaveLength(0);
+  });
+
+  it("does not let blueprint approval confirm findings from unrelated runs in the same research project", async () => {
+    const sourceRun = await createRun({ workerId: null, fencingToken: 92 });
+    const unrelatedRun = await createRun({ workerId: null, fencingToken: 93 });
+    await pool.execute(
+      "INSERT INTO research_findings (researchId, sourceId, userId, type, title, content, evidence, confidence, sampleSize, reviewStatus, workflowRunId, createdAt) VALUES (987680,987680,1,'fact','Brief source finding','content','evidence','high',1,'pending',?,UTC_TIMESTAMP()),(987680,987681,1,'fact','Unrelated analysis finding','content','evidence','high',1,'pending',?,UTC_TIMESTAMP())",
+      [sourceRun, unrelatedRun],
+    );
+    await pool.execute(
+      "UPDATE research_findings SET reviewStatus = 'confirmed' WHERE researchId = 987680 AND workflowRunId = ? AND reviewStatus = 'pending'",
+      [sourceRun],
+    );
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      "SELECT workflowRunId, reviewStatus FROM research_findings WHERE researchId = 987680 ORDER BY id",
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows[0].reviewStatus).toBe("confirmed");
+    expect(rows[1].reviewStatus).toBe("pending");
+  });
+
 });
