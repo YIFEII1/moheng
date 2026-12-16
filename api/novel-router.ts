@@ -550,22 +550,38 @@ export const novelRouter = createRouter({
           ...(brief?.workflowRunId !== null && brief?.workflowRunId !== undefined ? [brief.workflowRunId] : []),
         ].filter((id): id is number => id !== null))];
 
-        if (novel.researchId) {
-          const pendingResearchFindings = await tx.select({ workflowRunId: researchFindings.workflowRunId })
-            .from(researchFindings)
+        const researchRunIds = novel.researchId
+          ? [...new Set((await tx.select({ workflowRunId: researchFindings.workflowRunId })
+              .from(researchFindings)
+              .where(and(
+                eq(researchFindings.researchId, novel.researchId),
+                eq(researchFindings.userId, ctx.user.id),
+                isNotNull(researchFindings.workflowRunId)
+              )))
+              .map(row => row.workflowRunId)
+              .filter((id): id is number => id !== null))]
+          : [];
+        const lockRunIds = [...new Set([...artifactRunIds, ...researchRunIds])].sort((left, right) => left - right);
+        if (lockRunIds.length) {
+          // Lock workflow rows before touching research findings. reviewFinding uses
+          // the same run -> finding lock order, preventing concurrent approval deadlocks.
+          await tx.select({ id: workflowRuns.id })
+            .from(workflowRuns)
             .where(and(
-              eq(researchFindings.researchId, novel.researchId),
-              eq(researchFindings.userId, ctx.user.id),
-              eq(researchFindings.reviewStatus, "pending"),
-              isNotNull(researchFindings.workflowRunId)
-            ));
+              inArray(workflowRuns.id, lockRunIds),
+              eq(workflowRuns.userId, ctx.user.id)
+            ))
+            .orderBy(asc(workflowRuns.id))
+            .for("update");
+        }
+
+        if (novel.researchId) {
           await tx.update(researchFindings).set({ reviewStatus: "confirmed" })
             .where(and(
               eq(researchFindings.researchId, novel.researchId),
               eq(researchFindings.userId, ctx.user.id),
               eq(researchFindings.reviewStatus, "pending")
             ));
-          const researchRunIds = [...new Set(pendingResearchFindings.map(row => row.workflowRunId).filter((id): id is number => id !== null))];
           for (const researchRunId of researchRunIds) {
             const stillPending = await tx.select({ id: researchFindings.id })
               .from(researchFindings)
