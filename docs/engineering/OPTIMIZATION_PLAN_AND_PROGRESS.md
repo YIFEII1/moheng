@@ -418,3 +418,5 @@
 - Canon 恢复现在无论 run.workerId 是否为空都会先按 reservationRunId 查找章节预留；若仍存在 reservation 但 worker/token 无法证明归属，则跳过并保留现场，避免孤儿 reservation 被静默遗留。
 - 新增 MySQL 双连接集成测试：一条冲突的 Canon reservation 不阻止同批其他过期 run 恢复；恢复器等待 run 行锁期间若新 worker 更新 token 并续租，恢复器重新校验后必须跳过该 run。
 - 验证状态：代码已推送到分支，等待 GitHub Actions 对 MySQL migration、ESLint、TypeScript、Vitest 和生产构建执行验证；本轮尚未取得 CI 结果。SAFE-004 / TEST-001 继续保持 IN_PROGRESS。
+
+- CI #16（commit `ea5a83b`）结果：数据库迁移、ESLint、TypeScript 均通过；Vitest 59 项中 58 项通过，唯一失败是旧 generation mismatch 测试仍断言函数整体 reject，与逐条事务隔离后的“跳过冲突并继续”契约不一致。已将该测试改为调用恢复器后直接核验冲突 run 与 reservation 均保持原状，不再依赖批次返回数量（恢复器会同时处理测试套件中其他过期候选）。修正提交 `0f4bab2`，等待新 CI。
