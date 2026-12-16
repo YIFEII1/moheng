@@ -195,6 +195,32 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
     });
   });
 
+  it("fails closed when one Canon run is linked to multiple chapter reservations", async () => {
+    const runId = await createRun({ workerId: "worker-duplicate-reservation", fencingToken: 70, leaseSeconds: -30 });
+    await pool.execute("UPDATE workflow_runs SET type = ? WHERE id = ?", ["canon_extraction", runId]);
+    for (const number of [987658, 987659]) {
+      const [insert] = await pool.execute<ResultSetHeader>(
+        "INSERT INTO chapters (novelId,userId,number,title,summary,plan,content,pov,hook,status,reservationRunId,reservationWorkerId,reservationFencingToken,reservedChapterVersion,reservationExpiresAt,reservationPreviousStatus,version,createdAt,updatedAt) VALUES (1,1,?,?, '', '', '', '', '', 'review', ?, ?, 70, 3, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 SECOND), 'draft', 3, UTC_TIMESTAMP(), UTC_TIMESTAMP())",
+        [number, "duplicate reservation chapter", runId, "worker-duplicate-reservation"],
+      );
+      chapterIds.push(insert.insertId);
+    }
+
+    await recoverExpiredRuns();
+
+    const [runRows] = await pool.execute<RowDataPacket[]>(
+      "SELECT status,workerId,fencingToken FROM workflow_runs WHERE id = ?",
+      [runId],
+    );
+    expect(runRows[0]).toMatchObject({ status: "running", workerId: "worker-duplicate-reservation" });
+    expect(Number(runRows[0].fencingToken)).toBe(70);
+    const [reservationRows] = await pool.execute<RowDataPacket[]>(
+      "SELECT id FROM chapters WHERE reservationRunId = ?",
+      [runId],
+    );
+    expect(reservationRows).toHaveLength(2);
+  });
+
   it("continues recovering independent runs when one Canon reservation conflicts", async () => {
     const mismatchedRunId = await createRun({ workerId: "worker-bad-generation", fencingToken: 40, leaseSeconds: -30 });
     await pool.execute("UPDATE workflow_runs SET type = ? WHERE id = ?", ["canon_extraction", mismatchedRunId]);
