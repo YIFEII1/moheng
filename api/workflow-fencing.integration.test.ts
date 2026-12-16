@@ -440,8 +440,8 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
     );
 
     const [changes] = await pool.execute<RowDataPacket[]>(
-      "SELECT id, workflowRunId FROM canon_changes WHERE id >= ? ORDER BY id",
-      [insert.insertId],
+      "SELECT id, workflowRunId FROM canon_changes WHERE workflowRunId IN (?, ?) ORDER BY id",
+      [firstRunId, secondRunId],
     );
     expect(changes).toHaveLength(3);
 
