@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import mammoth from "mammoth";
@@ -693,9 +693,9 @@ export const researchRouter = createRouter({
       await getDb().transaction(async tx => {
         // Serialize all finding reviews belonging to one workflow. The same
         // workflow -> finding lock order is used by approveBlueprint.
-        let lockedRun: { id: number; type: string } | undefined;
+        let lockedRun: { id: number } | undefined;
         if (reference.workflowRunId !== null) {
-          const [run] = await tx.select({ id: workflowRuns.id, type: workflowRuns.type })
+          const [run] = await tx.select({ id: workflowRuns.id })
             .from(workflowRuns)
             .where(and(
               eq(workflowRuns.id, reference.workflowRunId),
