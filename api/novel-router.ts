@@ -550,18 +550,14 @@ export const novelRouter = createRouter({
           ...(brief?.workflowRunId !== null && brief?.workflowRunId !== undefined ? [brief.workflowRunId] : []),
         ].filter((id): id is number => id !== null))];
 
-        const researchRunIds = novel.researchId
-          ? [...new Set((await tx.select({ workflowRunId: researchFindings.workflowRunId })
-              .from(researchFindings)
-              .where(and(
-                eq(researchFindings.researchId, novel.researchId),
-                eq(researchFindings.userId, ctx.user.id),
-                isNotNull(researchFindings.workflowRunId)
-              )))
-              .map(row => row.workflowRunId)
-              .filter((id): id is number => id !== null))]
-          : [];
-        const lockRunIds = [...new Set([...artifactRunIds, ...researchRunIds])].sort((left, right) => left - right);
+        // Only findings produced by the exact brief attached to this novel
+        // are part of this blueprint approval. Other runs in the same research
+        // project may still contain independent, unreviewed candidates.
+        const sourceBriefRunId = brief?.workflowRunId ?? null;
+        const lockRunIds = [...new Set([
+          ...artifactRunIds,
+          ...(sourceBriefRunId !== null ? [sourceBriefRunId] : []),
+        ])].sort((left, right) => left - right);
         if (lockRunIds.length) {
           // Lock workflow rows before touching research findings. reviewFinding uses
           // the same run -> finding lock order, preventing concurrent approval deadlocks.
@@ -575,23 +571,14 @@ export const novelRouter = createRouter({
             .for("update");
         }
 
-        if (novel.researchId) {
+        if (sourceBriefRunId !== null && novel.researchId !== null) {
           await tx.update(researchFindings).set({ reviewStatus: "confirmed" })
             .where(and(
               eq(researchFindings.researchId, novel.researchId),
               eq(researchFindings.userId, ctx.user.id),
+              eq(researchFindings.workflowRunId, sourceBriefRunId),
               eq(researchFindings.reviewStatus, "pending")
             ));
-          for (const researchRunId of researchRunIds) {
-            const stillPending = await tx.select({ id: researchFindings.id })
-              .from(researchFindings)
-              .where(and(
-                eq(researchFindings.workflowRunId, researchRunId),
-                eq(researchFindings.userId, ctx.user.id),
-                eq(researchFindings.reviewStatus, "pending")
-              ));
-            if (!stillPending.length) artifactRunIds.push(researchRunId);
-          }
         }
 
         const completedRunIds = [...new Set(artifactRunIds)];
