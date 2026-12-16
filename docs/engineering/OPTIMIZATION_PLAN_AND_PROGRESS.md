@@ -427,3 +427,5 @@
 - 代码提交 `aa58070`。CI #16 的旧断言修正提交 `0f4bab2` 与台账提交 `61ec84c` 已推送；两条对应 CI 正在运行。当前 Canon 最终提交修复也已推送，等待新 CI 验证。SAFE-004 / TEST-001 保持 IN_PROGRESS。
 
 - 额外数据完整性保护：`chapters.reservationRunId` 目前只有普通索引而非唯一约束。恢复器现对同一 run 关联多条章节 reservation 的异常状态 fail-closed，单条 run 事务回滚并记录冲突，不再只释放查询结果中的第一条 reservation。提交 `4af8769`。
+
+- 新增 MySQL 集成测试覆盖同一 Canon run 被异常关联到两条章节 reservation 的情况：恢复器必须保留 run 与两条 reservation，不得只清理第一条。测试提交 `687d912`；本轮代码变更汇总等待 CI 验证。
