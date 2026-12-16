@@ -460,3 +460,5 @@
 - 新增 MySQL 集成测试覆盖两个 workflow 的人物、规则、事件、研究结论、学习简报归属，以及处理 run A 的研究结论不会清空 run B 的待审项。
 - 本轮代码已推送，等待 CI 对迁移 0009、ESLint、TypeScript、Vitest 和 production build 验证。SAFE-004 / TEST-001 仍为 IN_PROGRESS；新增测试验证数据库隔离契约，尚不替代完整 tRPC 路由并发/事务验收。
 - 复核补充：审批整套蓝图时同时纳入关联 learningBrief 的来源 workflowRunId，避免只有简报而无候选 finding 的边界场景遗漏；提交 `4d16378`。最终 CI 以本轮台账提交后的 HEAD 为准。
+
+- 并发复核补充：研究结论逐条审批若只锁各自 finding 行，并发处理同一 run 的不同 finding 可能出现双方都观察到对方仍 pending，导致任务一直无法完成。现改为先锁定来源 workflowRun，再锁 finding 并统计该 run 的 pending 项；整套蓝图审批也按 runId 排序先锁所有相关 workflow，再更新研究结论，统一 run → finding 锁顺序，降低死锁与漏完成风险。代码提交：`1ca386a`、`ffb5f17`。
