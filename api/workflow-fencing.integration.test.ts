@@ -195,6 +195,75 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
     });
   });
 
+  it("continues recovering independent runs when one Canon reservation conflicts", async () => {
+    const mismatchedRunId = await createRun({ workerId: "worker-bad-generation", fencingToken: 40, leaseSeconds: -30 });
+    await pool.execute("UPDATE workflow_runs SET type = ? WHERE id = ?", ["canon_extraction", mismatchedRunId]);
+    const [chapter] = await pool.execute<ResultSetHeader>(
+      "INSERT INTO chapters (novelId,userId,number,title,summary,plan,content,pov,hook,status,reservationRunId,reservationWorkerId,reservationFencingToken,reservedChapterVersion,reservationExpiresAt,reservationPreviousStatus,version,createdAt,updatedAt) VALUES (1,1,987657,?,'','','','','',?,?,?,41,3,DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 SECOND),?,3,UTC_TIMESTAMP(),UTC_TIMESTAMP())",
+      ["conflicting reservation chapter", "review", mismatchedRunId, "worker-bad-generation", "draft"],
+    );
+    chapterIds.push(chapter.insertId);
+
+    const independentRunId = await createRun({ workerId: "worker-independent", fencingToken: 5, leaseSeconds: -30 });
+
+    await expect(recoverExpiredRuns()).resolves.toBe(1);
+
+    const [badRows] = await pool.execute<RowDataPacket[]>(
+      "SELECT status,workerId,fencingToken FROM workflow_runs WHERE id = ?",
+      [mismatchedRunId],
+    );
+    expect(badRows[0]).toMatchObject({ status: "running", workerId: "worker-bad-generation" });
+    expect(Number(badRows[0].fencingToken)).toBe(40);
+
+    const [goodRows] = await pool.execute<RowDataPacket[]>(
+      "SELECT status,workerId,fencingToken FROM workflow_runs WHERE id = ?",
+      [independentRunId],
+    );
+    expect(goodRows[0]).toMatchObject({ status: "failed", workerId: null });
+    expect(Number(goodRows[0].fencingToken)).toBe(6);
+  });
+
+  it("does not recover a run whose lease is renewed by a new worker while recovery waits for its row lock", async () => {
+    const runId = await createRun({ workerId: "worker-expired", fencingToken: 50, leaseSeconds: -30 });
+    const ownerConnection = await pool.getConnection();
+    try {
+      await ownerConnection.beginTransaction();
+      const [locked] = await ownerConnection.execute<RowDataPacket[]>(
+        "SELECT id FROM workflow_runs WHERE id = ? AND status = 'running' FOR UPDATE",
+        [runId],
+      );
+      expect(locked).toHaveLength(1);
+
+      // Recovery discovers the expired id, then blocks on this row lock.
+      const recovery = recoverExpiredRuns();
+      await new Promise(resolve => setTimeout(resolve, 100));
+
+      await ownerConnection.execute(
+        `UPDATE workflow_runs SET workerId = 'worker-renewed',
+           fencingToken = fencingToken + 1,
+           heartbeatAt = UTC_TIMESTAMP(),
+           leaseExpiresAt = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 120 SECOND)
+         WHERE id = ? AND status = 'running'`,
+        [runId],
+      );
+      await ownerConnection.commit();
+
+      await expect(recovery).resolves.toBe(0);
+    } catch (error) {
+      await ownerConnection.rollback();
+      throw error;
+    } finally {
+      ownerConnection.release();
+    }
+
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      "SELECT status,workerId,fencingToken FROM workflow_runs WHERE id = ?",
+      [runId],
+    );
+    expect(rows[0]).toMatchObject({ status: "running", workerId: "worker-renewed" });
+    expect(Number(rows[0].fencingToken)).toBe(51);
+  });
+
   it("makes cancellation win over a worker transaction that has not acquired the run lock", async () => {
     const runId = await createRun({ workerId: "worker-cancel-race", fencingToken: 21 });
     const cancelConnection = await pool.getConnection();
