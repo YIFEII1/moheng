@@ -614,7 +614,7 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
       "UPDATE workflow_runs SET type = 'research_analysis', status = 'waiting_approval' WHERE id = ?",
       [runId],
     );
-    const [insert] = await pool.execute<ResultSetHeader>(
+    await pool.execute<ResultSetHeader>(
       "INSERT INTO research_findings (researchId, sourceId, userId, type, title, content, evidence, confidence, sampleSize, reviewStatus, workflowRunId, createdAt) VALUES (987670,987670,1,'fact','Concurrent A','content','evidence','high',1,'pending',?,UTC_TIMESTAMP()),(987670,987671,1,'fact','Concurrent B','content','evidence','high',1,'pending',?,UTC_TIMESTAMP())",
       [runId, runId],
     );

@@ -469,3 +469,9 @@
 - `reviewFinding` 对非空但不存在的来源 workflowRunId 改为 fail-closed；事务内再次校验 finding 的 workflowRunId 与事务外引用一致；并支持 `idea_research` 与 `research_analysis` 在该来源 run 的所有 finding 复核完成后精确结束。
 - 新增 MySQL 双连接测试覆盖同一 run 不同 finding 的并发审批串行化，以及同一 research project 下无关 run 的审批隔离。该测试验证数据库锁与过滤契约，不等同于 tRPC HTTP/router 端到端测试。
 - 当前状态：SAFE-004 / TEST-001 仍为 IN_PROGRESS，待本轮 CI 与真实 tRPC 路由级并发验证。
+
+### CI-001 / TEST-001 — Run #67 lint 阻断修复（2026-12-16）
+- 失败基线：Run `49747029101`，提交 `6d539d41a791742a7cd509fbdd04e830f7852682`。MySQL 8.4 service 初始化、`npm ci` 与迁移 0000–0009 成功；ESLint 在 `api/workflow-fencing.integration.test.ts:617` 报告 `insert` 已赋值但未使用，导致 TypeScript、Vitest、production build 未执行。
+- 修复：并发研究结论审批测试仅需执行 INSERT，不消费 `ResultSetHeader`；移除无用的解构绑定，保留泛型与 SQL 写入行为。
+- 状态：代码修复已提交推送；本次提交触发的 CI 尚待执行/确认。不得将 Run #67 视为通过，也不得据此关闭 SAFE-004、TEST-001 或 CI-001。
+- 后续：以新 HEAD 的 CI 为准，依次确认 migration、ESLint、TypeScript、Vitest、production build；若出现后续失败，按实际日志继续修复并更新本台账。
