@@ -103,4 +103,3 @@ PREPARE moheng_stmt FROM @moheng_ddl;
 EXECUTE moheng_stmt;
 --> statement-breakpoint
 DEALLOCATE PREPARE moheng_stmt;
---> statement-breakpoint

@@ -357,3 +357,10 @@
 ### TEST-001 — MySQL 集成测试类型兼容性修正（2026-12-16）
 - 测试连接池类型从 callback API 的 `mysql2` 类型入口调整为 Promise API 的 `mysql2/promise` 类型入口，与 `createPool` 返回类型保持一致。
 - 本次修正尚未经过 Actions TypeScript 编译；以新的 CI 结果为准。
+
+
+### CI-001 — 首次 MySQL 迁移失败定位（2026-12-16）
+- Run：`49687675244`，提交 `74f40014fd6829c09ab01440e7a070c4b9bcaca4`。
+- 结果：MySQL 8.4 service healthy、`npm ci` 成功；`npm run db:migrate` 失败，后续 lint/typecheck/test/build 均因前置失败跳过。
+- 静态定位：`0006_owner_scoped_query_indexes.sql` 文件末尾存在多余的 `--> statement-breakpoint`。迁移分段器会在该标记后产生空 SQL 片段，可能导致 MySQL 执行空语句失败；已删除末尾分隔符，保留语句之间的分隔符。
+- 验证状态：这是基于迁移分段规则的根因修正，必须由下一次 MySQL CI 运行确认；当前尚不能标记迁移通过。
