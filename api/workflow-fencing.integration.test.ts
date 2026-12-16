@@ -18,6 +18,11 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
     if (chapterIds.length) await pool.query(`DELETE FROM chapters WHERE id IN (${chapterIds.map(() => "?").join(",")})`, chapterIds);
     if (runIds.length) await pool.query("DELETE FROM chapter_versions WHERE workflowRunId IN (" + runIds.map(() => "?").join(",") + ")", runIds);
     if (runIds.length) await pool.query("DELETE FROM draft_candidates WHERE workflowRunId IN (" + runIds.map(() => "?").join(",") + ")", runIds);
+    if (runIds.length) await pool.query("DELETE FROM characters WHERE workflowRunId IN (" + runIds.map(() => "?").join(",") + ")", runIds);
+    if (runIds.length) await pool.query("DELETE FROM world_rules WHERE workflowRunId IN (" + runIds.map(() => "?").join(",") + ")", runIds);
+    if (runIds.length) await pool.query("DELETE FROM plot_events WHERE workflowRunId IN (" + runIds.map(() => "?").join(",") + ")", runIds);
+    if (runIds.length) await pool.query("DELETE FROM research_findings WHERE workflowRunId IN (" + runIds.map(() => "?").join(",") + ")", runIds);
+    if (runIds.length) await pool.query("DELETE FROM learning_briefs WHERE workflowRunId IN (" + runIds.map(() => "?").join(",") + ")", runIds);
     if (runIds.length) await pool.query("DELETE FROM canon_changes WHERE workflowRunId IN (" + runIds.map(() => "?").join(",") + ")", runIds);
     if (runIds.length) await pool.query(`DELETE FROM workflow_runs WHERE id IN (${runIds.map(() => "?").join(",")})`, runIds);
     await pool.end();
@@ -534,6 +539,73 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
     );
     expect(firstPending).toHaveLength(0);
     expect(secondPending).toHaveLength(1);
+  });
+
+  it("keeps novel foundation and research artifacts scoped to their source workflow", async () => {
+    const firstRunId = await createRun({ workerId: null, fencingToken: 81 });
+    const secondRunId = await createRun({ workerId: null, fencingToken: 82 });
+    await pool.execute(
+      "INSERT INTO characters (novelId, userId, name, role, goal, fear, secret, personality, appearance, knowledge, state, status, workflowRunId, createdAt) VALUES " +
+        "(987660, 1, 'A', 'lead', 'goal', 'fear', 'secret', 'personality', 'appearance', 'knowledge', 'state', 'candidate', ?, UTC_TIMESTAMP()), " +
+        "(987661, 1, 'B', 'lead', 'goal', 'fear', 'secret', 'personality', 'appearance', 'knowledge', 'state', 'candidate', ?, UTC_TIMESTAMP())",
+      [firstRunId, secondRunId],
+    );
+    await pool.execute(
+      "INSERT INTO world_rules (novelId, userId, title, category, content, status, workflowRunId, createdAt) VALUES " +
+        "(987660, 1, 'Rule A', 'world', 'content', 'candidate', ?, UTC_TIMESTAMP()), " +
+        "(987661, 1, 'Rule B', 'world', 'content', 'candidate', ?, UTC_TIMESTAMP())",
+      [firstRunId, secondRunId],
+    );
+    await pool.execute(
+      "INSERT INTO plot_events (novelId, chapterId, userId, workflowRunId, title, storyTime, cause, outcome, createdAt) VALUES " +
+        "(987660, NULL, 1, ?, 'Event A', 'day 1', 'cause', 'outcome', UTC_TIMESTAMP()), " +
+        "(987661, NULL, 1, ?, 'Event B', 'day 1', 'cause', 'outcome', UTC_TIMESTAMP())",
+      [firstRunId, secondRunId],
+    );
+    await pool.execute(
+      "INSERT INTO research_findings (researchId, sourceId, userId, type, title, content, evidence, confidence, sampleSize, reviewStatus, workflowRunId, createdAt) VALUES " +
+        "(987660, 987660, 1, 'fact', 'Finding A', 'content', 'evidence', '高', 1, 'pending', ?, UTC_TIMESTAMP()), " +
+        "(987660, 987661, 1, 'fact', 'Finding B', 'content', 'evidence', '高', 1, 'pending', ?, UTC_TIMESTAMP())",
+      [firstRunId, secondRunId],
+    );
+    await pool.execute(
+      "INSERT INTO learning_briefs (researchId, userId, title, report, principles, avoidances, status, workflowRunId, createdAt) VALUES " +
+        "(987660, 1, 'Brief A', 'report', 'principles', 'avoidances', 'draft', ?, UTC_TIMESTAMP()), " +
+        "(987660, 1, 'Brief B', 'report', 'principles', 'avoidances', 'draft', ?, UTC_TIMESTAMP())",
+      [firstRunId, secondRunId],
+    );
+
+    await pool.execute(
+      "UPDATE research_findings SET reviewStatus = 'confirmed' WHERE workflowRunId = ? AND reviewStatus = 'pending'",
+      [firstRunId],
+    );
+    const [firstPending] = await pool.execute<RowDataPacket[]>(
+      "SELECT id FROM research_findings WHERE workflowRunId = ? AND reviewStatus = 'pending'",
+      [firstRunId],
+    );
+    const [secondPending] = await pool.execute<RowDataPacket[]>(
+      "SELECT id FROM research_findings WHERE workflowRunId = ? AND reviewStatus = 'pending'",
+      [secondRunId],
+    );
+    expect(firstPending).toHaveLength(0);
+    expect(secondPending).toHaveLength(1);
+
+    const [firstArtifacts] = await pool.execute<RowDataPacket[]>(
+      "SELECT (SELECT COUNT(*) FROM characters WHERE workflowRunId = ?) AS characters, " +
+        "(SELECT COUNT(*) FROM world_rules WHERE workflowRunId = ?) AS rules, " +
+        "(SELECT COUNT(*) FROM plot_events WHERE workflowRunId = ?) AS events, " +
+        "(SELECT COUNT(*) FROM learning_briefs WHERE workflowRunId = ?) AS briefs",
+      [firstRunId, firstRunId, firstRunId, firstRunId],
+    );
+    const [secondArtifacts] = await pool.execute<RowDataPacket[]>(
+      "SELECT (SELECT COUNT(*) FROM characters WHERE workflowRunId = ?) AS characters, " +
+        "(SELECT COUNT(*) FROM world_rules WHERE workflowRunId = ?) AS rules, " +
+        "(SELECT COUNT(*) FROM plot_events WHERE workflowRunId = ?) AS events, " +
+        "(SELECT COUNT(*) FROM learning_briefs WHERE workflowRunId = ?) AS briefs",
+      [secondRunId, secondRunId, secondRunId, secondRunId],
+    );
+    expect(firstArtifacts[0]).toMatchObject({ characters: 1, rules: 1, events: 1, briefs: 1 });
+    expect(secondArtifacts[0]).toMatchObject({ characters: 1, rules: 1, events: 1, briefs: 1 });
   });
 
 });
