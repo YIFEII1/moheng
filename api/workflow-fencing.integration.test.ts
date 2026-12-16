@@ -474,6 +474,17 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
     );
     expect(firstRemaining).toHaveLength(0);
     expect(secondRemaining).toHaveLength(1);
+
+    await pool.execute(
+      "UPDATE workflow_runs SET status = 'succeeded', workerId = NULL, leaseExpiresAt = NULL WHERE id = ? AND status = 'waiting_approval'",
+      [firstRunId],
+    );
+    const [runRows] = await pool.execute<RowDataPacket[]>(
+      "SELECT id, status FROM workflow_runs WHERE id IN (?, ?) ORDER BY id",
+      [firstRunId, secondRunId],
+    );
+    expect(runRows[0].status).toBe("succeeded");
+    expect(runRows[1].status).toBe("waiting_approval");
   });
 
 });
