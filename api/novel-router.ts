@@ -266,6 +266,7 @@ export const novelRouter = createRouter({
             leaseExpiresAt: null,
           }).where(and(eq(workflowRuns.id, runId),eq(workflowRuns.status, "running"),eq(workflowRuns.workerId, workerId),
               eq(workflowRuns.fencingToken, fencingToken),
+          ));
           return novel.id;
         });
         stopRunHeartbeat(runId, workerId, fencingToken);
@@ -396,6 +397,7 @@ export const novelRouter = createRouter({
             leaseExpiresAt: null,
           }).where(and(eq(workflowRuns.id, runId),eq(workflowRuns.status, "running"),eq(workflowRuns.workerId, workerId),
               eq(workflowRuns.fencingToken, fencingToken),
+          ));
         });
         stopRunHeartbeat(runId, workerId, fencingToken);
         return {
@@ -798,6 +800,7 @@ export const novelRouter = createRouter({
             leaseExpiresAt: null,
           }).where(and(eq(workflowRuns.id, runId),eq(workflowRuns.status, "running"),eq(workflowRuns.workerId, workerId),
               eq(workflowRuns.fencingToken, fencingToken),
+          ));
         });
         stopRunHeartbeat(runId, workerId, fencingToken);
         return {

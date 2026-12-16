@@ -373,3 +373,5 @@
 - 测试：新增 MySQL 集成测试，锁定有效 run 后模拟 lease 到期，验证同一事务仍可原子提交 waiting_approval 终态；验证测试只覆盖 SQL 锁/条件语义，仍需 CI 执行。
 - 重要边界：不修改非 worker 审批流的 waiting_approval -> succeeded 更新；不放宽 heartbeat、failRun、recoverExpiredRuns 的过期 lease 防护。
 - 状态：代码已提交后等待 CI。SAFE-004 / TEST-001 仍为 IN_PROGRESS，尚未完成真实路由级并发测试和完整取消/恢复 race 验收。
+- 提交后静态复核发现 novel 路由中三处单行 `.where(and(...))` 的闭合括号与租约谓词位于同一行，批量移除谓词时一并删除了行尾闭合符；已在本补丁中补回并逐段核对。该补丁尚待 CI 编译验证。
+
