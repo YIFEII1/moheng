@@ -136,7 +136,6 @@ export const chapterRouter = createRouter({
             eq(workflowRuns.status, "running"),
             eq(workflowRuns.workerId, workerId),
               eq(workflowRuns.fencingToken, fencingToken),
-              gt(workflowRuns.leaseExpiresAt, new Date())
           ));
         });
         stopRunHeartbeat(runId, workerId, fencingToken);
@@ -341,7 +340,6 @@ export const chapterRouter = createRouter({
             eq(workflowRuns.status, "running"),
             eq(workflowRuns.workerId, workerId),
               eq(workflowRuns.fencingToken, fencingToken),
-              gt(workflowRuns.leaseExpiresAt, new Date())
           ));
           return candidate.id;
         });
@@ -715,7 +713,6 @@ export const chapterRouter = createRouter({
             eq(workflowRuns.status, "running"),
             eq(workflowRuns.workerId, workerId),
               eq(workflowRuns.fencingToken, fencingToken),
-            gt(workflowRuns.leaseExpiresAt, new Date())
           ));
         });
         stopRunHeartbeat(runId, workerId, fencingToken);

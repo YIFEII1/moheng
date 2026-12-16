@@ -270,7 +270,6 @@ export const researchRouter = createRouter({
             eq(workflowRuns.status, "running"),
             eq(workflowRuns.workerId, workerId),
               eq(workflowRuns.fencingToken, fencingToken),
-              gt(workflowRuns.leaseExpiresAt, new Date())
           ));
           return brief.id;
         });
@@ -307,7 +306,6 @@ export const researchRouter = createRouter({
             eq(workflowRuns.status, "running"),
             eq(workflowRuns.workerId, workerId),
               eq(workflowRuns.fencingToken, fencingToken),
-              gt(workflowRuns.leaseExpiresAt, new Date())
           ));
         });
         await failRun(runId, error, workerId, fencingToken, message);
@@ -482,7 +480,6 @@ export const researchRouter = createRouter({
             eq(workflowRuns.status, "running"),
             eq(workflowRuns.workerId, workerId),
               eq(workflowRuns.fencingToken, fencingToken),
-              gt(workflowRuns.leaseExpiresAt, new Date())
           ));
           return created.id;
         });
@@ -627,7 +624,6 @@ export const researchRouter = createRouter({
               eq(workflowRuns.status, "running"),
               eq(workflowRuns.workerId, workerId),
               eq(workflowRuns.fencingToken, fencingToken),
-              gt(workflowRuns.leaseExpiresAt, new Date())
             ));
         });
         stopRunHeartbeat(runId, workerId, fencingToken);
@@ -667,7 +663,6 @@ export const researchRouter = createRouter({
               eq(workflowRuns.status, "running"),
               eq(workflowRuns.workerId, workerId),
               eq(workflowRuns.fencingToken, fencingToken),
-              gt(workflowRuns.leaseExpiresAt, new Date())
             ));
         });
         await failRun(runId, error, workerId, fencingToken, message);
@@ -808,7 +803,6 @@ export const researchRouter = createRouter({
             eq(workflowRuns.status, "running"),
             eq(workflowRuns.workerId, workerId),
               eq(workflowRuns.fencingToken, fencingToken),
-              gt(workflowRuns.leaseExpiresAt, new Date())
           ));
           return created.id;
         });

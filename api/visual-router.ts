@@ -102,7 +102,6 @@ export const visualRouter = createRouter({
           eq(workflowRuns.status, "running"),
           eq(workflowRuns.workerId, workerId),
               eq(workflowRuns.fencingToken, fencingToken),
-              gt(workflowRuns.leaseExpiresAt, new Date())
         ));
         return created.id;
       });

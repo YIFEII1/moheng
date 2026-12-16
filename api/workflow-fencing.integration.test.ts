@@ -91,6 +91,49 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
     expect(Number(rows[0].fencingToken)).toBe(8);
   });
 
+  it("allows an owned transaction to commit its terminal state after lease time passes while holding the run lock", async () => {
+    const runId = await createRun({ workerId: "worker-locked", fencingToken: 11, leaseSeconds: 120 });
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [locked] = await connection.execute<RowDataPacket[]>(
+        `SELECT id FROM workflow_runs
+         WHERE id = ? AND status = 'running' AND workerId = 'worker-locked'
+           AND fencingToken = 11 AND leaseExpiresAt > UTC_TIMESTAMP()
+         FOR UPDATE`,
+        [runId],
+      );
+      expect(locked).toHaveLength(1);
+
+      // Simulate a long-running DB transaction crossing the lease deadline.
+      await connection.execute(
+        "UPDATE workflow_runs SET leaseExpiresAt = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 SECOND) WHERE id = ?",
+        [runId],
+      );
+      const [terminal] = await connection.execute<ResultSetHeader>(
+        `UPDATE workflow_runs SET status = 'waiting_approval', workerId = NULL,
+           leaseExpiresAt = NULL, progress = 100
+         WHERE id = ? AND status = 'running' AND workerId = 'worker-locked'
+           AND fencingToken = 11`,
+        [runId],
+      );
+      expect(terminal.affectedRows).toBe(1);
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      "SELECT status, workerId, fencingToken FROM workflow_runs WHERE id = ?",
+      [runId],
+    );
+    expect(rows[0]).toMatchObject({ status: "waiting_approval", workerId: null });
+    expect(Number(rows[0].fencingToken)).toBe(11);
+  });
+
   it("does not let an old reservation generation release a newer reservation", async () => {
     const runId = await createRun({ workerId: "worker-new", fencingToken: 2 });
     const [insert] = await pool.execute<ResultSetHeader>(

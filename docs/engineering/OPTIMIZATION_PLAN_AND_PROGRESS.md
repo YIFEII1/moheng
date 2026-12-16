@@ -364,3 +364,12 @@
 - 结果：MySQL 8.4 service healthy、`npm ci` 成功；`npm run db:migrate` 失败，后续 lint/typecheck/test/build 均因前置失败跳过。
 - 静态定位：`0006_owner_scoped_query_indexes.sql` 文件末尾存在多余的 `--> statement-breakpoint`。迁移分段器会在该标记后产生空 SQL 片段，可能导致 MySQL 执行空语句失败；已删除末尾分隔符，保留语句之间的分隔符。
 - 验证状态：这是基于迁移分段规则的根因修正，必须由下一次 MySQL CI 运行确认；当前尚不能标记迁移通过。
+
+
+### SAFE-004 / TEST-001 — worker 事务终态原子性修复（2026-12-16）
+- CI 基线确认：Run `49703016879` 对应提交 `f1612892c7fde4ae7528c475a73e40dcac3d00fc`，MySQL 迁移、ESLint、TypeScript、Vitest、生产构建全部成功。
+- 风险修复：worker 业务事务开始时先以 `SELECT ... FOR UPDATE` 校验 run 的 running 状态、workerId、fencingToken 和有效 lease；锁取得后，取消/恢复器不能在该事务提交前改写 run。事务内终态 UPDATE 不再重复要求 lease 在事务结束时仍未过期，避免长事务跨越 lease deadline 后业务产物写入成功、run 终态更新却影响 0 行。
+- 涉及路由：chapter、novel、research、visual 的 worker-owned 事务终态迁移。初始 SELECT FOR UPDATE 仍保留有效 lease 检查；终态 UPDATE 仍匹配 runId/status/workerId/fencingToken。
+- 测试：新增 MySQL 集成测试，锁定有效 run 后模拟 lease 到期，验证同一事务仍可原子提交 waiting_approval 终态；验证测试只覆盖 SQL 锁/条件语义，仍需 CI 执行。
+- 重要边界：不修改非 worker 审批流的 waiting_approval -> succeeded 更新；不放宽 heartbeat、failRun、recoverExpiredRuns 的过期 lease 防护。
+- 状态：代码已提交后等待 CI。SAFE-004 / TEST-001 仍为 IN_PROGRESS，尚未完成真实路由级并发测试和完整取消/恢复 race 验收。
