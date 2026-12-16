@@ -58,7 +58,7 @@ export const researchSources = mysqlTable("research_sources", {
   error: text("error"),
   fetchedAt: timestamp("fetchedAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => ({ researchIdx: index("source_research_idx").on(t.researchId), ownerIdx: index("source_owner_idx").on(t.userId) }));
+}, (t) => ({ researchIdx: index("source_research_idx").on(t.researchId), ownerIdx: index("source_owner_idx").on(t.userId), ownerResearchIdIdx: index("source_owner_research_id_idx").on(t.userId, t.researchId, t.id) }));
 
 export const researchFindings = mysqlTable("research_findings", {
   id: primaryId(),
@@ -73,7 +73,7 @@ export const researchFindings = mysqlTable("research_findings", {
   sampleSize: int("sampleSize").default(1).notNull(),
   reviewStatus: mysqlEnum("reviewStatus", ["pending", "confirmed", "rejected"]).default("pending").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => ({ researchIdx: index("finding_research_idx").on(t.researchId) }));
+}, (t) => ({ researchIdx: index("finding_research_idx").on(t.researchId), ownerResearchCreatedIdx: index("finding_owner_research_created_idx").on(t.userId, t.researchId, t.createdAt) }));
 
 export const learningBriefs = mysqlTable("learning_briefs", {
   id: primaryId(),
@@ -85,7 +85,7 @@ export const learningBriefs = mysqlTable("learning_briefs", {
   avoidances: longtext("avoidances").notNull(),
   status: mysqlEnum("status", ["draft", "confirmed"]).default("confirmed").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => ({ researchIdx: index("brief_research_idx").on(t.researchId) }));
+}, (t) => ({ researchIdx: index("brief_research_idx").on(t.researchId), ownerResearchCreatedIdx: index("brief_owner_research_created_idx").on(t.userId, t.researchId, t.createdAt) }));
 
 export const novels = mysqlTable("novels", {
   id: primaryId(),
@@ -155,7 +155,7 @@ export const chapters = mysqlTable("chapters", {
   version: int("version").default(1).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().notNull().$onUpdate(() => new Date()),
-}, (t) => ({ novelIdx: index("chapter_novel_idx").on(t.novelId) }));
+}, (t) => ({ novelIdx: index("chapter_novel_idx").on(t.novelId), ownerNovelNumberIdx: index("chapter_owner_novel_number_idx").on(t.userId, t.novelId, t.number) }));
 
 export const chapterVersions = mysqlTable("chapter_versions", {
   id: primaryId(),
@@ -172,7 +172,7 @@ export const chapterVersions = mysqlTable("chapter_versions", {
   chapterStatus: varchar("chapterStatus", { length: 20 }),
   changeNote: varchar("changeNote", { length: 255 }).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => ({ chapterIdx: index("version_chapter_idx").on(t.chapterId) }));
+}, (t) => ({ chapterIdx: index("version_chapter_idx").on(t.chapterId), ownerChapterCreatedIdx: index("version_owner_chapter_created_idx").on(t.userId, t.chapterId, t.createdAt) }));
 
 export const draftCandidates = mysqlTable("draft_candidates", {
   id: primaryId(),
@@ -182,7 +182,7 @@ export const draftCandidates = mysqlTable("draft_candidates", {
   content: longtext("content").notNull(),
   status: mysqlEnum("status", ["pending", "accepted", "rejected"]).default("pending").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => ({ chapterIdx: index("draft_chapter_idx").on(t.chapterId) }));
+}, (t) => ({ chapterIdx: index("draft_chapter_idx").on(t.chapterId), ownerChapterCreatedIdx: index("draft_owner_chapter_created_idx").on(t.userId, t.chapterId, t.createdAt) }));
 
 export const canonChanges = mysqlTable("canon_changes", {
   id: primaryId(),
@@ -198,7 +198,7 @@ export const canonChanges = mysqlTable("canon_changes", {
   status: mysqlEnum("status", ["pending", "approved", "rejected"]).default("pending").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   reviewedAt: timestamp("reviewedAt"),
-}, (t) => ({ novelIdx: index("change_novel_idx").on(t.novelId), chapterIdx: index("change_chapter_idx").on(t.chapterId) }));
+}, (t) => ({ novelIdx: index("change_novel_idx").on(t.novelId), chapterIdx: index("change_chapter_idx").on(t.chapterId), ownerNovelCreatedIdx: index("change_owner_novel_created_idx").on(t.userId, t.novelId, t.createdAt), ownerStatusCreatedIdx: index("change_owner_status_created_idx").on(t.userId, t.status, t.createdAt) }));
 
 export const canonFacts = mysqlTable("canon_facts", {
   id: primaryId(),
@@ -210,7 +210,7 @@ export const canonFacts = mysqlTable("canon_facts", {
   title: varchar("title", { length: 255 }).notNull(),
   content: text("content").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => ({ novelIdx: index("fact_novel_idx").on(t.novelId) }));
+}, (t) => ({ novelIdx: index("fact_novel_idx").on(t.novelId), ownerNovelCreatedIdx: index("fact_owner_novel_created_idx").on(t.userId, t.novelId, t.createdAt) }));
 
 export const foreshadowings = mysqlTable("foreshadowings", {
   id: primaryId(),
@@ -228,6 +228,7 @@ export const foreshadowings = mysqlTable("foreshadowings", {
   updatedAt: timestamp("updatedAt").defaultNow().notNull().$onUpdate(() => new Date()),
 }, (t) => ({
   novelIdx: index("foreshadowing_novel_idx").on(t.novelId),
+  ownerNovelCreatedIdx: index("foreshadow_owner_novel_created_idx").on(t.userId, t.novelId, t.createdAt),
   sourceIdx: index("foreshadowing_source_idx").on(t.sourceChapterId),
   payoffIdx: index("foreshadowing_payoff_idx").on(t.payoffChapterId),
 }));
@@ -242,7 +243,7 @@ export const plotEvents = mysqlTable("plot_events", {
   cause: text("cause").notNull(),
   outcome: text("outcome").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => ({ novelIdx: index("event_novel_idx").on(t.novelId) }));
+}, (t) => ({ novelIdx: index("event_novel_idx").on(t.novelId), ownerNovelIdIdx: index("event_owner_novel_id_idx").on(t.userId, t.novelId, t.id) }));
 
 export const visualAssets = mysqlTable("visual_assets", {
   id: primaryId(),
@@ -263,7 +264,7 @@ export const visualAssets = mysqlTable("visual_assets", {
   status: mysqlEnum("status", ["brief", "ready", "approved"]).default("brief").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().notNull().$onUpdate(() => new Date()),
-}, (t) => ({ novelIdx: index("visual_novel_idx").on(t.novelId) }));
+}, (t) => ({ novelIdx: index("visual_novel_idx").on(t.novelId), ownerNovelUpdatedIdx: index("visual_owner_novel_updated_idx").on(t.userId, t.novelId, t.updatedAt) }));
 
 export const workflowRuns = mysqlTable("workflow_runs", {
   id: primaryId(),
@@ -287,6 +288,7 @@ export const workflowRuns = mysqlTable("workflow_runs", {
   updatedAt: timestamp("updatedAt").defaultNow().notNull().$onUpdate(() => new Date()),
 }, (t) => ({
   ownerIdx: index("run_owner_idx").on(t.userId),
+  ownerCreatedIdx: index("run_owner_created_idx").on(t.userId, t.createdAt),
   leaseIdx: index("run_lease_idx").on(t.status, t.leaseExpiresAt),
 }));
 

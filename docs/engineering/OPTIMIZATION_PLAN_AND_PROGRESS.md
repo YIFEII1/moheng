@@ -46,7 +46,7 @@
 | SAFE-002 | P0 | Canon 提取资源预留与崩溃恢复闭环 | VERIFY_REQUIRED | SAFE-001 |
 | SAFE-003 | P0 | Blueprint 审批改为事务内读取、校验和状态迁移 | VERIFY_REQUIRED | 无 |
 | SAFE-004 | P0 | 统一所有 AI workflow 的 worker 所有权与租约语义 | IN_PROGRESS | SAFE-001 |
-| DB-001 | P0 | 梳理并补齐关键唯一约束、外键和索引 | TODO | 数据审计 |
+| DB-001 | P0 | 梳理并补齐关键唯一约束、外键和索引 | IN_PROGRESS | 数据审计 |
 | DB-002 | P0 | 章节/候选/Canon 写入幂等键与乐观并发控制 | TODO | DB-001 |
 | TEST-001 | P0 | 补齐 workflow、Canon、审批、恢复的数据库集成与并发测试 | TODO | SAFE-001~004 |
 | CI-001 | P0 | 建立 GitHub Actions：安装、lint/typecheck、test、build、MySQL migration smoke test | VERIFY_REQUIRED | TEST-001 |
@@ -334,3 +334,13 @@
 - CI 使用独立临时数据库凭据，不读取生产 secrets；不运行真实模型调用。
 - 状态：VERIFY_REQUIRED。文件已提交后仍需 GitHub Actions 首次运行确认；当前执行环境不能观察远程 Actions 结果。
 - TEST-001 的 workflow/Canon/审批/恢复数据库并发测试尚未实现；migration smoke test 不等同于业务并发集成测试。
+
+
+### DB-001 — owner-scoped 查询索引第一阶段（2026-12-16）
+- 静态审计范围：`db/schema.ts`、初始迁移及章节/小说/研究/任务路由中的查询条件。
+- 发现：核心关联表多为单列关联索引；多个详情查询同时按 userId + project/entity id 过滤，并按 createdAt/updatedAt/id 排序；单列索引无法完整覆盖该访问路径。
+- 新增迁移 `0006_owner_scoped_query_indexes.sql`，幂等补充 13 个复合索引：研究来源/结论/简报、章节、章节版本、草稿候选、Canon 变更/事实、伏笔、事件、视觉资产、workflow runs。
+- 同步 Drizzle schema 的索引声明。迁移仅添加非唯一索引，不修改或删除历史数据。
+- 暂不添加唯一约束：章节 `(novelId, number)`、章节版本 `(chapterId, version)` 等业务唯一性需先对目标数据库执行重复数据预检；当前没有生产数据库只读连接，不能推断历史数据无重复。
+- 暂不添加外键：现有模型在多张子表同时保存 userId 与 parentId，简单 parentId 外键无法保证同一用户/同一项目归属；需先设计复合归属键和删除策略，不能用仅存在性约束冒充租户隔离。
+- 状态：IN_PROGRESS / VERIFY_REQUIRED。已完成源码访问路径静态审计和 schema/migration 同步；未执行 MySQL migration、EXPLAIN、索引体积评估或重复数据预检。
