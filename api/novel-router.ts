@@ -607,7 +607,7 @@ export const novelRouter = createRouter({
           }).where(and(
             inArray(workflowRuns.id, completedRunIds),
             eq(workflowRuns.userId, ctx.user.id),
-            inArray(workflowRuns.type, ["full_story_blueprint", "chapter_blueprint", "idea_research", "research_analysis"]),
+            inArray(workflowRuns.type, ["full_story_blueprint", "chapter_blueprint", "story_bible", "idea_research", "research_analysis"]),
             eq(workflowRuns.status, "waiting_approval")
           ));
         }
