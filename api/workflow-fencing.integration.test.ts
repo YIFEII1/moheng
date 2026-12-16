@@ -1,0 +1,124 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createPool } from "mysql2/promise";
+import type { Pool, ResultSetHeader, RowDataPacket } from "mysql2";
+
+const enabled = process.env.RUN_DB_INTEGRATION_TESTS === "1" && Boolean(process.env.DATABASE_URL);
+
+describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
+  let pool: Pool;
+  const runIds: number[] = [];
+  const chapterIds: number[] = [];
+
+  beforeAll(() => {
+    pool = createPool(process.env.DATABASE_URL!);
+  });
+
+  afterAll(async () => {
+    if (chapterIds.length) await pool.query(`DELETE FROM chapters WHERE id IN (${chapterIds.map(() => "?").join(",")})`, chapterIds);
+    if (runIds.length) await pool.query(`DELETE FROM workflow_runs WHERE id IN (${runIds.map(() => "?").join(",")})`, runIds);
+    await pool.end();
+  });
+
+  async function createRun(input: { workerId?: string | null; fencingToken?: number; leaseSeconds?: number }) {
+    const [result] = await pool.execute<ResultSetHeader>(
+      `INSERT INTO workflow_runs
+        (userId, type, title, status, currentStep, progress, summary, workerId, fencingToken, heartbeatAt, leaseExpiresAt, attempt, maxAttempts, createdAt, updatedAt)
+       VALUES (1, 'integration_test', 'fencing integration', 'running', 'test', 0, 'integration test row', ?, ?, UTC_TIMESTAMP(),
+        DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? SECOND), 1, 3, UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
+      [input.workerId ?? null, input.fencingToken ?? 0, input.leaseSeconds ?? 120],
+    );
+    runIds.push(result.insertId);
+    return result.insertId;
+  }
+
+  it("allows exactly one concurrent worker to claim an unowned run", async () => {
+    const runId = await createRun({});
+    const first = await pool.getConnection();
+    const second = await pool.getConnection();
+    try {
+      const claim = (connection: typeof first, workerId: string) =>
+        connection.execute<ResultSetHeader>(
+          `UPDATE workflow_runs
+           SET workerId = ?, fencingToken = fencingToken + 1,
+               heartbeatAt = UTC_TIMESTAMP(),
+               leaseExpiresAt = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 120 SECOND)
+           WHERE id = ? AND status = 'running' AND workerId IS NULL`,
+          [workerId, runId],
+        ).then(([result]) => result.affectedRows);
+      const outcomes = await Promise.all([claim(first, "worker-a"), claim(second, "worker-b")]);
+      expect(outcomes.reduce((sum, count) => sum + count, 0)).toBe(1);
+      const [rows] = await pool.execute<RowDataPacket[]>(
+        "SELECT workerId, fencingToken FROM workflow_runs WHERE id = ?",
+        [runId],
+      );
+      expect(["worker-a", "worker-b"]).toContain(rows[0].workerId);
+      expect(Number(rows[0].fencingToken)).toBe(1);
+    } finally {
+      first.release();
+      second.release();
+    }
+  });
+
+  it("rejects heartbeat and terminal writes from an expired worker generation", async () => {
+    const runId = await createRun({ workerId: "worker-old", fencingToken: 7, leaseSeconds: -30 });
+    const [takeover] = await pool.execute<ResultSetHeader>(
+      `UPDATE workflow_runs
+       SET workerId = 'worker-new', fencingToken = fencingToken + 1,
+           heartbeatAt = UTC_TIMESTAMP(),
+           leaseExpiresAt = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 120 SECOND)
+       WHERE id = ? AND status = 'running' AND leaseExpiresAt <= UTC_TIMESTAMP()`,
+      [runId],
+    );
+    expect(takeover.affectedRows).toBe(1);
+
+    const staleWrite = async (status: "running" | "failed") => {
+      const [result] = await pool.execute<ResultSetHeader>(
+        `UPDATE workflow_runs SET status = ?, summary = 'stale worker write'
+         WHERE id = ? AND status = 'running' AND workerId = 'worker-old'
+           AND fencingToken = 7 AND leaseExpiresAt > UTC_TIMESTAMP()`,
+        [status, runId],
+      );
+      return result.affectedRows;
+    };
+    expect(await staleWrite("running")).toBe(0);
+    expect(await staleWrite("failed")).toBe(0);
+
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      "SELECT status, workerId, fencingToken FROM workflow_runs WHERE id = ?",
+      [runId],
+    );
+    expect(rows[0]).toMatchObject({ status: "running", workerId: "worker-new" });
+    expect(Number(rows[0].fencingToken)).toBe(8);
+  });
+
+  it("does not let an old reservation generation release a newer reservation", async () => {
+    const runId = await createRun({ workerId: "worker-new", fencingToken: 2 });
+    const [insert] = await pool.execute<ResultSetHeader>(
+      `INSERT INTO chapters
+        (novelId, userId, number, title, summary, plan, content, pov, hook, status,
+         reservationRunId, reservationWorkerId, reservationFencingToken, reservedChapterVersion,
+         reservationExpiresAt, reservationPreviousStatus, version, createdAt, updatedAt)
+       VALUES (1, 1, 987654, 'integration chapter', '', '', '', '', '', 'review',
+         ?, 'worker-new', 2, 1, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 120 SECOND), 'draft', 1, UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
+      [runId],
+    );
+    chapterIds.push(insert.insertId);
+
+    const [staleRelease] = await pool.execute<ResultSetHeader>(
+      `UPDATE chapters SET reservationRunId = NULL, reservationWorkerId = NULL,
+         reservationFencingToken = NULL, reservedChapterVersion = NULL,
+         reservationExpiresAt = NULL, reservationPreviousStatus = NULL
+       WHERE id = ? AND reservationRunId = ? AND reservationWorkerId = 'worker-old'
+         AND reservationFencingToken = 1`,
+      [insert.insertId, runId],
+    );
+    expect(staleRelease.affectedRows).toBe(0);
+
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      "SELECT reservationWorkerId, reservationFencingToken FROM chapters WHERE id = ?",
+      [insert.insertId],
+    );
+    expect(rows[0].reservationWorkerId).toBe("worker-new");
+    expect(Number(rows[0].reservationFencingToken)).toBe(2);
+  });
+});

@@ -48,7 +48,7 @@
 | SAFE-004 | P0 | 统一所有 AI workflow 的 worker 所有权与租约语义 | IN_PROGRESS | SAFE-001 |
 | DB-001 | P0 | 梳理并补齐关键唯一约束、外键和索引 | IN_PROGRESS | 数据审计 |
 | DB-002 | P0 | 章节/候选/Canon 写入幂等键与乐观并发控制 | TODO | DB-001 |
-| TEST-001 | P0 | 补齐 workflow、Canon、审批、恢复的数据库集成与并发测试 | TODO | SAFE-001~004 |
+| TEST-001 | P0 | 补齐 workflow、Canon、审批、恢复的数据库集成与并发测试 | IN_PROGRESS | SAFE-001~004 |
 | CI-001 | P0 | 建立 GitHub Actions：安装、lint/typecheck、test、build、MySQL migration smoke test | VERIFY_REQUIRED | TEST-001 |
 | SAFE-005 | P0 | 项目级数据隔离审计（所有读写、后台任务和关联查询） | TODO | TEST-001 |
 | CANON-001 | P1 | 建立 Canon 版本与事实生命周期模型 | TODO | DB-001 |
@@ -344,3 +344,11 @@
 - 暂不添加唯一约束：章节 `(novelId, number)`、章节版本 `(chapterId, version)` 等业务唯一性需先对目标数据库执行重复数据预检；当前没有生产数据库只读连接，不能推断历史数据无重复。
 - 暂不添加外键：现有模型在多张子表同时保存 userId 与 parentId，简单 parentId 外键无法保证同一用户/同一项目归属；需先设计复合归属键和删除策略，不能用仅存在性约束冒充租户隔离。
 - 状态：IN_PROGRESS / VERIFY_REQUIRED。已完成源码访问路径静态审计和 schema/migration 同步；未执行 MySQL migration、EXPLAIN、索引体积评估或重复数据预检。
+
+
+### TEST-001 — MySQL worker fencing 并发测试第一阶段（2026-12-16）
+- 新增 `api/workflow-fencing.integration.test.ts`，使用两个独立 MySQL 连接模拟同一 run 的并发 claim，断言只有一个 worker 能通过 workerId IS NULL 的 CAS 更新。
+- 覆盖租约过期后新 worker 接管、旧 worker heartbeat/terminal update 被 fencingToken + lease 条件拒绝，以及旧 reservation generation 不能释放新 reservation。
+- 测试仅在 `RUN_DB_INTEGRATION_TESTS=1` 时启用，避免普通无数据库的本地 Vitest 误连外部数据库；CI 的 MySQL service 会显式启用。
+- 限制：本阶段测试直接验证数据库 CAS 条件，不等同于完整调用路由/恢复器事务；Canon 最终提交、审批并发、recoverExpiredRuns 真实集成测试仍待补。
+- 验证状态：等待新 CI run。测试尚未在当前执行环境单独运行。

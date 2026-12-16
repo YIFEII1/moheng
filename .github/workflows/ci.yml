@@ -38,6 +38,7 @@ jobs:
       DATABASE_URL: mysql://root:root@127.0.0.1:3306/moheng_ci
       APP_BASE_PATH: /moheng/
       NODE_ENV: test
+      RUN_DB_INTEGRATION_TESTS: "1"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
