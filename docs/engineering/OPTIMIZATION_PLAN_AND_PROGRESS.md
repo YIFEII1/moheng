@@ -451,3 +451,11 @@
 - 前序 Canon 精确归属和空结果修复 CI：Run `49730068884`，提交 `056e1b2d5a3df733bea0091e1ac699358114689f`，MySQL migration、ESLint、TypeScript、Vitest、production build 全部成功；本节新增 0008 尚未纳入该次 CI。
 
 - CI 验证：Run `49730453939` 对应提交 `a76f3008afe0f74d7771e00ac9735e4e5becbf77`，迁移 0000–0008、ESLint、TypeScript、Vitest、production build 全部通过。SAFE-004 / TEST-001 仍为 IN_PROGRESS，尚未完成 tRPC 路由级审批并发与全链路业务验收。
+
+### SAFE-004 / TEST-001 — 小说档案与研究审批任务归属（2026-12-16）
+- 复核确认 `approveBlueprint` 仍按 `novelId + workflow type` 批量结束 waiting_approval 任务；`reviewFinding` 仍按 source/title 匹配任务；`createFromBrief` 也会批量结束同一 researchId 下的 idea_research 任务。
+- `characters`、`world_rules`、`plot_events`、`research_findings`、`learning_briefs` 新增可空 `workflowRunId` 与索引；新增幂等迁移 `0009_novel_research_workflow_ownership.sql` 并登记 journal。历史记录保留 NULL，不猜测来源。
+- 完整建档、人物/规则候选、章节合同、研究样本分析、创意研究、学习简报写入时绑定实际 runId；`reviewFinding` 改为锁定 finding 后按其 workflowRunId 统计待审项并完成精确 run；`createFromBrief` 只结束 brief 自身来源的 idea_research run。
+- `approveBlueprint` 收集人物、规则、章节版本及待确认研究结论所关联的来源 runId，仅更新这些精确任务，不再按 novelId/type 批量完成；同时移除先前按整个 researchId 无条件确认研究结论的重复更新。
+- 新增 MySQL 集成测试覆盖两个 workflow 的人物、规则、事件、研究结论、学习简报归属，以及处理 run A 的研究结论不会清空 run B 的待审项。
+- 本轮代码已推送，等待 CI 对迁移 0009、ESLint、TypeScript、Vitest 和 production build 验证。SAFE-004 / TEST-001 仍为 IN_PROGRESS；新增测试验证数据库隔离契约，尚不替代完整 tRPC 路由并发/事务验收。
