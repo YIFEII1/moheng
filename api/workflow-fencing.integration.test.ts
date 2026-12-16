@@ -146,7 +146,7 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
   it("recovers an expired Canon run through recoverExpiredRuns and restores its reservation atomically", async () => {
     const runId = await createRun({ workerId: "worker-expired", fencingToken: 14, leaseSeconds: -30 });
     await pool.execute("UPDATE workflow_runs SET type = ? WHERE id = ?", ["canon_extraction", runId]);
-    const [insert] = await pool.execute<ResultSetHeader>(
+    await pool.execute<ResultSetHeader>(
       "INSERT INTO chapters (novelId,userId,number,title,summary,plan,content,pov,hook,status,reservationRunId,reservationWorkerId,reservationFencingToken,reservedChapterVersion,reservationExpiresAt,reservationPreviousStatus,version,createdAt,updatedAt) VALUES (1,1,987655,?,'','','','','',?,?,?,14,3,DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 SECOND),?,3,UTC_TIMESTAMP(),UTC_TIMESTAMP())",
       ["expired reservation chapter", "review", runId, "worker-expired", "draft"],
     );
