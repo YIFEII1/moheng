@@ -162,6 +162,109 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
     const [chapterRows] = await pool.execute<RowDataPacket[]>("SELECT status,reservationRunId,reservationWorkerId,reservationFencingToken,reservedChapterVersion,reservationExpiresAt,reservationPreviousStatus FROM chapters WHERE id = ?", [insert.insertId]);
     expect(chapterRows[0]).toMatchObject({ status: "draft", reservationRunId: null, reservationWorkerId: null, reservationFencingToken: null, reservedChapterVersion: null, reservationExpiresAt: null, reservationPreviousStatus: null });
   });
+
+  it("makes cancellation win over a worker transaction that has not acquired the run lock", async () => {
+    const runId = await createRun({ workerId: "worker-cancel-race", fencingToken: 21 });
+    const cancelConnection = await pool.getConnection();
+    const workerConnection = await pool.getConnection();
+    try {
+      await cancelConnection.beginTransaction();
+      const [locked] = await cancelConnection.execute<RowDataPacket[]>(
+        "SELECT id,status,workerId,fencingToken FROM workflow_runs WHERE id = ? FOR UPDATE",
+        [runId],
+      );
+      expect(locked).toHaveLength(1);
+
+      // Start the worker's ownership check while cancellation owns the row lock.
+      await workerConnection.beginTransaction();
+      const workerLock = workerConnection.execute<RowDataPacket[]>(
+        `SELECT id FROM workflow_runs
+         WHERE id = ? AND status = 'running' AND workerId = 'worker-cancel-race'
+           AND fencingToken = 21 AND leaseExpiresAt > UTC_TIMESTAMP()
+         FOR UPDATE`,
+        [runId],
+      );
+
+      await cancelConnection.execute(
+        `UPDATE workflow_runs SET status = 'canceled', workerId = NULL,
+           leaseExpiresAt = NULL, fencingToken = fencingToken + 1
+         WHERE id = ? AND status = 'running' AND fencingToken = 21`,
+        [runId],
+      );
+      await cancelConnection.commit();
+
+      const [workerRows] = await workerLock;
+      expect(workerRows).toHaveLength(0);
+      await workerConnection.rollback();
+    } catch (error) {
+      await cancelConnection.rollback();
+      await workerConnection.rollback();
+      throw error;
+    } finally {
+      cancelConnection.release();
+      workerConnection.release();
+    }
+
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      "SELECT status,workerId,fencingToken FROM workflow_runs WHERE id = ?",
+      [runId],
+    );
+    expect(rows[0]).toMatchObject({ status: "canceled", workerId: null });
+    expect(Number(rows[0].fencingToken)).toBe(22);
+  });
+
+  it("makes a worker transaction that owns the run lock win over a later cancellation", async () => {
+    const runId = await createRun({ workerId: "worker-commit-race", fencingToken: 31 });
+    const workerConnection = await pool.getConnection();
+    const cancelConnection = await pool.getConnection();
+    try {
+      await workerConnection.beginTransaction();
+      const [owned] = await workerConnection.execute<RowDataPacket[]>(
+        `SELECT id FROM workflow_runs
+         WHERE id = ? AND status = 'running' AND workerId = 'worker-commit-race'
+           AND fencingToken = 31 AND leaseExpiresAt > UTC_TIMESTAMP()
+         FOR UPDATE`,
+        [runId],
+      );
+      expect(owned).toHaveLength(1);
+
+      // Cancellation blocks on the same row until the worker commits its result.
+      await cancelConnection.beginTransaction();
+      const cancelLock = cancelConnection.execute<RowDataPacket[]>(
+        "SELECT id,status,fencingToken FROM workflow_runs WHERE id = ? FOR UPDATE",
+        [runId],
+      );
+
+      await workerConnection.execute(
+        `UPDATE workflow_runs SET status = 'waiting_approval', workerId = NULL,
+           leaseExpiresAt = NULL, progress = 100
+         WHERE id = ? AND status = 'running' AND workerId = 'worker-commit-race'
+           AND fencingToken = 31`,
+        [runId],
+      );
+      await workerConnection.commit();
+
+      const [cancelRows] = await cancelLock;
+      expect(cancelRows).toHaveLength(1);
+      expect(cancelRows[0].status).toBe("waiting_approval");
+      await cancelConnection.rollback();
+    } catch (error) {
+      await workerConnection.rollback();
+      await cancelConnection.rollback();
+      throw error;
+    } finally {
+      workerConnection.release();
+      cancelConnection.release();
+    }
+
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      "SELECT status,workerId,fencingToken FROM workflow_runs WHERE id = ?",
+      [runId],
+    );
+    expect(rows[0]).toMatchObject({ status: "waiting_approval", workerId: null });
+    expect(Number(rows[0].fencingToken)).toBe(31);
+  });
+
   it("does not let an old reservation generation release a newer reservation", async () => {
     const runId = await createRun({ workerId: "worker-new", fencingToken: 2 });
     const [insert] = await pool.execute<ResultSetHeader>(

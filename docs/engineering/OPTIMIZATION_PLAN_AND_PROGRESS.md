@@ -383,3 +383,11 @@
 - 断言提交后章节状态恢复为预留前状态、预留元数据全部清空，run 进入 failed 且 token 从 14 递增到 15。
 - 测试验证恢复事务的 SQL 锁/条件/原子提交协议，不等同于直接调用 `recoverExpiredRuns()` 的函数级集成测试；后续仍需补真实 helper 调用与 cancel-vs-worker 并发竞态。
 - 验证状态：等待本次 GitHub Actions 的 MySQL migration、TypeScript、Vitest 与 build 结果；未在本地执行。
+
+
+### TEST-001 — cancel-vs-worker 事务锁竞态（2026-12-16）
+- 新增两条 MySQL 双连接集成场景，验证取消与 worker 正式提交事务争抢同一 workflow run 行锁时的两种合法顺序：
+  - 取消先持有 run 锁：将状态置为 canceled 并递增 fencingToken；等待中的 worker 所有权查询在取消提交后返回空集，旧 worker 不得写入。
+  - worker 先持有 run 锁：worker 原子提交 waiting_approval 终态；等待中的取消查询随后只能看到终态，不能再撤销已经提交的结果。
+- 测试使用两个独立 MySQL connection 和真实事务锁，不调用模型服务；仍属于 SQL/事务协议集成测试，不等同于调用 system.cancelTask 路由或完整业务 worker 函数。
+- 验证状态：等待本次 GitHub Actions MySQL、Vitest、TypeScript、build 执行；当前未在本地运行。
