@@ -177,9 +177,16 @@ export async function recoverExpiredRuns() {
         // Keep the global lock order run -> chapter. Query by run id first so
         // orphaned or mismatched reservations are detected, never silently left.
         if (run.type === "canon_extraction") {
-          const [reservedChapter] = await tx.select().from(chapters)
+          const reservedChapters = await tx.select().from(chapters)
             .where(eq(chapters.reservationRunId, run.id))
             .for("update");
+          if (reservedChapters.length > 1) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "同一正史任务关联了多个章节预留，拒绝自动恢复并保留现场以供核查",
+            });
+          }
+          const reservedChapter = reservedChapters[0];
 
           if (reservedChapter) {
             const reservationOwnedByExpiredWorker = Boolean(run.workerId) &&
