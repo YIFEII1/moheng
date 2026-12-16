@@ -561,7 +561,7 @@ export const novelRouter = createRouter({
         if (lockRunIds.length) {
           // Lock workflow rows before touching research findings. reviewFinding uses
           // the same run -> finding lock order, preventing concurrent approval deadlocks.
-          await tx.select({ id: workflowRuns.id })
+          const lockedRuns = await tx.select({ id: workflowRuns.id })
             .from(workflowRuns)
             .where(and(
               inArray(workflowRuns.id, lockRunIds),
@@ -569,6 +569,11 @@ export const novelRouter = createRouter({
             ))
             .orderBy(asc(workflowRuns.id))
             .for("update");
+          if (lockedRuns.length !== lockRunIds.length)
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "蓝图产物关联的工作流不存在或不属于当前用户，拒绝完成审批",
+            });
         }
 
         if (sourceBriefRunId !== null && novel.researchId !== null) {
