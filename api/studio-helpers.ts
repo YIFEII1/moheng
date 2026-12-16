@@ -152,109 +152,128 @@ export function startWorkflowRecoveryLoop(intervalMs = 30 * 1000) {
 
 export async function recoverExpiredRuns() {
   const now = new Date();
-  const result = await getDb().transaction(async tx => {
-    // Lock expired runs first. All cleanup follows run -> chapter lock order.
-    const expiredRuns = await tx
-      .select()
-      .from(workflowRuns)
-      .where(and(
-        eq(workflowRuns.status, "running"),
-        or(isNull(workflowRuns.leaseExpiresAt), lt(workflowRuns.leaseExpiresAt, now))
-      ))
-      .for("update");
+  // Discover candidates without holding a batch-wide lock. Each run is then
+  // revalidated under its own row lock so one corrupt reservation cannot
+  // roll back unrelated recoveries.
+  const candidates = await getDb().select({ id: workflowRuns.id }).from(workflowRuns).where(and(
+    eq(workflowRuns.status, "running"),
+    or(isNull(workflowRuns.leaseExpiresAt), lt(workflowRuns.leaseExpiresAt, now))
+  ));
 
-    let recoveredCount = 0;
-    for (const run of expiredRuns) {
-      if (run.type === "canon_extraction" && run.workerId) {
-        // Find by run id first, not by worker/token: a mismatched generation
-        // must be detected rather than silently leaving an orphan reservation.
-        const [reservedChapter] = await tx
-          .select()
-          .from(chapters)
-          .where(eq(chapters.reservationRunId, run.id))
-          .for("update");
+  let recoveredCount = 0;
+  let skippedCount = 0;
+  for (const candidate of candidates) {
+    try {
+      const recovered = await getDb().transaction(async tx => {
+        // A claim/heartbeat may have renewed the lease after candidate scan.
+        // Lock and re-check the current row before touching its reservation.
+        const [run] = await tx.select().from(workflowRuns).where(and(
+          eq(workflowRuns.id, candidate.id),
+          eq(workflowRuns.status, "running"),
+          or(isNull(workflowRuns.leaseExpiresAt), lt(workflowRuns.leaseExpiresAt, now))
+        )).for("update");
+        if (!run) return false;
 
-        if (reservedChapter) {
-          const reservationOwnedByExpiredWorker =
-            reservedChapter.reservationWorkerId === run.workerId &&
-            (reservedChapter.reservationFencingToken === null ||
-              reservedChapter.reservationFencingToken === run.fencingToken);
-          if (!reservationOwnedByExpiredWorker) {
-            throw new TRPCError({
-              code: "CONFLICT",
-              message: "章节预留已属于其他 worker generation，拒绝恢复并保留任务状态以供核查",
-            });
-          }
+        // Keep the global lock order run -> chapter. Query by run id first so
+        // orphaned or mismatched reservations are detected, never silently left.
+        if (run.type === "canon_extraction") {
+          const [reservedChapter] = await tx.select().from(chapters)
+            .where(eq(chapters.reservationRunId, run.id))
+            .for("update");
 
-          await tx.update(chapters).set({
-            status: reservedChapter.reservationPreviousStatus ?? "draft",
-            reservationRunId: null,
-            reservationWorkerId: null,
-            reservationFencingToken: null,
-            reservedChapterVersion: null,
-            reservationExpiresAt: null,
-            reservationPreviousStatus: null,
-          }).where(and(
-            eq(chapters.id, reservedChapter.id),
-            eq(chapters.reservationRunId, run.id),
-            eq(chapters.reservationWorkerId, run.workerId),
-            or(eq(chapters.reservationFencingToken, run.fencingToken), isNull(chapters.reservationFencingToken)),
-            reservedChapter.reservedChapterVersion === null
-              ? isNull(chapters.reservedChapterVersion)
-              : eq(chapters.reservedChapterVersion, reservedChapter.reservedChapterVersion)
-          ));
+          if (reservedChapter) {
+            const reservationOwnedByExpiredWorker = Boolean(run.workerId) &&
+              reservedChapter.reservationWorkerId === run.workerId &&
+              (reservedChapter.reservationFencingToken === null ||
+                reservedChapter.reservationFencingToken === run.fencingToken);
+            if (!reservationOwnedByExpiredWorker) {
+              throw new TRPCError({
+                code: "CONFLICT",
+                message: "章节预留已属于其他 worker generation，拒绝恢复并保留任务状态以供核查",
+              });
+            }
 
-          const [stillReserved] = await tx.select({
-            id: chapters.id,
-          }).from(chapters).where(and(
-            eq(chapters.id, reservedChapter.id),
-            eq(chapters.reservationRunId, run.id)
-          ));
-          if (stillReserved) {
-            throw new TRPCError({
-              code: "CONFLICT",
-              message: "章节预留未能安全释放，过期恢复事务已回滚",
-            });
+            await tx.update(chapters).set({
+              status: reservedChapter.reservationPreviousStatus ?? "draft",
+              reservationRunId: null,
+              reservationWorkerId: null,
+              reservationFencingToken: null,
+              reservedChapterVersion: null,
+              reservationExpiresAt: null,
+              reservationPreviousStatus: null,
+            }).where(and(
+              eq(chapters.id, reservedChapter.id),
+              eq(chapters.reservationRunId, run.id),
+              eq(chapters.reservationWorkerId, run.workerId!),
+              or(eq(chapters.reservationFencingToken, run.fencingToken), isNull(chapters.reservationFencingToken)),
+              reservedChapter.reservedChapterVersion === null
+                ? isNull(chapters.reservedChapterVersion)
+                : eq(chapters.reservedChapterVersion, reservedChapter.reservedChapterVersion)
+            ));
+
+            const [stillReserved] = await tx.select({ id: chapters.id }).from(chapters).where(and(
+              eq(chapters.id, reservedChapter.id),
+              eq(chapters.reservationRunId, run.id)
+            ));
+            if (stillReserved) {
+              throw new TRPCError({
+                code: "CONFLICT",
+                message: "章节预留未能安全释放，过期恢复事务已回滚",
+              });
+            }
           }
         }
-      }
 
-      await tx.update(workflowRuns).set({
-        status: "failed",
-        currentStep: "执行进程中断",
-        summary: "检测到执行租约过期，任务未自动重放以避免重复写入；请检查任务产物后人工重试",
-        error: "执行进程已退出或心跳超时。系统已安全终止该运行记录。",
-        workerId: null,
-        leaseExpiresAt: null,
-        fencingToken: sql`${workflowRuns.fencingToken} + 1`,
-      }).where(and(
-        eq(workflowRuns.id, run.id),
-        eq(workflowRuns.status, "running"),
-        eq(workflowRuns.fencingToken, run.fencingToken),
-        or(isNull(workflowRuns.leaseExpiresAt), lt(workflowRuns.leaseExpiresAt, now))
-      ));
+        await tx.update(workflowRuns).set({
+          status: "failed",
+          currentStep: "执行进程中断",
+          summary: "检测到执行租约过期，任务未自动重放以避免重复写入；请检查任务产物后人工重试",
+          error: "执行进程已退出或心跳超时。系统已安全终止该运行记录。",
+          workerId: null,
+          leaseExpiresAt: null,
+          fencingToken: sql`${workflowRuns.fencingToken} + 1`,
+        }).where(and(
+          eq(workflowRuns.id, run.id),
+          eq(workflowRuns.status, "running"),
+          eq(workflowRuns.fencingToken, run.fencingToken),
+          or(isNull(workflowRuns.leaseExpiresAt), lt(workflowRuns.leaseExpiresAt, now))
+        ));
 
-      const [recoveredRun] = await tx.select({
-        id: workflowRuns.id,
-      }).from(workflowRuns).where(and(
-        eq(workflowRuns.id, run.id),
-        eq(workflowRuns.status, "failed"),
-        eq(workflowRuns.fencingToken, run.fencingToken + 1),
-        isNull(workflowRuns.workerId),
-        isNull(workflowRuns.leaseExpiresAt)
-      ));
-      if (!recoveredRun) {
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: "过期任务状态迁移未能确认，恢复事务已回滚",
+        const [recoveredRun] = await tx.select({ id: workflowRuns.id }).from(workflowRuns).where(and(
+          eq(workflowRuns.id, run.id),
+          eq(workflowRuns.status, "failed"),
+          eq(workflowRuns.fencingToken, run.fencingToken + 1),
+          isNull(workflowRuns.workerId),
+          isNull(workflowRuns.leaseExpiresAt)
+        ));
+        if (!recoveredRun) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "过期任务状态迁移未能确认，恢复事务已回滚",
+          });
+        }
+        return true;
+      });
+      if (recovered) recoveredCount += 1;
+    } catch (error) {
+      if (error instanceof TRPCError && error.code === "CONFLICT") {
+        skippedCount += 1;
+        log.warn("workflow recovery skipped a conflicting run", {
+          runId: candidate.id,
+          error: error.message,
         });
+        continue;
       }
-      recoveredCount += 1;
+      throw error;
     }
-    return recoveredCount;
+  }
+
+  log.info("workflow recovery scan completed", {
+    recoveredAt: now.toISOString(),
+    recoveredCount,
+    skippedCount,
   });
-  log.info("workflow recovery scan completed", { recoveredAt: now.toISOString(), recoveredCount: result });
-  return result;
+  return recoveredCount;
 }
 
 
