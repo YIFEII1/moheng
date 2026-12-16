@@ -72,8 +72,9 @@ export const researchFindings = mysqlTable("research_findings", {
   confidence: varchar("confidence", { length: 40 }).notNull(),
   sampleSize: int("sampleSize").default(1).notNull(),
   reviewStatus: mysqlEnum("reviewStatus", ["pending", "confirmed", "rejected"]).default("pending").notNull(),
+  workflowRunId: optionalEntityId("workflowRunId"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => ({ researchIdx: index("finding_research_idx").on(t.researchId), ownerResearchCreatedIdx: index("finding_owner_research_created_idx").on(t.userId, t.researchId, t.createdAt) }));
+}, (t) => ({ researchIdx: index("finding_research_idx").on(t.researchId), workflowRunIdx: index("finding_workflow_run_idx").on(t.workflowRunId), ownerResearchCreatedIdx: index("finding_owner_research_created_idx").on(t.userId, t.researchId, t.createdAt) }));
 
 export const learningBriefs = mysqlTable("learning_briefs", {
   id: primaryId(),
@@ -84,8 +85,9 @@ export const learningBriefs = mysqlTable("learning_briefs", {
   principles: longtext("principles").notNull(),
   avoidances: longtext("avoidances").notNull(),
   status: mysqlEnum("status", ["draft", "confirmed"]).default("confirmed").notNull(),
+  workflowRunId: optionalEntityId("workflowRunId"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => ({ researchIdx: index("brief_research_idx").on(t.researchId), ownerResearchCreatedIdx: index("brief_owner_research_created_idx").on(t.userId, t.researchId, t.createdAt) }));
+}, (t) => ({ researchIdx: index("brief_research_idx").on(t.researchId), workflowRunIdx: index("brief_workflow_run_idx").on(t.workflowRunId), ownerResearchCreatedIdx: index("brief_owner_research_created_idx").on(t.userId, t.researchId, t.createdAt) }));
 
 export const novels = mysqlTable("novels", {
   id: primaryId(),
@@ -119,8 +121,9 @@ export const characters = mysqlTable("characters", {
   knowledge: longtext("knowledge").notNull(),
   state: longtext("state").notNull(),
   status: mysqlEnum("status", ["candidate", "confirmed"]).default("confirmed").notNull(),
+  workflowRunId: optionalEntityId("workflowRunId"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => ({ novelIdx: index("character_novel_idx").on(t.novelId) }));
+}, (t) => ({ novelIdx: index("character_novel_idx").on(t.novelId), workflowRunIdx: index("character_workflow_run_idx").on(t.workflowRunId) }));
 
 export const worldRules = mysqlTable("world_rules", {
   id: primaryId(),
@@ -130,8 +133,9 @@ export const worldRules = mysqlTable("world_rules", {
   category: varchar("category", { length: 100 }).notNull(),
   content: text("content").notNull(),
   status: mysqlEnum("status", ["candidate", "confirmed"]).default("confirmed").notNull(),
+  workflowRunId: optionalEntityId("workflowRunId"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => ({ novelIdx: index("rule_novel_idx").on(t.novelId) }));
+}, (t) => ({ novelIdx: index("rule_novel_idx").on(t.novelId), workflowRunIdx: index("rule_workflow_run_idx").on(t.workflowRunId) }));
 
 export const chapters = mysqlTable("chapters", {
   id: primaryId(),
@@ -241,12 +245,13 @@ export const plotEvents = mysqlTable("plot_events", {
   novelId: entityId("novelId"),
   chapterId: optionalEntityId("chapterId"),
   userId: ownerId(),
+  workflowRunId: optionalEntityId("workflowRunId"),
   title: varchar("title", { length: 200 }).notNull(),
   storyTime: varchar("storyTime", { length: 160 }).notNull(),
   cause: text("cause").notNull(),
   outcome: text("outcome").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => ({ novelIdx: index("event_novel_idx").on(t.novelId), ownerNovelIdIdx: index("event_owner_novel_id_idx").on(t.userId, t.novelId, t.id) }));
+}, (t) => ({ novelIdx: index("event_novel_idx").on(t.novelId), workflowRunIdx: index("event_workflow_run_idx").on(t.workflowRunId), ownerNovelIdIdx: index("event_owner_novel_id_idx").on(t.userId, t.novelId, t.id) }));
 
 export const visualAssets = mysqlTable("visual_assets", {
   id: primaryId(),
