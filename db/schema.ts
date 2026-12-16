@@ -198,7 +198,8 @@ export const canonChanges = mysqlTable("canon_changes", {
   status: mysqlEnum("status", ["pending", "approved", "rejected"]).default("pending").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   reviewedAt: timestamp("reviewedAt"),
-}, (t) => ({ novelIdx: index("change_novel_idx").on(t.novelId), chapterIdx: index("change_chapter_idx").on(t.chapterId), ownerNovelCreatedIdx: index("change_owner_novel_created_idx").on(t.userId, t.novelId, t.createdAt), ownerStatusCreatedIdx: index("change_owner_status_created_idx").on(t.userId, t.status, t.createdAt) }));
+  workflowRunId: optionalEntityId("workflowRunId"),
+}, (t) => ({ novelIdx: index("change_novel_idx").on(t.novelId), chapterIdx: index("change_chapter_idx").on(t.chapterId), workflowRunIdx: index("change_workflow_run_idx").on(t.workflowRunId), ownerNovelCreatedIdx: index("change_owner_novel_created_idx").on(t.userId, t.novelId, t.createdAt), ownerStatusCreatedIdx: index("change_owner_status_created_idx").on(t.userId, t.status, t.createdAt) }));
 
 export const canonFacts = mysqlTable("canon_facts", {
   id: primaryId(),
