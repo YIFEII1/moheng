@@ -726,18 +726,22 @@ export const chapterRouter = createRouter({
                 null,
             }))
           );
+          const hasPendingChanges = result.changes.length > 0;
           await tx.update(workflowRuns).set({
-            status: "waiting_approval",
-            currentStep: "等待作者审批正史变更",
+            status: hasPendingChanges ? "waiting_approval" : "succeeded",
+            currentStep: hasPendingChanges ? "等待作者审批正史变更" : "已完成",
             progress: 100,
-            summary: `提取 ${result.changes.length} 条正史变更，等待作者逐项审批`,
+            summary: hasPendingChanges
+              ? `提取 ${result.changes.length} 条正史变更，等待作者逐项审批`
+              : "本次正史提取未产生待审批变更，任务已完成",
+            error: null,
             workerId: null,
             leaseExpiresAt: null,
           }).where(and(
             eq(workflowRuns.id, runId),
             eq(workflowRuns.status, "running"),
             eq(workflowRuns.workerId, workerId),
-              eq(workflowRuns.fencingToken, fencingToken),
+            eq(workflowRuns.fencingToken, fencingToken),
           ));
         });
         stopRunHeartbeat(runId, workerId, fencingToken);
@@ -1027,21 +1031,7 @@ export const chapterRouter = createRouter({
               eq(chapters.version, chapter.version)
             )
           );
-        await tx.update(workflowRuns).set({
-          status: "succeeded",
-          currentStep: "已完成",
-          progress: 100,
-          summary: "作者已批准章节正文及其正史审查结果",
-          error: null,
-          workerId: null,
-          leaseExpiresAt: null,
-        }).where(and(
-          eq(workflowRuns.novelId, chapter.novelId),
-          eq(workflowRuns.userId, ctx.user.id),
-          eq(workflowRuns.type, "canon_extraction"),
-          eq(workflowRuns.title, `审查第 ${chapter.number} 章正史`),
-          eq(workflowRuns.status, "waiting_approval")
-        ));
+
       });
       return { ok: true };
     }),
