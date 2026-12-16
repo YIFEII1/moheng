@@ -472,7 +472,7 @@ export const novelRouter = createRouter({
 
         const [brief] = novel.learningBriefId
           ? await tx
-              .select({ id: learningBriefs.id, status: learningBriefs.status })
+              .select({ id: learningBriefs.id, status: learningBriefs.status, workflowRunId: learningBriefs.workflowRunId })
               .from(learningBriefs)
               .where(and(
                 eq(learningBriefs.id, novel.learningBriefId),
@@ -547,6 +547,7 @@ export const novelRouter = createRouter({
           ...ownedArtifactRuns.map(row => row.workflowRunId),
           ...ownedRuleRuns.map(row => row.workflowRunId),
           ...ownedVersionRuns.map(row => row.workflowRunId),
+          ...(brief?.workflowRunId !== null && brief?.workflowRunId !== undefined ? [brief.workflowRunId] : []),
         ].filter((id): id is number => id !== null))];
 
         if (novel.researchId) {
