@@ -236,6 +236,7 @@ export const novelRouter = createRouter({
               ...character,
               novelId: novel.id,
               userId: ctx.user.id,
+              workflowRunId: runId,
               status: "candidate" as const,
             }))
           );
@@ -244,6 +245,7 @@ export const novelRouter = createRouter({
               ...rule,
               novelId: novel.id,
               userId: ctx.user.id,
+              workflowRunId: runId,
               status: "candidate" as const,
             }))
           );
@@ -253,6 +255,7 @@ export const novelRouter = createRouter({
               novelId: novel.id,
               chapterId: null,
               userId: ctx.user.id,
+              workflowRunId: runId,
             }))
           );
           await tx.update(workflowRuns).set({
@@ -386,6 +389,7 @@ export const novelRouter = createRouter({
               content: "",
               plan: chapter.plan,
               changeNote: "AI 完整章节规划候选，等待总审批",
+              workflowRunId: runId,
             });
           }
           await tx.update(workflowRuns).set({
@@ -537,23 +541,69 @@ export const novelRouter = createRouter({
             eq(novels.userId, ctx.user.id),
             eq(novels.status, "planning")
           ));
-        await tx.update(workflowRuns).set({
-          status: "succeeded",
-          currentStep: "已完成",
-          progress: 100,
-          summary: "作者已批准研究简报与整套档案，AI 候选正文生产已解锁",
-          error: null,
-          workerId: null,
-          leaseExpiresAt: null,
-        }).where(and(
-          eq(workflowRuns.novelId, novel.id),
-          eq(workflowRuns.userId, ctx.user.id),
-          inArray(workflowRuns.type, [
-            "full_story_blueprint",
-            "chapter_blueprint",
-          ]),
-          eq(workflowRuns.status, "waiting_approval")
-        ));
+        const chapterIds = chapterRows.map(chapter => chapter.id);
+        const ownedArtifactRuns = await tx.select({ workflowRunId: characters.workflowRunId })
+          .from(characters)
+          .where(and(eq(characters.novelId, novel.id), eq(characters.userId, ctx.user.id), isNotNull(characters.workflowRunId)));
+        const ownedRuleRuns = await tx.select({ workflowRunId: worldRules.workflowRunId })
+          .from(worldRules)
+          .where(and(eq(worldRules.novelId, novel.id), eq(worldRules.userId, ctx.user.id), isNotNull(worldRules.workflowRunId)));
+        const ownedVersionRuns = chapterIds.length
+          ? await tx.select({ workflowRunId: chapterVersions.workflowRunId })
+              .from(chapterVersions)
+              .where(and(inArray(chapterVersions.chapterId, chapterIds), isNotNull(chapterVersions.workflowRunId)))
+          : [];
+        const artifactRunIds = [...new Set([
+          ...ownedArtifactRuns.map(row => row.workflowRunId),
+          ...ownedRuleRuns.map(row => row.workflowRunId),
+          ...ownedVersionRuns.map(row => row.workflowRunId),
+        ].filter((id): id is number => id !== null))];
+
+        if (novel.researchId) {
+          const pendingResearchFindings = await tx.select({ workflowRunId: researchFindings.workflowRunId })
+            .from(researchFindings)
+            .where(and(
+              eq(researchFindings.researchId, novel.researchId),
+              eq(researchFindings.userId, ctx.user.id),
+              eq(researchFindings.reviewStatus, "pending"),
+              isNotNull(researchFindings.workflowRunId)
+            ));
+          await tx.update(researchFindings).set({ reviewStatus: "confirmed" })
+            .where(and(
+              eq(researchFindings.researchId, novel.researchId),
+              eq(researchFindings.userId, ctx.user.id),
+              eq(researchFindings.reviewStatus, "pending")
+            ));
+          const researchRunIds = [...new Set(pendingResearchFindings.map(row => row.workflowRunId).filter((id): id is number => id !== null))];
+          for (const researchRunId of researchRunIds) {
+            const stillPending = await tx.select({ id: researchFindings.id })
+              .from(researchFindings)
+              .where(and(
+                eq(researchFindings.workflowRunId, researchRunId),
+                eq(researchFindings.userId, ctx.user.id),
+                eq(researchFindings.reviewStatus, "pending")
+              ));
+            if (!stillPending.length) artifactRunIds.push(researchRunId);
+          }
+        }
+
+        const completedRunIds = [...new Set(artifactRunIds)];
+        if (completedRunIds.length) {
+          await tx.update(workflowRuns).set({
+            status: "succeeded",
+            currentStep: "已完成",
+            progress: 100,
+            summary: "作者已批准本任务生成的小说档案与章节合同",
+            error: null,
+            workerId: null,
+            leaseExpiresAt: null,
+          }).where(and(
+            inArray(workflowRuns.id, completedRunIds),
+            eq(workflowRuns.userId, ctx.user.id),
+            inArray(workflowRuns.type, ["full_story_blueprint", "chapter_blueprint", "idea_research", "research_analysis"]),
+            eq(workflowRuns.status, "waiting_approval")
+          ));
+        }
         return { ok: true, alreadyApproved: false };
       });
       return result;
@@ -627,20 +677,22 @@ export const novelRouter = createRouter({
             eq(workflowRuns.workerId, workerId),
               eq(workflowRuns.fencingToken, fencingToken),
           ));
-          await tx.update(workflowRuns).set({
-            status: "succeeded",
-            currentStep: "已完成",
-            progress: 100,
-            summary: "作者已采用研究简报创建原创小说项目",
-            error: null,
-            workerId: null,
-            leaseExpiresAt: null,
-          }).where(and(
-            eq(workflowRuns.researchId, brief.researchId),
-            eq(workflowRuns.userId, ctx.user.id),
-            eq(workflowRuns.type, "idea_research"),
-            eq(workflowRuns.status, "waiting_approval")
-          ));
+          if (brief.workflowRunId !== null) {
+            await tx.update(workflowRuns).set({
+              status: "succeeded",
+              currentStep: "已完成",
+              progress: 100,
+              summary: "作者已采用本次研究简报创建原创小说项目",
+              error: null,
+              workerId: null,
+              leaseExpiresAt: null,
+            }).where(and(
+              eq(workflowRuns.id, brief.workflowRunId),
+              eq(workflowRuns.userId, ctx.user.id),
+              eq(workflowRuns.type, "idea_research"),
+              eq(workflowRuns.status, "waiting_approval")
+            ));
+          }
           return novel;
         });
         stopRunHeartbeat(runId, workerId, fencingToken);
@@ -780,6 +832,7 @@ export const novelRouter = createRouter({
               ...c,
               novelId: input.novelId,
               userId: ctx.user.id,
+              workflowRunId: runId,
               status: "candidate" as const,
             }))
           );
@@ -788,6 +841,7 @@ export const novelRouter = createRouter({
               ...r,
               novelId: input.novelId,
               userId: ctx.user.id,
+              workflowRunId: runId,
               status: "candidate" as const,
             }))
           );
