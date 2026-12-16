@@ -431,7 +431,7 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
       [firstRunId, secondRunId],
     );
 
-    const [insert] = await pool.execute<ResultSetHeader>(
+    await pool.execute<ResultSetHeader>(
       "INSERT INTO canon_changes (novelId, chapterId, userId, baseVersion, kind, title, content, risk, status, workflowRunId, createdAt) VALUES " +
         "(1, 987659, 1, 1, 'fact', 'run A change 1', 'content', 'low', 'pending', ?, UTC_TIMESTAMP()), " +
         "(1, 987659, 1, 1, 'fact', 'run A change 2', 'content', 'low', 'pending', ?, UTC_TIMESTAMP()), " +
