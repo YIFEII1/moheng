@@ -411,3 +411,10 @@
 - 章节预留释放后重新查询确认 reservationRunId 已清空；run 更新后重新查询确认 status=failed、workerId/leaseExpiresAt 为空且 fencingToken 精确递增 1。任何后置条件不成立都会回滚整个恢复事务。
 - `api/workflow-fencing.integration.test.ts` 改为直接导入并调用生产 `recoverExpiredRuns()`，不再只复刻 SQL 协议；增加 fencing generation 不匹配时事务回滚的 MySQL 场景。
 - 验证状态：等待 GitHub Actions 执行 MySQL、ESLint、TypeScript、Vitest 和 build；尚不能标记 SAFE-004 / TEST-001 完成。
+
+### SAFE-004 / TEST-001 — 恢复器批次隔离与接管竞态（2026-12-16）
+- 修正 `recoverExpiredRuns()` 的事务粒度：候选 run 先做轻量扫描，再逐个开启独立事务；每个事务内重新按 runId、running 状态和过期 lease 条件执行 `SELECT ... FOR UPDATE`，避免候选扫描后被续租/接管的任务遭误恢复。
+- 单条 Canon reservation generation 冲突仅回滚该 run 的事务，记录冲突日志并继续处理其他候选；非冲突数据库异常仍向上抛出。返回值只统计实际恢复成功的 run 数。
+- Canon 恢复现在无论 run.workerId 是否为空都会先按 reservationRunId 查找章节预留；若仍存在 reservation 但 worker/token 无法证明归属，则跳过并保留现场，避免孤儿 reservation 被静默遗留。
+- 新增 MySQL 双连接集成测试：一条冲突的 Canon reservation 不阻止同批其他过期 run 恢复；恢复器等待 run 行锁期间若新 worker 更新 token 并续租，恢复器重新校验后必须跳过该 run。
+- 验证状态：代码已推送到分支，等待 GitHub Actions 对 MySQL migration、ESLint、TypeScript、Vitest 和生产构建执行验证；本轮尚未取得 CI 结果。SAFE-004 / TEST-001 继续保持 IN_PROGRESS。
