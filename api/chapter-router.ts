@@ -133,6 +133,7 @@ export const chapterRouter = createRouter({
           await tx.insert(chapterVersions).values({
             chapterId: current.id,
             userId: ctx.user.id,
+            workflowRunId: runId,
             version,
             title: current.title,
             summary: result.summary,
@@ -217,6 +218,16 @@ export const chapterRouter = createRouter({
               "章节已更新到版本 " + chapter.version + "，你的编辑基于版本 " + input.expectedVersion + "。请刷新并合并修改后再保存。",
           });
 
+        const [sourceVersion] = await tx
+          .select({ workflowRunId: chapterVersions.workflowRunId })
+          .from(chapterVersions)
+          .where(and(
+            eq(chapterVersions.chapterId, chapter.id),
+            eq(chapterVersions.userId, ctx.user.id),
+            eq(chapterVersions.version, chapter.version)
+          ))
+          .limit(1);
+
         const version = chapter.version + 1;
         await tx
           .update(chapters)
@@ -242,21 +253,22 @@ export const chapterRouter = createRouter({
             chapterStatus: values.content.trim() ? "draft" : "planned",
             changeNote,
           });
-        await tx.update(workflowRuns).set({
-          status: "succeeded",
-          currentStep: "已完成",
-          progress: 100,
-          summary: "作者已保存并确认章节合同",
-          error: null,
-          workerId: null,
-          leaseExpiresAt: null,
-        }).where(and(
-          eq(workflowRuns.novelId, chapter.novelId),
-          eq(workflowRuns.userId, ctx.user.id),
-          eq(workflowRuns.type, "chapter_plan"),
-          eq(workflowRuns.title, `规划第 ${chapter.number} 章`),
-          eq(workflowRuns.status, "waiting_approval")
-        ));
+        if (sourceVersion?.workflowRunId !== null && sourceVersion?.workflowRunId !== undefined) {
+          await tx.update(workflowRuns).set({
+            status: "succeeded",
+            currentStep: "已完成",
+            progress: 100,
+            summary: "作者已保存并确认本次生成的章节合同",
+            error: null,
+            workerId: null,
+            leaseExpiresAt: null,
+          }).where(and(
+            eq(workflowRuns.id, sourceVersion.workflowRunId),
+            eq(workflowRuns.userId, ctx.user.id),
+            eq(workflowRuns.type, "chapter_plan"),
+            eq(workflowRuns.status, "waiting_approval")
+          ));
+        }
         return version;
       });
       return { version: nextVersion };
@@ -344,6 +356,7 @@ export const chapterRouter = createRouter({
             .values({
               chapterId: chapter.id,
               userId: ctx.user.id,
+              workflowRunId: runId,
               baseVersion: chapter.version,
               content,
             })
@@ -468,29 +481,31 @@ export const chapterRouter = createRouter({
               changeNote: "接受 AI 候选正文",
             });
         }
-        const pendingCandidates = await tx.select({ id: draftCandidates.id })
-          .from(draftCandidates)
-          .where(and(
-            eq(draftCandidates.chapterId, chapter.id),
-            eq(draftCandidates.userId, ctx.user.id),
-            eq(draftCandidates.status, "pending")
-          ));
-        if (!pendingCandidates.length) {
-          await tx.update(workflowRuns).set({
-            status: "succeeded",
-            currentStep: "已完成",
-            progress: 100,
-            summary: "该章节生成的候选正文已全部由作者处理",
-            error: null,
-            workerId: null,
-            leaseExpiresAt: null,
-          }).where(and(
-            eq(workflowRuns.novelId, chapter.novelId),
-            eq(workflowRuns.userId, ctx.user.id),
-            eq(workflowRuns.type, "chapter_draft"),
-            eq(workflowRuns.title, `起草第 ${chapter.number} 章`),
-            eq(workflowRuns.status, "waiting_approval")
-          ));
+        if (draft.workflowRunId !== null) {
+          const pendingForRun = await tx
+            .select({ id: draftCandidates.id })
+            .from(draftCandidates)
+            .where(and(
+              eq(draftCandidates.workflowRunId, draft.workflowRunId),
+              eq(draftCandidates.userId, ctx.user.id),
+              eq(draftCandidates.status, "pending")
+            ));
+          if (!pendingForRun.length) {
+            await tx.update(workflowRuns).set({
+              status: "succeeded",
+              currentStep: "已完成",
+              progress: 100,
+              summary: "本次生成的候选正文已全部由作者处理",
+              error: null,
+              workerId: null,
+              leaseExpiresAt: null,
+            }).where(and(
+              eq(workflowRuns.id, draft.workflowRunId),
+              eq(workflowRuns.userId, ctx.user.id),
+              eq(workflowRuns.type, "chapter_draft"),
+              eq(workflowRuns.status, "waiting_approval")
+            ));
+          }
         }
       });
       return { ok: true };
