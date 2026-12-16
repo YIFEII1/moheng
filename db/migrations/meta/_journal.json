@@ -64,6 +64,13 @@
       "when": 1797552000000,
       "tag": "0008_plan_draft_workflow_ownership",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1797555600000,
+      "tag": "0009_novel_research_workflow_ownership",
+      "breakpoints": true
     }
   ]
 }
