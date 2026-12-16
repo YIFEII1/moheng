@@ -440,3 +440,12 @@
 
 - CI 验证结果：Run `49729816765` 对应提交 `3f621b3fea54d5e84ac0507dbbb7da1c5d3c8b15`，MySQL migration（含 0007）、ESLint、TypeScript、Vitest、production build 全部成功。
 - 后续静态复核又发现两个相邻边界：Canon 提取返回 0 条变更时仍进入 waiting_approval，且章节正文最终批准路径曾再次按标题批量结束所有同名 Canon run。已修正为 0 条变更直接 succeeded，并移除章节正文批准路径对 Canon workflow 的重复/批量完成；Canon workflow 只由其所属变更全部处理完毕时结束。该补丁提交 `1399051`，等待新 CI 验证。
+
+### SAFE-004 / TEST-001 — 章节合同与候选正文的 workflow 归属（2026-12-16）
+- 在 Canon 修复后继续静态审查，发现章节合同保存与候选正文处理仍按章节标题批量结束同名 waiting_approval runs；重复生成时存在跨任务误完成风险。
+- `chapter_versions`、`draft_candidates` 新增可空 `workflowRunId` 和对应索引；新增幂等迁移 `0008_plan_draft_workflow_ownership.sql` 并登记 Drizzle journal。历史数据保持 NULL，不推测旧记录归属。
+- 章节合同生成时把 runId 写入对应版本快照；作者保存时只根据当前章节版本快照的 workflowRunId 完成该条 chapter_plan run。
+- 候选正文生成时把 runId 写入 draftCandidates；接受/拒绝候选后仅统计该 runId 的待处理候选，并只完成对应 chapter_draft run。移除按章节标题批量完成所有同名任务的逻辑。
+- 新增 MySQL 集成测试覆盖两个 run 的章节合同版本/候选正文关联及候选处理隔离；测试等待新 CI 执行。
+- 本轮代码提交：`2b2e817`（schema）、`89588fe`（0008 migration）、`242e18b`（journal）、`d4b698d`（路由归属接入）、`0a74fa5`（集成测试）。SAFE-004 / TEST-001 仍为 IN_PROGRESS。
+- 前序 Canon 精确归属和空结果修复 CI：Run `49730068884`，提交 `056e1b2d5a3df733bea0091e1ac699358114689f`，MySQL migration、ESLint、TypeScript、Vitest、production build 全部成功；本节新增 0008 尚未纳入该次 CI。
