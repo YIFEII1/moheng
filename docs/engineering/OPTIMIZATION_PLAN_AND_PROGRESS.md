@@ -437,3 +437,6 @@
 - Canon 提取写入每条变更时保存当前 runId；`reviewCanon` 分开核对章节级待审数量与 run 级待审数量：章节状态仍按整章待审情况决定；工作流只在其自身 runId 下无 pending 变更时，按精确 runId 更新为 succeeded。旧记录 workflowRunId=NULL 不触发任何批量任务完成。
 - 增加 MySQL 集成测试：两个独立提取 run 共享同一章节时，处理完 run A 的全部变更只能完成 run A，run B 必须继续保持 waiting_approval。
 - 本轮代码已推送，等待新 CI 对 0007 migration、ESLint、TypeScript、Vitest 和 production build 验证。SAFE-004 / TEST-001 仍为 IN_PROGRESS；本测试验证数据库归属隔离，不等同于调用 tRPC reviewCanon 路由的完整端到端并发测试。
+
+- CI 验证结果：Run `49729816765` 对应提交 `3f621b3fea54d5e84ac0507dbbb7da1c5d3c8b15`，MySQL migration（含 0007）、ESLint、TypeScript、Vitest、production build 全部成功。
+- 后续静态复核又发现两个相邻边界：Canon 提取返回 0 条变更时仍进入 waiting_approval，且章节正文最终批准路径曾再次按标题批量结束所有同名 Canon run。已修正为 0 条变更直接 succeeded，并移除章节正文批准路径对 Canon workflow 的重复/批量完成；Canon workflow 只由其所属变更全部处理完毕时结束。该补丁提交 `1399051`，等待新 CI 验证。
