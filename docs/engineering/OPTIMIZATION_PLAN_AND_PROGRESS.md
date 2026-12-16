@@ -393,8 +393,7 @@
 - 验证状态：等待本次 GitHub Actions MySQL、Vitest、TypeScript、build 执行；当前未在本地运行。
 
 
-### SAFE-004 — 取消事务结果校验与原子回滚（2026-12-16）
-- 将取消任务事务逻辑从 system router 提取为可独立测试的 `cancelWorkflowRun(runId, userId)`，路由只负责认证上下文和参数转发。
-- Canon extraction 取消时，按 run → chapter 顺序锁定并释放匹配 worker/token 的 reservation；释放后在同一事务内复查 reservation 是否仍存在。若仍存在则抛出 CONFLICT，事务回滚，不允许 run 单独进入 canceled。
-- run 状态/token 更新后，在同一事务内复查 canceled、workerId=NULL、leaseExpiresAt=NULL、fencingToken=旧值+1。若 guarded update 未生效则回滚并返回 CONFLICT，避免 API 静默报告成功。
-- 本次增加事务后置条件验证；后续需补 helper 级单元测试和 MySQL 函数级集成测试。当前尚未执行 CI。
+### SAFE-004 — 取消事务 helper 单元测试（2026-12-16）
+- 新增 `cancelWorkflowRun` 单元测试，覆盖 Canon reservation 正常释放并核验 token 递增、reservation 释放失败时阻止 run 取消、用户/任务不存在、run 状态迁移后置条件不成立、终态任务拒绝取消。
+- 测试通过事务 mock 验证函数级分支与回滚路径；真实锁竞争仍由 MySQL integration suite 覆盖，不能替代 MySQL 数据库集成测试。
+- 等待 CI 执行。
