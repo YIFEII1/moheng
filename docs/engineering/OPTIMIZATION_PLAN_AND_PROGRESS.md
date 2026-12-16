@@ -429,3 +429,11 @@
 - 额外数据完整性保护：`chapters.reservationRunId` 目前只有普通索引而非唯一约束。恢复器现对同一 run 关联多条章节 reservation 的异常状态 fail-closed，单条 run 事务回滚并记录冲突，不再只释放查询结果中的第一条 reservation。提交 `4af8769`。
 
 - 新增 MySQL 集成测试覆盖同一 Canon run 被异常关联到两条章节 reservation 的情况：恢复器必须保留 run 与两条 reservation，不得只清理第一条。测试提交 `687d912`；本轮代码变更汇总等待 CI 验证。
+
+### SAFE-004 / TEST-001 — Canon 审批任务归属隔离（2026-12-16）
+- CI 基线确认：Run `49729274111` 对应提交 `b6d4255b6ee49fe5d38991d3b9d10386900d88cf`，MySQL migration、ESLint、TypeScript、Vitest、production build 全部成功。
+- 发现审批完成条件存在跨任务误更新：`reviewCanon` 原先按 userId/novelId/type/title/status 批量完成同章节同标题的所有 `waiting_approval` Canon run；同一章节重复提取或保留历史待审任务时，审批一个批次可能提前结束另一个批次。
+- `canon_changes` 新增可空 `workflowRunId` 及普通索引，新增幂等迁移 `0007_canon_change_workflow_ownership.sql` 并登记 Drizzle journal。历史记录保持 NULL，不根据标题或时间猜测归属。
+- Canon 提取写入每条变更时保存当前 runId；`reviewCanon` 分开核对章节级待审数量与 run 级待审数量：章节状态仍按整章待审情况决定；工作流只在其自身 runId 下无 pending 变更时，按精确 runId 更新为 succeeded。旧记录 workflowRunId=NULL 不触发任何批量任务完成。
+- 增加 MySQL 集成测试：两个独立提取 run 共享同一章节时，处理完 run A 的全部变更只能完成 run A，run B 必须继续保持 waiting_approval。
+- 本轮代码已推送，等待新 CI 对 0007 migration、ESLint、TypeScript、Vitest 和 production build 验证。SAFE-004 / TEST-001 仍为 IN_PROGRESS；本测试验证数据库归属隔离，不等同于调用 tRPC reviewCanon 路由的完整端到端并发测试。
