@@ -352,3 +352,8 @@
 - 测试仅在 `RUN_DB_INTEGRATION_TESTS=1` 时启用，避免普通无数据库的本地 Vitest 误连外部数据库；CI 的 MySQL service 会显式启用。
 - 限制：本阶段测试直接验证数据库 CAS 条件，不等同于完整调用路由/恢复器事务；Canon 最终提交、审批并发、recoverExpiredRuns 真实集成测试仍待补。
 - 验证状态：等待新 CI run。测试尚未在当前执行环境单独运行。
+
+
+### TEST-001 — MySQL 集成测试类型兼容性修正（2026-12-16）
+- 测试连接池类型从 callback API 的 `mysql2` 类型入口调整为 Promise API 的 `mysql2/promise` 类型入口，与 `createPool` 返回类型保持一致。
+- 本次修正尚未经过 Actions TypeScript 编译；以新的 CI 结果为准。

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPool } from "mysql2/promise";
-import type { Pool, ResultSetHeader, RowDataPacket } from "mysql2";
+import type { Pool, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 const enabled = process.env.RUN_DB_INTEGRATION_TESTS === "1" && Boolean(process.env.DATABASE_URL);
 
