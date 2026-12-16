@@ -681,11 +681,31 @@ export const researchRouter = createRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const reference = await getDb().query.researchFindings.findFirst({
+        where: and(
+          eq(researchFindings.id, input.id),
+          eq(researchFindings.userId, ctx.user.id)
+        ),
+        columns: { id: true, workflowRunId: true },
+      });
+      if (!reference) throw new TRPCError({ code: "NOT_FOUND" });
+
       await getDb().transaction(async tx => {
+        // Serialize all finding reviews belonging to one workflow. The same
+        // workflow -> finding lock order is used by approveBlueprint.
+        if (reference.workflowRunId !== null) {
+          await tx.select({ id: workflowRuns.id })
+            .from(workflowRuns)
+            .where(and(
+              eq(workflowRuns.id, reference.workflowRunId),
+              eq(workflowRuns.userId, ctx.user.id)
+            ))
+            .for("update");
+        }
         const [finding] = await tx.select()
           .from(researchFindings)
           .where(and(
-            eq(researchFindings.id, input.id),
+            eq(researchFindings.id, reference.id),
             eq(researchFindings.userId, ctx.user.id)
           ))
           .for("update");
