@@ -16,6 +16,8 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
 
   afterAll(async () => {
     if (chapterIds.length) await pool.query(`DELETE FROM chapters WHERE id IN (${chapterIds.map(() => "?").join(",")})`, chapterIds);
+    if (runIds.length) await pool.query("DELETE FROM chapter_versions WHERE workflowRunId IN (" + runIds.map(() => "?").join(",") + ")", runIds);
+    if (runIds.length) await pool.query("DELETE FROM draft_candidates WHERE workflowRunId IN (" + runIds.map(() => "?").join(",") + ")", runIds);
     if (runIds.length) await pool.query("DELETE FROM canon_changes WHERE workflowRunId IN (" + runIds.map(() => "?").join(",") + ")", runIds);
     if (runIds.length) await pool.query(`DELETE FROM workflow_runs WHERE id IN (${runIds.map(() => "?").join(",")})`, runIds);
     await pool.end();
@@ -485,6 +487,53 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
     );
     expect(runRows[0].status).toBe("succeeded");
     expect(runRows[1].status).toBe("waiting_approval");
+  });
+
+  it("keeps chapter plan versions and draft candidates linked to their source runs", async () => {
+    const firstRunId = await createRun({ workerId: null, fencingToken: 71 });
+    const secondRunId = await createRun({ workerId: null, fencingToken: 72 });
+    await pool.execute(
+      "UPDATE workflow_runs SET status = 'waiting_approval' WHERE id IN (?, ?)",
+      [firstRunId, secondRunId],
+    );
+
+    await pool.execute(
+      "INSERT INTO chapter_versions (chapterId, userId, version, plan, content, changeNote, workflowRunId, createdAt) VALUES " +
+        "(987660, 1, 1, 'plan A', '', 'AI plan', ?, UTC_TIMESTAMP()), " +
+        "(987661, 1, 1, 'plan B', '', 'AI plan', ?, UTC_TIMESTAMP())",
+      [firstRunId, secondRunId],
+    );
+    const [planA] = await pool.execute<RowDataPacket[]>(
+      "SELECT workflowRunId FROM chapter_versions WHERE workflowRunId = ?",
+      [firstRunId],
+    );
+    const [planB] = await pool.execute<RowDataPacket[]>(
+      "SELECT workflowRunId FROM chapter_versions WHERE workflowRunId = ?",
+      [secondRunId],
+    );
+    expect(planA).toHaveLength(1);
+    expect(planB).toHaveLength(1);
+
+    await pool.execute(
+      "INSERT INTO draft_candidates (chapterId, userId, baseVersion, content, status, workflowRunId, createdAt) VALUES " +
+        "(987660, 1, 1, 'candidate A', 'pending', ?, UTC_TIMESTAMP()), " +
+        "(987661, 1, 1, 'candidate B', 'pending', ?, UTC_TIMESTAMP())",
+      [firstRunId, secondRunId],
+    );
+    await pool.execute(
+      "UPDATE draft_candidates SET status = 'accepted' WHERE workflowRunId = ? AND status = 'pending'",
+      [firstRunId],
+    );
+    const [firstPending] = await pool.execute<RowDataPacket[]>(
+      "SELECT id FROM draft_candidates WHERE workflowRunId = ? AND status = 'pending'",
+      [firstRunId],
+    );
+    const [secondPending] = await pool.execute<RowDataPacket[]>(
+      "SELECT id FROM draft_candidates WHERE workflowRunId = ? AND status = 'pending'",
+      [secondRunId],
+    );
+    expect(firstPending).toHaveLength(0);
+    expect(secondPending).toHaveLength(1);
   });
 
 });
