@@ -715,6 +715,7 @@ export const chapterRouter = createRouter({
               novelId: chapter.novelId,
               chapterId: chapter.id,
               userId: ctx.user.id,
+              workflowRunId: runId,
               baseVersion: version,
               kind: change.kind,
               title: change.title,
@@ -890,16 +891,15 @@ export const chapterRouter = createRouter({
                 outcome: change.content,
               });
         }
-        const remaining = await tx
+        const remainingForChapter = await tx
           .select({ id: canonChanges.id })
           .from(canonChanges)
-          .where(
-            and(
-              eq(canonChanges.chapterId, chapter.id),
-              eq(canonChanges.status, "pending")
-            )
-          );
-        if (!remaining.length) {
+          .where(and(
+            eq(canonChanges.chapterId, chapter.id),
+            eq(canonChanges.userId, ctx.user.id),
+            eq(canonChanges.status, "pending")
+          ));
+        if (!remainingForChapter.length) {
           await tx
             .update(chapters)
             .set({
@@ -908,27 +908,41 @@ export const chapterRouter = createRouter({
               status:
                 chapter.version === change.baseVersion ? "review" : "draft",
             })
-            .where(eq(chapters.id, chapter.id));
-          await tx.update(workflowRuns).set({
-            status: "succeeded",
-            currentStep: "已完成",
-            progress: 100,
-            summary: "本章正史候选变更已全部由作者复核",
-            error: null,
-            workerId: null,
-            leaseExpiresAt: null,
-          }).where(and(
-            eq(workflowRuns.novelId, chapter.novelId),
-            eq(workflowRuns.userId, ctx.user.id),
-            eq(workflowRuns.type, "canon_extraction"),
-            eq(workflowRuns.title, `审查第 ${chapter.number} 章正史`),
-            eq(workflowRuns.status, "waiting_approval")
-          ));
+            .where(and(
+              eq(chapters.id, chapter.id),
+              eq(chapters.userId, ctx.user.id),
+              eq(chapters.version, chapter.version)
+            ));
         }
-      });
-      return { ok: true };
-    }),
 
+        // A chapter may be extracted more than once. Complete only the exact
+        // workflow that produced this change, never every same-titled run.
+        if (change.workflowRunId !== null) {
+          const remainingForRun = await tx
+            .select({ id: canonChanges.id })
+            .from(canonChanges)
+            .where(and(
+              eq(canonChanges.workflowRunId, change.workflowRunId),
+              eq(canonChanges.userId, ctx.user.id),
+              eq(canonChanges.status, "pending")
+            ));
+          if (!remainingForRun.length) {
+            await tx.update(workflowRuns).set({
+              status: "succeeded",
+              currentStep: "已完成",
+              progress: 100,
+              summary: "本次正史提取产生的候选变更已全部由作者复核",
+              error: null,
+              workerId: null,
+              leaseExpiresAt: null,
+            }).where(and(
+              eq(workflowRuns.id, change.workflowRunId),
+              eq(workflowRuns.userId, ctx.user.id),
+              eq(workflowRuns.type, "canon_extraction"),
+              eq(workflowRuns.status, "waiting_approval")
+            ));
+          }
+        }
   approve: authedQuery
     .input(z.object({ chapterId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
