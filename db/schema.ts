@@ -171,8 +171,9 @@ export const chapterVersions = mysqlTable("chapter_versions", {
   wordTarget: int("wordTarget"),
   chapterStatus: varchar("chapterStatus", { length: 20 }),
   changeNote: varchar("changeNote", { length: 255 }).notNull(),
+  workflowRunId: optionalEntityId("workflowRunId"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => ({ chapterIdx: index("version_chapter_idx").on(t.chapterId), ownerChapterCreatedIdx: index("version_owner_chapter_created_idx").on(t.userId, t.chapterId, t.createdAt) }));
+}, (t) => ({ chapterIdx: index("version_chapter_idx").on(t.chapterId), workflowRunIdx: index("version_workflow_run_idx").on(t.workflowRunId), ownerChapterCreatedIdx: index("version_owner_chapter_created_idx").on(t.userId, t.chapterId, t.createdAt) }));
 
 export const draftCandidates = mysqlTable("draft_candidates", {
   id: primaryId(),
@@ -181,8 +182,9 @@ export const draftCandidates = mysqlTable("draft_candidates", {
   baseVersion: int("baseVersion").notNull(),
   content: longtext("content").notNull(),
   status: mysqlEnum("status", ["pending", "accepted", "rejected"]).default("pending").notNull(),
+  workflowRunId: optionalEntityId("workflowRunId"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => ({ chapterIdx: index("draft_chapter_idx").on(t.chapterId), ownerChapterCreatedIdx: index("draft_owner_chapter_created_idx").on(t.userId, t.chapterId, t.createdAt) }));
+}, (t) => ({ chapterIdx: index("draft_chapter_idx").on(t.chapterId), workflowRunIdx: index("draft_workflow_run_idx").on(t.workflowRunId), ownerChapterCreatedIdx: index("draft_owner_chapter_created_idx").on(t.userId, t.chapterId, t.createdAt) }));
 
 export const canonChanges = mysqlTable("canon_changes", {
   id: primaryId(),
