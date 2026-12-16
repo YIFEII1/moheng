@@ -1,10 +1,10 @@
-import { and, desc, eq, or, isNull, sql } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { Document, Packer, Paragraph, HeadingLevel } from "docx";
 import { z } from "zod";
 import { createRouter, authedQuery } from "./middleware";
 import { getDb } from "./queries/connection";
-import { canonChanges, chapters, learningBriefs, novels, researchFindings, researchProjects, researchSources, storedFiles, visualAssets, workflowRuns } from "../db/schema";
+import { canonChanges, learningBriefs, novels, researchFindings, researchProjects, researchSources, storedFiles, visualAssets, workflowRuns } from "../db/schema";
 import { cancelWorkflowRun, ownNovel, ownResearch } from "./studio-helpers";
 import { buildNovelContext } from "./novel-context";
 import { listModels } from "./ai/dashscope";

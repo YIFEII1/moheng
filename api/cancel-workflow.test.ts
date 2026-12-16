@@ -53,8 +53,7 @@ beforeEach(() => {
     const tx = {
       select: () => {
         const result = mocks.selectResults[mocks.selectCalls++] ?? [];
-        let builder: QueryBuilder;
-        builder = {
+        const builder: QueryBuilder = {
           from: () => builder,
           where: () => builder,
           for: () => builder,

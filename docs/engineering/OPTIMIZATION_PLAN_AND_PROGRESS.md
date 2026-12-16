@@ -397,3 +397,10 @@
 - 新增 `cancelWorkflowRun` 单元测试，覆盖 Canon reservation 正常释放并核验 token 递增、reservation 释放失败时阻止 run 取消、用户/任务不存在、run 状态迁移后置条件不成立、终态任务拒绝取消。
 - 测试通过事务 mock 验证函数级分支与回滚路径；真实锁竞争仍由 MySQL integration suite 覆盖，不能替代 MySQL 数据库集成测试。
 - 等待 CI 执行。
+
+
+### CI-001 — Run #11 lint 失败修复（2026-12-16）
+- Run：`49711749639`，提交 `3c5b78a36dd67c358cc5e0bd7205ec00e6b5abc8`。
+- 失败原因：ESLint 报告 `api/cancel-workflow.test.ts` 的 `builder` 可改为 const，以及 `api/system-router.ts` 中 `or`、`isNull`、`sql`、`chapters` 四个未使用导入；数据库迁移步骤已成功，lint 失败导致 TypeScript、Vitest、build 被跳过。
+- 修复：将 mock query builder 改为 const 初始化；删除 system router 中已随取消事务抽取而不再使用的导入。
+- 验证：修复已推送后仍须以新 CI 结果为准；Run #11 不计为测试通过。
