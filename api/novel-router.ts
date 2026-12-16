@@ -523,16 +523,6 @@ export const novelRouter = createRouter({
               eq(learningBriefs.userId, ctx.user.id),
               eq(learningBriefs.status, "draft")
             ));
-        if (novel.researchId)
-          await tx
-            .update(researchFindings)
-            .set({ reviewStatus: "confirmed" })
-            .where(and(
-              eq(researchFindings.researchId, novel.researchId),
-              eq(researchFindings.userId, ctx.user.id),
-              eq(researchFindings.reviewStatus, "pending")
-            ));
-
         await tx
           .update(novels)
           .set({ status: "writing" })
