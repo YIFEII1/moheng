@@ -943,6 +943,10 @@ export const chapterRouter = createRouter({
             ));
           }
         }
+      });
+      return { ok: true };
+    }),
+
   approve: authedQuery
     .input(z.object({ chapterId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
