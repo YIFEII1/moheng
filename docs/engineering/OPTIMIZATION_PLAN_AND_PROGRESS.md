@@ -475,3 +475,9 @@
 - 修复：并发研究结论审批测试仅需执行 INSERT，不消费 `ResultSetHeader`；移除无用的解构绑定，保留泛型与 SQL 写入行为。
 - 状态：代码修复已提交推送；本次提交触发的 CI 尚待执行/确认。不得将 Run #67 视为通过，也不得据此关闭 SAFE-004、TEST-001 或 CI-001。
 - 后续：以新 HEAD 的 CI 为准，依次确认 migration、ESLint、TypeScript、Vitest、production build；若出现后续失败，按实际日志继续修复并更新本台账。
+
+### CI-001 / TEST-001 — Run #68 TypeScript 回归修复（2026-12-16）
+- Run：`49755749122`，提交 `f717012f4e29e99e7a8b727157fc6b9826d8cdb5`。MySQL migration 与 ESLint 均通过；TypeScript 在 `api/workflow-fencing.integration.test.ts:153,165` 报告 `insert` 未定义，Vitest 与 production build 因前置失败跳过。
+- 根因：移除并发审批用例中未使用的 INSERT 结果绑定时，误影响了 Canon 恢复测试中仍需通过 `insert.insertId` 记录/查询章节 ID 的绑定。
+- 修复：仅在 Canon 恢复测试中恢复 `const [insert]`；并发审批测试继续不绑定 INSERT 返回值，避免原 lint 错误复发。
+- 状态：修复已推送，等待新 CI。Run #68 不计为通过；SAFE-004 / TEST-001 / CI-001 均保持未验收。
