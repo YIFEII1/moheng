@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPool } from "mysql2/promise";
 import type { Pool, ResultSetHeader, RowDataPacket } from "mysql2/promise";
+import { recoverExpiredRuns } from "./studio-helpers";
 
 const enabled = process.env.RUN_DB_INTEGRATION_TESTS === "1" && Boolean(process.env.DATABASE_URL);
 
@@ -134,7 +135,7 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
     expect(Number(rows[0].fencingToken)).toBe(11);
   });
 
-  it("recovers an expired Canon run and restores its chapter reservation atomically", async () => {
+  it("recovers an expired Canon run through recoverExpiredRuns and restores its reservation atomically", async () => {
     const runId = await createRun({ workerId: "worker-expired", fencingToken: 14, leaseSeconds: -30 });
     await pool.execute("UPDATE workflow_runs SET type = ? WHERE id = ?", ["canon_extraction", runId]);
     const [insert] = await pool.execute<ResultSetHeader>(
@@ -142,25 +143,56 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
       ["expired reservation chapter", "review", runId, "worker-expired", "draft"],
     );
     chapterIds.push(insert.insertId);
-    const connection = await pool.getConnection();
-    try {
-      await connection.beginTransaction();
-      const [runs] = await connection.execute<RowDataPacket[]>("SELECT id FROM workflow_runs WHERE id = ? AND status = ? AND leaseExpiresAt <= UTC_TIMESTAMP() FOR UPDATE", [runId, "running"]);
-      expect(runs).toHaveLength(1);
-      const [reserved] = await connection.execute<RowDataPacket[]>("SELECT id,reservationPreviousStatus FROM chapters WHERE id = ? AND reservationRunId = ? AND reservationWorkerId = ? AND reservationFencingToken = 14 AND reservedChapterVersion = 3 FOR UPDATE", [insert.insertId, runId, "worker-expired"]);
-      expect(reserved).toHaveLength(1);
-      const [chapterUpdate] = await connection.execute<ResultSetHeader>("UPDATE chapters SET status = ?,reservationRunId = NULL,reservationWorkerId = NULL,reservationFencingToken = NULL,reservedChapterVersion = NULL,reservationExpiresAt = NULL,reservationPreviousStatus = NULL WHERE id = ? AND reservationRunId = ? AND reservationWorkerId = ? AND reservationFencingToken = 14 AND reservedChapterVersion = 3", [reserved[0].reservationPreviousStatus, insert.insertId, runId, "worker-expired"]);
-      expect(chapterUpdate.affectedRows).toBe(1);
-      const [runUpdate] = await connection.execute<ResultSetHeader>("UPDATE workflow_runs SET status = ?,workerId = NULL,leaseExpiresAt = NULL,fencingToken = fencingToken + 1 WHERE id = ? AND status = ? AND workerId = ? AND fencingToken = 14 AND leaseExpiresAt <= UTC_TIMESTAMP()", ["failed", runId, "running", "worker-expired"]);
-      expect(runUpdate.affectedRows).toBe(1);
-      await connection.commit();
-    } catch (error) { await connection.rollback(); throw error; }
-    finally { connection.release(); }
-    const [runRows] = await pool.execute<RowDataPacket[]>("SELECT status,workerId,fencingToken FROM workflow_runs WHERE id = ?", [runId]);
-    expect(runRows[0]).toMatchObject({ status: "failed", workerId: null });
+
+    await expect(recoverExpiredRuns()).resolves.toBe(1);
+
+    const [runRows] = await pool.execute<RowDataPacket[]>(
+      "SELECT status,workerId,fencingToken,leaseExpiresAt FROM workflow_runs WHERE id = ?",
+      [runId],
+    );
+    expect(runRows[0]).toMatchObject({ status: "failed", workerId: null, leaseExpiresAt: null });
     expect(Number(runRows[0].fencingToken)).toBe(15);
-    const [chapterRows] = await pool.execute<RowDataPacket[]>("SELECT status,reservationRunId,reservationWorkerId,reservationFencingToken,reservedChapterVersion,reservationExpiresAt,reservationPreviousStatus FROM chapters WHERE id = ?", [insert.insertId]);
-    expect(chapterRows[0]).toMatchObject({ status: "draft", reservationRunId: null, reservationWorkerId: null, reservationFencingToken: null, reservedChapterVersion: null, reservationExpiresAt: null, reservationPreviousStatus: null });
+    const [chapterRows] = await pool.execute<RowDataPacket[]>(
+      "SELECT status,reservationRunId,reservationWorkerId,reservationFencingToken,reservedChapterVersion,reservationExpiresAt,reservationPreviousStatus FROM chapters WHERE id = ?",
+      [insert.insertId],
+    );
+    expect(chapterRows[0]).toMatchObject({
+      status: "draft",
+      reservationRunId: null,
+      reservationWorkerId: null,
+      reservationFencingToken: null,
+      reservedChapterVersion: null,
+      reservationExpiresAt: null,
+      reservationPreviousStatus: null,
+    });
+  });
+
+  it("rolls back recovery when a Canon reservation belongs to a different fencing generation", async () => {
+    const runId = await createRun({ workerId: "worker-expired-mismatch", fencingToken: 14, leaseSeconds: -30 });
+    await pool.execute("UPDATE workflow_runs SET type = ? WHERE id = ?", ["canon_extraction", runId]);
+    const [insert] = await pool.execute<ResultSetHeader>(
+      "INSERT INTO chapters (novelId,userId,number,title,summary,plan,content,pov,hook,status,reservationRunId,reservationWorkerId,reservationFencingToken,reservedChapterVersion,reservationExpiresAt,reservationPreviousStatus,version,createdAt,updatedAt) VALUES (1,1,987656,?,'','','','','',?,?,?,15,3,DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 SECOND),?,3,UTC_TIMESTAMP(),UTC_TIMESTAMP())",
+      ["mismatched reservation chapter", "review", runId, "worker-expired-mismatch", "draft"],
+    );
+    chapterIds.push(insert.insertId);
+
+    await expect(recoverExpiredRuns()).rejects.toMatchObject({ code: "CONFLICT" });
+
+    const [runRows] = await pool.execute<RowDataPacket[]>(
+      "SELECT status,workerId,fencingToken FROM workflow_runs WHERE id = ?",
+      [runId],
+    );
+    expect(runRows[0]).toMatchObject({ status: "running", workerId: "worker-expired-mismatch" });
+    expect(Number(runRows[0].fencingToken)).toBe(14);
+    const [chapterRows] = await pool.execute<RowDataPacket[]>(
+      "SELECT reservationRunId,reservationWorkerId,reservationFencingToken FROM chapters WHERE id = ?",
+      [insert.insertId],
+    );
+    expect(chapterRows[0]).toMatchObject({
+      reservationRunId: runId,
+      reservationWorkerId: "worker-expired-mismatch",
+      reservationFencingToken: 15,
+    });
   });
 
   it("makes cancellation win over a worker transaction that has not acquired the run lock", async () => {

@@ -153,9 +153,7 @@ export function startWorkflowRecoveryLoop(intervalMs = 30 * 1000) {
 export async function recoverExpiredRuns() {
   const now = new Date();
   const result = await getDb().transaction(async tx => {
-    // Lock expired runs first. Extraction failure cleanup uses the same
-    // run -> chapter lock order, preventing stale recovery from releasing a
-    // reservation that belongs to a newer worker attempt.
+    // Lock expired runs first. All cleanup follows run -> chapter lock order.
     const expiredRuns = await tx
       .select()
       .from(workflowRuns)
@@ -165,18 +163,29 @@ export async function recoverExpiredRuns() {
       ))
       .for("update");
 
+    let recoveredCount = 0;
     for (const run of expiredRuns) {
       if (run.type === "canon_extraction" && run.workerId) {
+        // Find by run id first, not by worker/token: a mismatched generation
+        // must be detected rather than silently leaving an orphan reservation.
         const [reservedChapter] = await tx
           .select()
           .from(chapters)
-          .where(and(
-            eq(chapters.reservationRunId, run.id),
-            eq(chapters.reservationWorkerId, run.workerId),
-            or(eq(chapters.reservationFencingToken, run.fencingToken), isNull(chapters.reservationFencingToken))
-          ))
+          .where(eq(chapters.reservationRunId, run.id))
           .for("update");
+
         if (reservedChapter) {
+          const reservationOwnedByExpiredWorker =
+            reservedChapter.reservationWorkerId === run.workerId &&
+            (reservedChapter.reservationFencingToken === null ||
+              reservedChapter.reservationFencingToken === run.fencingToken);
+          if (!reservationOwnedByExpiredWorker) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "章节预留已属于其他 worker generation，拒绝恢复并保留任务状态以供核查",
+            });
+          }
+
           await tx.update(chapters).set({
             status: reservedChapter.reservationPreviousStatus ?? "draft",
             reservationRunId: null,
@@ -194,6 +203,19 @@ export async function recoverExpiredRuns() {
               ? isNull(chapters.reservedChapterVersion)
               : eq(chapters.reservedChapterVersion, reservedChapter.reservedChapterVersion)
           ));
+
+          const [stillReserved] = await tx.select({
+            id: chapters.id,
+          }).from(chapters).where(and(
+            eq(chapters.id, reservedChapter.id),
+            eq(chapters.reservationRunId, run.id)
+          ));
+          if (stillReserved) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "章节预留未能安全释放，过期恢复事务已回滚",
+            });
+          }
         }
       }
 
@@ -211,8 +233,25 @@ export async function recoverExpiredRuns() {
         eq(workflowRuns.fencingToken, run.fencingToken),
         or(isNull(workflowRuns.leaseExpiresAt), lt(workflowRuns.leaseExpiresAt, now))
       ));
+
+      const [recoveredRun] = await tx.select({
+        id: workflowRuns.id,
+      }).from(workflowRuns).where(and(
+        eq(workflowRuns.id, run.id),
+        eq(workflowRuns.status, "failed"),
+        eq(workflowRuns.fencingToken, run.fencingToken + 1),
+        isNull(workflowRuns.workerId),
+        isNull(workflowRuns.leaseExpiresAt)
+      ));
+      if (!recoveredRun) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "过期任务状态迁移未能确认，恢复事务已回滚",
+        });
+      }
+      recoveredCount += 1;
     }
-    return expiredRuns.length;
+    return recoveredCount;
   });
   log.info("workflow recovery scan completed", { recoveredAt: now.toISOString(), recoveredCount: result });
   return result;

@@ -404,3 +404,10 @@
 - 失败原因：ESLint 报告 `api/cancel-workflow.test.ts` 的 `builder` 可改为 const，以及 `api/system-router.ts` 中 `or`、`isNull`、`sql`、`chapters` 四个未使用导入；数据库迁移步骤已成功，lint 失败导致 TypeScript、Vitest、build 被跳过。
 - 修复：将 mock query builder 改为 const 初始化；删除 system router 中已随取消事务抽取而不再使用的导入。
 - 验证：修复已推送后仍须以新 CI 结果为准；Run #11 不计为测试通过。
+
+
+### SAFE-004 / TEST-001 — 过期恢复器事务后置条件与真实函数级集成测试（2026-12-16）
+- 修复 `recoverExpiredRuns()`：Canon 章节预留先按 reservationRunId 锁定，再核对 workerId 与 fencingToken；发现预留属于不同 worker generation 时抛出 CONFLICT，使 run 与 chapter 的整个事务回滚，不再静默遗留预留后将 run 标记 failed。
+- 章节预留释放后重新查询确认 reservationRunId 已清空；run 更新后重新查询确认 status=failed、workerId/leaseExpiresAt 为空且 fencingToken 精确递增 1。任何后置条件不成立都会回滚整个恢复事务。
+- `api/workflow-fencing.integration.test.ts` 改为直接导入并调用生产 `recoverExpiredRuns()`，不再只复刻 SQL 协议；增加 fencing generation 不匹配时事务回滚的 MySQL 场景。
+- 验证状态：等待 GitHub Actions 执行 MySQL、ESLint、TypeScript、Vitest 和 build；尚不能标记 SAFE-004 / TEST-001 完成。
