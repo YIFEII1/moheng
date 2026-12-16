@@ -15,6 +15,12 @@ vi.mock("./lib/logger", () => ({
   log: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
+interface QueryBuilder extends PromiseLike<unknown[]> {
+  from(): QueryBuilder;
+  where(): QueryBuilder;
+  for(): QueryBuilder;
+}
+
 function makeRun(overrides: Record<string, unknown> = {}) {
   return {
     id: 501,
@@ -47,17 +53,12 @@ beforeEach(() => {
     const tx = {
       select: () => {
         const result = mocks.selectResults[mocks.selectCalls++] ?? [];
-        let builder: {
-          from: () => typeof builder;
-          where: () => typeof builder;
-          for: () => typeof builder;
-          then: (resolve: (value: unknown) => unknown) => Promise<unknown>;
-        };
+        let builder: QueryBuilder;
         builder = {
           from: () => builder,
           where: () => builder,
           for: () => builder,
-          then: (resolve) => Promise.resolve(result).then(resolve),
+          then: (onfulfilled, onrejected) => Promise.resolve(result).then(onfulfilled, onrejected),
         };
         return builder;
       },
