@@ -462,3 +462,4 @@
 - 复核补充：审批整套蓝图时同时纳入关联 learningBrief 的来源 workflowRunId，避免只有简报而无候选 finding 的边界场景遗漏；提交 `4d16378`。最终 CI 以本轮台账提交后的 HEAD 为准。
 
 - 并发复核补充：研究结论逐条审批若只锁各自 finding 行，并发处理同一 run 的不同 finding 可能出现双方都观察到对方仍 pending，导致任务一直无法完成。现改为先锁定来源 workflowRun，再锁 finding 并统计该 run 的 pending 项；整套蓝图审批也按 runId 排序先锁所有相关 workflow，再更新研究结论，统一 run → finding 锁顺序，降低死锁与漏完成风险。代码提交：`1ca386a`、`ffb5f17`。
+- 类型覆盖复核：发现人物/世界规则生成任务实际类型为 `story_bible`，已纳入来源产物审批后的精确任务完成类型集合，避免产物已批准但该任务仍停留 waiting_approval；提交 `1aa9500`。
