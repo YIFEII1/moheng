@@ -16,6 +16,7 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
 
   afterAll(async () => {
     if (chapterIds.length) await pool.query(`DELETE FROM chapters WHERE id IN (${chapterIds.map(() => "?").join(",")})`, chapterIds);
+    if (runIds.length) await pool.query("DELETE FROM canon_changes WHERE workflowRunId IN (" + runIds.map(() => "?").join(",") + ")", runIds);
     if (runIds.length) await pool.query(`DELETE FROM workflow_runs WHERE id IN (${runIds.map(() => "?").join(",")})`, runIds);
     await pool.end();
   });
@@ -422,4 +423,57 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
     expect(rows[0].reservationWorkerId).toBe("worker-new");
     expect(Number(rows[0].reservationFencingToken)).toBe(2);
   });
+  it("keeps Canon review completion scoped to the extraction run that created each change", async () => {
+    const firstRunId = await createRun({ workerId: null, fencingToken: 61 });
+    const secondRunId = await createRun({ workerId: null, fencingToken: 62 });
+    await pool.execute(
+      "UPDATE workflow_runs SET status = 'waiting_approval' WHERE id IN (?, ?)",
+      [firstRunId, secondRunId],
+    );
+
+    const [insert] = await pool.execute<ResultSetHeader>(
+      "INSERT INTO canon_changes (novelId, chapterId, userId, baseVersion, kind, title, content, risk, status, workflowRunId, createdAt) VALUES " +
+        "(1, 987659, 1, 1, 'fact', 'run A change 1', 'content', 'low', 'pending', ?, UTC_TIMESTAMP()), " +
+        "(1, 987659, 1, 1, 'fact', 'run A change 2', 'content', 'low', 'pending', ?, UTC_TIMESTAMP()), " +
+        "(1, 987659, 1, 1, 'fact', 'run B change', 'content', 'low', 'pending', ?, UTC_TIMESTAMP())",
+      [firstRunId, firstRunId, secondRunId],
+    );
+
+    const [changes] = await pool.execute<RowDataPacket[]>(
+      "SELECT id, workflowRunId FROM canon_changes WHERE id >= ? ORDER BY id",
+      [insert.insertId],
+    );
+    expect(changes).toHaveLength(3);
+
+    await pool.execute(
+      "UPDATE canon_changes SET status = 'approved', reviewedAt = UTC_TIMESTAMP() WHERE id = ? AND status = 'pending'",
+      [changes[0].id],
+    );
+    const [firstPending] = await pool.execute<RowDataPacket[]>(
+      "SELECT id FROM canon_changes WHERE workflowRunId = ? AND status = 'pending'",
+      [firstRunId],
+    );
+    const [secondPending] = await pool.execute<RowDataPacket[]>(
+      "SELECT id FROM canon_changes WHERE workflowRunId = ? AND status = 'pending'",
+      [secondRunId],
+    );
+    expect(firstPending).toHaveLength(1);
+    expect(secondPending).toHaveLength(1);
+
+    await pool.execute(
+      "UPDATE canon_changes SET status = 'approved', reviewedAt = UTC_TIMESTAMP() WHERE workflowRunId = ? AND status = 'pending'",
+      [firstRunId],
+    );
+    const [firstRemaining] = await pool.execute<RowDataPacket[]>(
+      "SELECT id FROM canon_changes WHERE workflowRunId = ? AND status = 'pending'",
+      [firstRunId],
+    );
+    const [secondRemaining] = await pool.execute<RowDataPacket[]>(
+      "SELECT id FROM canon_changes WHERE workflowRunId = ? AND status = 'pending'",
+      [secondRunId],
+    );
+    expect(firstRemaining).toHaveLength(0);
+    expect(secondRemaining).toHaveLength(1);
+  });
+
 });
