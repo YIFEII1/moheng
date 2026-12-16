@@ -49,7 +49,7 @@
 | DB-001 | P0 | 梳理并补齐关键唯一约束、外键和索引 | TODO | 数据审计 |
 | DB-002 | P0 | 章节/候选/Canon 写入幂等键与乐观并发控制 | TODO | DB-001 |
 | TEST-001 | P0 | 补齐 workflow、Canon、审批、恢复的数据库集成与并发测试 | TODO | SAFE-001~004 |
-| CI-001 | P0 | 建立 GitHub Actions：安装、lint/typecheck、test、build | TODO | TEST-001 |
+| CI-001 | P0 | 建立 GitHub Actions：安装、lint/typecheck、test、build、MySQL migration smoke test | VERIFY_REQUIRED | TEST-001 |
 | SAFE-005 | P0 | 项目级数据隔离审计（所有读写、后台任务和关联查询） | TODO | TEST-001 |
 | CANON-001 | P1 | 建立 Canon 版本与事实生命周期模型 | TODO | DB-001 |
 | CANON-002 | P1 | 建立 retcon/事实修订影响分析、审批、替代和重建流程 | TODO | CANON-001 |
@@ -325,3 +325,12 @@
 - helper 确认 claim 与过期恢复均有 token 原子递增；heartbeat、finish/fail 和 reservation 心跳有 token 条件。
 - 取消 API 在事务中锁定 run，Canon extraction 释放对应 token 的章节预留，并递增 fencingToken；任务中心已提供取消入口、queued/canceled 筛选及 queued/running 轮询。
 - 当前仍未运行 MySQL 迁移、TypeScript、Vitest 或 build；仓库尚无 GitHub Actions workflow。因此 SAFE-004 继续保持 IN_PROGRESS，需完成真实验证和并发测试后才能关闭。
+
+
+### CI-001 — GitHub Actions 持续集成基线（2026-12-16）
+- 新增 `.github/workflows/ci.yml`，仅对 `fix/canon-approval-concurrency` 分支的 push、PR 和手动触发执行。
+- Node.js 22 + npm ci（仓库已有 package-lock.json），执行 ESLint、TypeScript project check、Vitest、Vite/Node bundle build。
+- 增加 MySQL 8.4 service，执行 `npm run db:migrate`，在干净数据库中验证迁移链（0000–0005）。
+- CI 使用独立临时数据库凭据，不读取生产 secrets；不运行真实模型调用。
+- 状态：VERIFY_REQUIRED。文件已提交后仍需 GitHub Actions 首次运行确认；当前执行环境不能观察远程 Actions 结果。
+- TEST-001 的 workflow/Canon/审批/恢复数据库并发测试尚未实现；migration smoke test 不等同于业务并发集成测试。
