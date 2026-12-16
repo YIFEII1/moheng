@@ -459,3 +459,4 @@
 - `approveBlueprint` 收集人物、规则、章节版本及待确认研究结论所关联的来源 runId，仅更新这些精确任务，不再按 novelId/type 批量完成；同时移除先前按整个 researchId 无条件确认研究结论的重复更新。
 - 新增 MySQL 集成测试覆盖两个 workflow 的人物、规则、事件、研究结论、学习简报归属，以及处理 run A 的研究结论不会清空 run B 的待审项。
 - 本轮代码已推送，等待 CI 对迁移 0009、ESLint、TypeScript、Vitest 和 production build 验证。SAFE-004 / TEST-001 仍为 IN_PROGRESS；新增测试验证数据库隔离契约，尚不替代完整 tRPC 路由并发/事务验收。
+- 复核补充：审批整套蓝图时同时纳入关联 learningBrief 的来源 workflowRunId，避免只有简报而无候选 finding 的边界场景遗漏；提交 `4d16378`。最终 CI 以本轮台账提交后的 HEAD 为准。
