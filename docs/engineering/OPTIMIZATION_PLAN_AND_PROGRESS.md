@@ -420,3 +420,8 @@
 - 验证状态：代码已推送到分支，等待 GitHub Actions 对 MySQL migration、ESLint、TypeScript、Vitest 和生产构建执行验证；本轮尚未取得 CI 结果。SAFE-004 / TEST-001 继续保持 IN_PROGRESS。
 
 - CI #16（commit `ea5a83b`）结果：数据库迁移、ESLint、TypeScript 均通过；Vitest 59 项中 58 项通过，唯一失败是旧 generation mismatch 测试仍断言函数整体 reject，与逐条事务隔离后的“跳过冲突并继续”契约不一致。已将该测试改为调用恢复器后直接核验冲突 run 与 reservation 均保持原状，不再依赖批次返回数量（恢复器会同时处理测试套件中其他过期候选）。修正提交 `0f4bab2`，等待新 CI。
+
+### SAFE-004 — Canon 最终提交再次验证章节 reservation
+- 在模型提取结果落库前，最终事务除验证 workflow run 的 status/workerId/fencingToken/lease 外，现同时验证章节仍处于 review、版本未变化，且 reservationRunId、reservationWorkerId、reservationFencingToken、reservedChapterVersion 与本次执行代次完全一致。
+- 章节清理 reservation 的 UPDATE 增加完整 generation/version 条件；随后在同一事务内回读并验证章节仍为 review、新版本已写入、reservationRunId 已清空，否则抛 CONFLICT 回滚整个 Canon 结果写入。
+- 代码提交 `aa58070`。CI #16 的旧断言修正提交 `0f4bab2` 与台账提交 `61ec84c` 已推送；两条对应 CI 正在运行。当前 Canon 最终提交修复也已推送，等待新 CI 验证。SAFE-004 / TEST-001 保持 IN_PROGRESS。
