@@ -167,7 +167,7 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
     });
   });
 
-  it("rolls back recovery when a Canon reservation belongs to a different fencing generation", async () => {
+  it("skips recovery and preserves a Canon reservation from a different fencing generation", async () => {
     const runId = await createRun({ workerId: "worker-expired-mismatch", fencingToken: 14, leaseSeconds: -30 });
     await pool.execute("UPDATE workflow_runs SET type = ? WHERE id = ?", ["canon_extraction", runId]);
     const [insert] = await pool.execute<ResultSetHeader>(
@@ -176,7 +176,7 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
     );
     chapterIds.push(insert.insertId);
 
-    await expect(recoverExpiredRuns()).rejects.toMatchObject({ code: "CONFLICT" });
+    await recoverExpiredRuns();
 
     const [runRows] = await pool.execute<RowDataPacket[]>(
       "SELECT status,workerId,fencingToken FROM workflow_runs WHERE id = ?",
