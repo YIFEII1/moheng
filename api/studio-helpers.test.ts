@@ -42,8 +42,8 @@ beforeEach(() => {
   mocks.set.mockReset().mockReturnValue({ where: mocks.updateWhere });
   mocks.updateWhere.mockReset().mockResolvedValue(undefined);
   mocks.selectWhere.mockReset()
-    .mockResolvedValueOnce(ownedRun)
-    .mockResolvedValueOnce({ id: 19 });
+    .mockResolvedValueOnce([ownedRun])
+    .mockResolvedValueOnce([{ id: 19 }]);
   mocks.logError.mockReset();
 });
 
@@ -73,7 +73,7 @@ describe("failRun", () => {
   });
 
   it("rejects a stale worker before issuing a terminal update", async () => {
-    mocks.selectWhere.mockReset().mockResolvedValueOnce(null);
+    mocks.selectWhere.mockReset().mockResolvedValueOnce([]);
     await expect(failRun(19, new Error("late failure"), "worker-old", 4))
       .rejects.toMatchObject({ code: "CONFLICT" });
     expect(mocks.set).not.toHaveBeenCalled();
@@ -95,7 +95,7 @@ describe("finishRun", () => {
   });
 
   it("rejects an expired lease and does not silently report success", async () => {
-    mocks.selectWhere.mockReset().mockResolvedValueOnce(null);
+    mocks.selectWhere.mockReset().mockResolvedValueOnce([]);
     await expect(finishRun(19, "late result", "worker-19", 5))
       .rejects.toMatchObject({ code: "CONFLICT" });
     expect(mocks.set).not.toHaveBeenCalled();
@@ -103,8 +103,8 @@ describe("finishRun", () => {
 
   it("rejects a terminal transition that cannot be verified", async () => {
     mocks.selectWhere.mockReset()
-      .mockResolvedValueOnce(ownedRun)
-      .mockResolvedValueOnce(null);
+      .mockResolvedValueOnce([ownedRun])
+      .mockResolvedValueOnce([]);
     await expect(finishRun(19, "result", "worker-19", 5))
       .rejects.toMatchObject({ code: "CONFLICT" });
   });

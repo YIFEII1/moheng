@@ -506,3 +506,11 @@
 - 根因：测试重写后使用 `rejects.toMatchObject({ code: "CONFLICT" })`，不再直接引用 TRPCError 类，但保留了无用 import。
 - 修复：移除该测试文件未使用的 import；不改变测试逻辑与生产代码。
 - 状态：lint 修复已准备提交；Run #71 不计为通过。SAFE-004 / TEST-001 保持 IN_PROGRESS，CI-001 保持 VERIFY_REQUIRED。
+
+
+### CI-001 / SAFE-004 — Run #72 测试 mock 契约修复（2026-12-17）
+- Run：`50016699237`，HEAD `5e29f1c8cda0861e6ec24e97fd64b7479199303e`。
+- 结果：MySQL 8.4 初始化、迁移 0000–0009、ESLint、TypeScript project check 均通过；Vitest 在 `api/studio-helpers.test.ts` 中 6 项失败，production build 因测试失败跳过。
+- 根因：生产代码对 Drizzle SELECT 结果使用数组解构（`const [run] = await ...`），但该测试文件的 mock 将 `selectWhere` 直接解析为对象或 null；这与真实 Drizzle 查询返回的行数组不一致，导致 `TypeError: (intermediate value) is not iterable`，并掩盖预期的 CONFLICT 断言。
+- 修复：将测试 mock 的成功查询结果改为 `[ownedRun]` / `[{ id: 19 }]`，无结果改为 `[]`，保持生产代码的真实查询契约与失效 worker/过期 lease/回读失败断言不变。
+- 状态：测试 mock 修复已准备提交并推送；需以新 CI 确认 Vitest 与 production build。SAFE-004 / TEST-001 仍为 IN_PROGRESS，CI-001 仍为 VERIFY_REQUIRED。
