@@ -42,6 +42,7 @@
 | ID | 优先级 | 任务 | 状态 | 依赖 |
 |---|---|---|---|---|
 | DOC-001 | P0 | 建立本优化计划与进度台账 | DONE | 无 |
+| AUDIT-001 | P0 | 产品能力全景盘点与未来优化任务图 | DONE | DOC-001 |
 | SAFE-001 | P0 | Canon 提取最终提交增加 worker/lease/fencing 所有权校验 | VERIFY_REQUIRED | DOC-001 |
 | SAFE-002 | P0 | Canon 提取资源预留与崩溃恢复闭环 | VERIFY_REQUIRED | SAFE-001 |
 | SAFE-003 | P0 | Blueprint 审批改为事务内读取、校验和状态迁移 | VERIFY_REQUIRED | 无 |
