@@ -402,48 +402,94 @@ export async function startOwnedRun(input: {
   return { id: created.id, workerId, fencingToken };
 }
 
-export async function finishRun(id: number, summary: string, expectedWorkerId: string, expectedFencingToken: number, waiting = false) {
+async function transitionOwnedRun(
+  id: number,
+  summary: string,
+  expectedWorkerId: string,
+  expectedFencingToken: number,
+  terminal: "succeeded" | "waiting_approval" | "failed",
+  errorMessage: string | null = null
+) {
+  if (!expectedWorkerId || !Number.isSafeInteger(expectedFencingToken) || expectedFencingToken < 1) {
+    throw new TRPCError({ code: "CONFLICT", message: "任务执行凭据无效，拒绝提交结果" });
+  }
+  const nextFencingToken = expectedFencingToken + 1;
+  await getDb().transaction(async tx => {
+    // Lock first: ownership and lease are evaluated against the current row,
+    // then the terminal transition and generation invalidation commit atomically.
+    const [run] = await tx.select({
+      id: workflowRuns.id,
+      status: workflowRuns.status,
+      workerId: workflowRuns.workerId,
+      fencingToken: workflowRuns.fencingToken,
+      leaseExpiresAt: workflowRuns.leaseExpiresAt,
+    }).from(workflowRuns).where(and(
+      eq(workflowRuns.id, id),
+      eq(workflowRuns.status, "running"),
+      eq(workflowRuns.workerId, expectedWorkerId),
+      eq(workflowRuns.fencingToken, expectedFencingToken),
+      gt(workflowRuns.leaseExpiresAt, new Date())
+    )).for("update");
+
+    if (!run) {
+      throw new TRPCError({ code: "CONFLICT", message: "任务执行权已失效或租约已过期，拒绝提交旧 worker 结果" });
+    }
+
+    await tx.update(workflowRuns).set({
+      status: terminal,
+      currentStep: terminal === "failed" ? "任务失败" : terminal === "waiting_approval" ? "等待作者审批" : "已完成",
+      progress: terminal === "failed" ? undefined : 100,
+      summary,
+      error: errorMessage,
+      workerId: null,
+      leaseExpiresAt: null,
+      fencingToken: sql`${workflowRuns.fencingToken} + 1`,
+    }).where(and(
+      eq(workflowRuns.id, id),
+      eq(workflowRuns.status, "running"),
+      eq(workflowRuns.workerId, expectedWorkerId),
+      eq(workflowRuns.fencingToken, expectedFencingToken)
+    ));
+
+    const [updated] = await tx.select({ id: workflowRuns.id }).from(workflowRuns).where(and(
+      eq(workflowRuns.id, id),
+      eq(workflowRuns.status, terminal),
+      eq(workflowRuns.fencingToken, nextFencingToken),
+      isNull(workflowRuns.workerId),
+      isNull(workflowRuns.leaseExpiresAt)
+    ));
+    if (!updated) {
+      throw new TRPCError({ code: "CONFLICT", message: "任务终态迁移未能确认，事务已回滚" });
+    }
+  });
   stopRunHeartbeat(id, expectedWorkerId, expectedFencingToken);
-  const now = new Date();
-  await getDb().update(workflowRuns).set({
-    status: waiting ? "waiting_approval" : "succeeded",
-    currentStep: waiting ? "等待作者审批" : "已完成",
-    progress: 100,
+}
+
+export async function finishRun(id: number, summary: string, expectedWorkerId: string, expectedFencingToken: number, waiting = false) {
+  await transitionOwnedRun(
+    id,
     summary,
-    error: null,
-    workerId: null,
-    leaseExpiresAt: null,
-  }).where(and(
-    eq(workflowRuns.id, id),
-    eq(workflowRuns.status, "running"),
-    eq(workflowRuns.workerId, expectedWorkerId),
-    eq(workflowRuns.fencingToken, expectedFencingToken),
-    gt(workflowRuns.leaseExpiresAt, now)
-  ));
+    expectedWorkerId,
+    expectedFencingToken,
+    waiting ? "waiting_approval" : "succeeded"
+  );
 }
 
 export async function failRun(id: number, error: unknown, expectedWorkerId: string, expectedFencingToken: number, safeMessage?: string) {
-  stopRunHeartbeat(id, expectedWorkerId, expectedFencingToken);
   const message = safeMessage ?? aiMessage(error);
   log.error("workflow task failed", {
     runId: id,
     error: error instanceof Error ? error.message : String(error),
     stack: error instanceof Error ? error.stack : undefined,
   });
-  await getDb().update(workflowRuns).set({
-    status: "failed",
-    currentStep: "任务失败",
-    summary: "未覆盖任何正式内容，可检查原因后人工重试",
-    error: message,
-    workerId: null,
-    leaseExpiresAt: null,
-  }).where(and(
-    eq(workflowRuns.id, id),
-    eq(workflowRuns.status, "running"),
-    eq(workflowRuns.workerId, expectedWorkerId),
-    eq(workflowRuns.fencingToken, expectedFencingToken),
-    gt(workflowRuns.leaseExpiresAt, new Date())
-  ));
+  await transitionOwnedRun(
+    id,
+    "未覆盖任何正式内容，可检查原因后人工重试",
+    expectedWorkerId,
+    expectedFencingToken,
+    "failed",
+    message
+  );
   return message;
 }
 

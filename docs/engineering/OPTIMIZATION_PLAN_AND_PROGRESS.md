@@ -489,3 +489,12 @@
 - 本次确认：Run #67 的 ESLint 未使用变量修复没有破坏 Canon 恢复测试；Run #68 暴露的 `insert` 绑定缺失已修复。
 - 验收边界：CI 工作流本身已能稳定执行当前门禁，但 TEST-001 仍缺真实 tRPC/router 级并发与取消/审批端到端场景；因此 CI-001 仍保持 VERIFY_REQUIRED，不能把数据库层测试等同于完整业务验收。
 - 后续：优先补齐 `finishRun` / `failRun` 对失效 worker 的显式失败语义和对应测试，再推进 router-level concurrency suite。
+
+
+### SAFE-004 — 终态迁移的行锁、租约校验与 fencing 代次失效（2026-12-17）
+- 发现问题：此前 `finishRun` / `failRun` 使用带 workerId、fencingToken 和 lease 条件的单条 UPDATE，但未检查是否实际更新成功；失效 worker 可能在更新 0 行后仍被调用方当作正常结束，且终态迁移未推进 fencing token。
+- 修复：新增统一 `transitionOwnedRun`；在事务内先以 `SELECT ... FOR UPDATE` 锁定 run，并同时验证 `running + workerId + fencingToken + leaseExpiresAt > now`。任何凭据缺失、代次不匹配或租约过期均抛出 TRPC CONFLICT，不执行终态写入。
+- 终态写入在同一事务内清空 worker/lease、写入 succeeded/waiting_approval/failed，并将 fencingToken 单调递增 1；随后回读验证终态、下一代 token、worker/lease 清空，验证失败则回滚。heartbeat 仅在事务成功提交后停止，避免无效调用提前终止仍有效 worker 的本地心跳。
+- 单元测试新增：失效 worker、过期租约、终态回读失败、缺失/非法凭据拒绝；保留成功结束、失败信息脱敏和日志验证。
+- MySQL 集成测试新增：真实调用 `finishRun` / `failRun`，验证终态持久化、token 递增、worker/lease 清空，以及重复旧代次调用返回 CONFLICT。
+- 验证状态：本次修改尚未运行本地测试；必须以该提交触发的 GitHub Actions MySQL migration、ESLint、TypeScript、Vitest、production build 结果为准。SAFE-004 / TEST-001 保持 IN_PROGRESS；CI-001 保持 VERIFY_REQUIRED。

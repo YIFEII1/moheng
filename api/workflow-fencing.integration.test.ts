@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPool } from "mysql2/promise";
 import type { Pool, ResultSetHeader, RowDataPacket } from "mysql2/promise";
-import { recoverExpiredRuns } from "./studio-helpers";
+import { failRun, finishRun, recoverExpiredRuns } from "./studio-helpers";
 
 const enabled = process.env.RUN_DB_INTEGRATION_TESTS === "1" && Boolean(process.env.DATABASE_URL);
 
@@ -66,6 +66,37 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
       first.release();
       second.release();
     }
+  });
+
+  it("commits finishRun with a row lock and invalidates the completed worker generation", async () => {
+    const runId = await createRun({ workerId: "worker-finish", fencingToken: 21 });
+    await finishRun(runId, "integration finished", "worker-finish", 21, true);
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      "SELECT status, workerId, fencingToken, leaseExpiresAt FROM workflow_runs WHERE id = ?",
+      [runId],
+    );
+    expect(rows[0].status).toBe("waiting_approval");
+    expect(rows[0].workerId).toBeNull();
+    expect(Number(rows[0].fencingToken)).toBe(22);
+    expect(rows[0].leaseExpiresAt).toBeNull();
+    await expect(finishRun(runId, "stale duplicate", "worker-finish", 21))
+      .rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
+  it("commits failRun only for the current live worker generation", async () => {
+    const runId = await createRun({ workerId: "worker-fail", fencingToken: 31 });
+    await failRun(runId, new Error("integration failure"), "worker-fail", 31, "safe failure");
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      "SELECT status, workerId, fencingToken, error, leaseExpiresAt FROM workflow_runs WHERE id = ?",
+      [runId],
+    );
+    expect(rows[0].status).toBe("failed");
+    expect(rows[0].workerId).toBeNull();
+    expect(Number(rows[0].fencingToken)).toBe(32);
+    expect(rows[0].error).toBe("safe failure");
+    expect(rows[0].leaseExpiresAt).toBeNull();
+    await expect(failRun(runId, new Error("stale failure"), "worker-fail", 31))
+      .rejects.toMatchObject({ code: "CONFLICT" });
   });
 
   it("rejects heartbeat and terminal writes from an expired worker generation", async () => {
