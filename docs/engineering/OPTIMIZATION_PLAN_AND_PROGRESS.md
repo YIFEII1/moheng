@@ -498,3 +498,11 @@
 - 单元测试新增：失效 worker、过期租约、终态回读失败、缺失/非法凭据拒绝；保留成功结束、失败信息脱敏和日志验证。
 - MySQL 集成测试新增：真实调用 `finishRun` / `failRun`，验证终态持久化、token 递增、worker/lease 清空，以及重复旧代次调用返回 CONFLICT。
 - 验证状态：本次修改尚未运行本地测试；必须以该提交触发的 GitHub Actions MySQL migration、ESLint、TypeScript、Vitest、production build 结果为准。SAFE-004 / TEST-001 保持 IN_PROGRESS；CI-001 保持 VERIFY_REQUIRED。
+
+
+### CI-001 — Run #71 lint 修复（2026-12-17）
+- Run：`50016386551`，提交 `72bf597d8b783c0f40d84fcf4887c3ec19f82ca8`。
+- 结果：MySQL 8.4 初始化、依赖安装和迁移 0000–0009 成功；ESLint 在 `api/studio-helpers.test.ts:2` 报告未使用的 `TRPCError` import。TypeScript、Vitest、production build 因 lint 失败跳过。
+- 根因：测试重写后使用 `rejects.toMatchObject({ code: "CONFLICT" })`，不再直接引用 TRPCError 类，但保留了无用 import。
+- 修复：移除该测试文件未使用的 import；不改变测试逻辑与生产代码。
+- 状态：lint 修复已准备提交；Run #71 不计为通过。SAFE-004 / TEST-001 保持 IN_PROGRESS，CI-001 保持 VERIFY_REQUIRED。

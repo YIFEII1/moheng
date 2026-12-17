@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { TRPCError } from "@trpc/server";
 import { failRun, finishRun, isRunFenceOwner, isRunLeaseExpired, isRunWorkerOwner } from "./studio-helpers";
 
 const mocks = vi.hoisted(() => ({
