@@ -480,4 +480,12 @@
 - Run：`49755749122`，提交 `f717012f4e29e99e7a8b727157fc6b9826d8cdb5`。MySQL migration 与 ESLint 均通过；TypeScript 在 `api/workflow-fencing.integration.test.ts:153,165` 报告 `insert` 未定义，Vitest 与 production build 因前置失败跳过。
 - 根因：移除并发审批用例中未使用的 INSERT 结果绑定时，误影响了 Canon 恢复测试中仍需通过 `insert.insertId` 记录/查询章节 ID 的绑定。
 - 修复：仅在 Canon 恢复测试中恢复 `const [insert]`；并发审批测试继续不绑定 INSERT 返回值，避免原 lint 错误复发。
-- 状态：修复已推送，等待新 CI。Run #68 不计为通过；SAFE-004 / TEST-001 / CI-001 均保持未验收。
+- 状态：修复已推送。Run #68 不计为通过；其后 Run #69 已在最终修复提交上完整通过。SAFE-004 / TEST-001 仍未验收。
+
+
+### CI-001 — Run #69 全量验证通过（2026-12-16）
+- Run：`49763831420`，HEAD `5cb967bbe35f4413189c49a7635d0ed779d4259a`（`Restore Canon recovery test insert result binding`）。
+- 结果：GitHub Actions job `Lint, typecheck, test, build, and migrate` 全部成功；MySQL 8.4 容器初始化、依赖安装、迁移 0000–0009、ESLint、TypeScript project check、Unit tests、Production build 均为 completed/success。
+- 本次确认：Run #67 的 ESLint 未使用变量修复没有破坏 Canon 恢复测试；Run #68 暴露的 `insert` 绑定缺失已修复。
+- 验收边界：CI 工作流本身已能稳定执行当前门禁，但 TEST-001 仍缺真实 tRPC/router 级并发与取消/审批端到端场景；因此 CI-001 仍保持 VERIFY_REQUIRED，不能把数据库层测试等同于完整业务验收。
+- 后续：优先补齐 `finishRun` / `failRun` 对失效 worker 的显式失败语义和对应测试，再推进 router-level concurrency suite。
