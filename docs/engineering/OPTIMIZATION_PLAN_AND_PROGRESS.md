@@ -523,3 +523,13 @@
 - 同步 Drizzle schema 的 uniqueIndex 定义与 migration journal 0010。
 - 风险边界：当前 CI 使用空白 MySQL 数据库，只能验证迁移语法与新库建表；不能证明生产历史库不存在重复数据。生产部署前必须分别执行重复项 SELECT 预检并人工制定保留/修复方案；本迁移会 fail-closed。
 - 状态：DB-001 继续 IN_PROGRESS，待 Run #74 验证 MySQL 迁移及完整门禁；不能将 CI 空库通过等同于生产数据预检完成。
+
+
+### AUDIT-001 — 产品能力全景盘点与未来优化任务图（2026-12-17）
+- 新增 `docs/product/PRODUCT_CAPABILITY_AUDIT_AND_ROADMAP.md`，基于 `fix/canon-approval-concurrency` / `c4b56976b3b3824b7b2408102c3b32df69c00af4` 的页面路由、Studio 页面、tRPC Router、Drizzle Schema、迁移、测试和 README 完成代码级盘点。
+- 覆盖创意立项、研究、小说蓝图、人物、世界规则、剧情/伏笔、章节生产、Canon、上下文记忆、视觉资产、任务执行、导出、设置、API、数据模型和工程测试。
+- 增加已实现/部分实现/缺失/待实机验收边界，避免把源码存在误写成生产端到端完成。
+- 增加未来优化 Mermaid 依赖图和 P0–P3 任务矩阵，覆盖数据完整性、worker/任务可靠性、Canon 生命周期、长期记忆、章节质量闭环、多 Agent DAG、UI/UX 和产品化。
+- 专门增加大众审美与可用性研究：以现有暖纸色/墨色/朱砂品牌方向为基础，提出 Editorial Calm 视觉路线；参考 Novelcrafter、Plottr、Apple HIG、WCAG 2.2 和 2026 SaaS UI 趋势，明确设计系统、页面改造点和可测量验收指标。
+- 审计边界：未进行生产数据库、真实模型、浏览器截图回归或用户可用性测试；文档明确记录这些限制。
+- 状态：文档已完成，待提交推送；本次不修改业务代码，不改变既有任务状态。
