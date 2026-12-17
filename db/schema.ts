@@ -7,6 +7,7 @@ import {
   mysqlTable,
   text,
   timestamp,
+  uniqueIndex,
   varchar,
 } from "drizzle-orm/mysql-core";
 
@@ -159,7 +160,7 @@ export const chapters = mysqlTable("chapters", {
   version: int("version").default(1).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().notNull().$onUpdate(() => new Date()),
-}, (t) => ({ novelIdx: index("chapter_novel_idx").on(t.novelId), ownerNovelNumberIdx: index("chapter_owner_novel_number_idx").on(t.userId, t.novelId, t.number) }));
+}, (t) => ({ novelIdx: index("chapter_novel_idx").on(t.novelId), ownerNovelNumberIdx: index("chapter_owner_novel_number_idx").on(t.userId, t.novelId, t.number), ownerNovelNumberUnique: uniqueIndex("chapter_owner_novel_number_unique").on(t.userId, t.novelId, t.number) }));
 
 export const chapterVersions = mysqlTable("chapter_versions", {
   id: primaryId(),
@@ -177,7 +178,7 @@ export const chapterVersions = mysqlTable("chapter_versions", {
   changeNote: varchar("changeNote", { length: 255 }).notNull(),
   workflowRunId: optionalEntityId("workflowRunId"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => ({ chapterIdx: index("version_chapter_idx").on(t.chapterId), workflowRunIdx: index("version_workflow_run_idx").on(t.workflowRunId), ownerChapterCreatedIdx: index("version_owner_chapter_created_idx").on(t.userId, t.chapterId, t.createdAt) }));
+}, (t) => ({ chapterIdx: index("version_chapter_idx").on(t.chapterId), chapterVersionUnique: uniqueIndex("chapter_version_unique").on(t.chapterId, t.version), workflowRunIdx: index("version_workflow_run_idx").on(t.workflowRunId), ownerChapterCreatedIdx: index("version_owner_chapter_created_idx").on(t.userId, t.chapterId, t.createdAt) }));
 
 export const draftCandidates = mysqlTable("draft_candidates", {
   id: primaryId(),
@@ -217,7 +218,7 @@ export const canonFacts = mysqlTable("canon_facts", {
   title: varchar("title", { length: 255 }).notNull(),
   content: text("content").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => ({ novelIdx: index("fact_novel_idx").on(t.novelId), ownerNovelCreatedIdx: index("fact_owner_novel_created_idx").on(t.userId, t.novelId, t.createdAt) }));
+}, (t) => ({ novelIdx: index("fact_novel_idx").on(t.novelId), changeUnique: uniqueIndex("fact_change_unique").on(t.changeId), ownerNovelCreatedIdx: index("fact_owner_novel_created_idx").on(t.userId, t.novelId, t.createdAt) }));
 
 export const foreshadowings = mysqlTable("foreshadowings", {
   id: primaryId(),

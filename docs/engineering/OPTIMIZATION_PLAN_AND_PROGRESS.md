@@ -514,3 +514,12 @@
 - 根因：生产代码对 Drizzle SELECT 结果使用数组解构（`const [run] = await ...`），但该测试文件的 mock 将 `selectWhere` 直接解析为对象或 null；这与真实 Drizzle 查询返回的行数组不一致，导致 `TypeError: (intermediate value) is not iterable`，并掩盖预期的 CONFLICT 断言。
 - 修复：将测试 mock 的成功查询结果改为 `[ownedRun]` / `[{ id: 19 }]`，无结果改为 `[]`，保持生产代码的真实查询契约与失效 worker/过期 lease/回读失败断言不变。
 - 状态：测试 mock 修复已准备提交并推送；需以新 CI 确认 Vitest 与 production build。SAFE-004 / TEST-001 仍为 IN_PROGRESS，CI-001 仍为 VERIFY_REQUIRED。
+
+
+### DB-001 — 业务唯一性约束与历史重复数据 fail-closed 预检（2026-12-17）
+- CI #73（Run `50026401185`，HEAD `e50bc0133046d51d09368d305be83a321550ae45`）已完整通过：MySQL 8.4 初始化、迁移 0000–0009、ESLint、TypeScript、Vitest、Production build 均成功。
+- 写路径核查：`createChapter` 在事务内锁定所属 novel 行后分配章节号；章节版本写入路径（保存、接受候选、合同生成、Canon 正式提交）均锁定章节行并递增版本；Canon 审批先锁定 canon_changes 且只允许 pending 变更通过一次审批后插入 canon_facts。因此三组唯一键与当前业务语义一致。
+- 新增迁移 `0010_business_uniqueness_constraints.sql`：`chapters(userId, novelId, number)`、`chapter_versions(chapterId, version)`、`canon_facts(changeId)` 唯一索引。迁移先对三组键做重复数据预检；若历史重复存在，使用临时 guard 主键冲突使迁移在任何 ALTER 前失败，不删除、不合并、不覆盖任何历史记录。唯一索引创建具备 INFORMATION_SCHEMA 检查，重复执行不会重复添加索引。
+- 同步 Drizzle schema 的 uniqueIndex 定义与 migration journal 0010。
+- 风险边界：当前 CI 使用空白 MySQL 数据库，只能验证迁移语法与新库建表；不能证明生产历史库不存在重复数据。生产部署前必须分别执行重复项 SELECT 预检并人工制定保留/修复方案；本迁移会 fail-closed。
+- 状态：DB-001 继续 IN_PROGRESS，待 Run #74 验证 MySQL 迁移及完整门禁；不能将 CI 空库通过等同于生产数据预检完成。

@@ -71,6 +71,13 @@
       "when": 1797555600000,
       "tag": "0009_novel_research_workflow_ownership",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1797559200000,
+      "tag": "0010_business_uniqueness_constraints",
+      "breakpoints": true
     }
   ]
 }
