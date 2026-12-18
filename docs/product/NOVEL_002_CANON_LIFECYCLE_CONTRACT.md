@@ -2,7 +2,7 @@
 
 > 版本：V1.0 领域设计稿  
 > 日期：2026-12-18  
-> 状态：设计完成；等待分阶段实现  
+> 状态：领域设计完成；NOVEL-002B Schema/历史兼容迁移代码已提交，尚未执行数据库迁移或自动化验证  
 > 范围：Canon 事实身份、版本、时间、来源、审批、Retcon、并发和上下文投影
 
 ## 1. 目标与不可破坏的原则
@@ -167,17 +167,17 @@ NOVEL-004 再扩展故事内日期、场景顺序、角色获知时间和 POV �
 必须分阶段迁移，不做一次性破坏性重建。
 
 ### M1 — 增量 Schema
-- 给 novels 增加 canonVersion，默认 1。
-- 给 canon_changes 增加 sourceType、baseCanonVersion、validFrom 锚点、targetFactId、revisionReason 等候选字段。
-- 给 canon_facts 增加 factKey、revision、sourceType、validFrom/validUntil、sourceAnchor、supersedesFactId、revisionReason、approvedAt/approvedBy。
+- 已实现（未验证）：给 novels 增加 canonVersion，默认 1。
+- 已实现（未验证）：给 canon_changes 增加 sourceType、baseCanonVersion、validFrom 锚点、targetFactId、revisionReason 等候选字段。
+- 已实现（未验证）：给 canon_facts 增加 factKey、revision、sourceType、validFrom/validUntil、sourceAnchor、supersedesFactId、revisionReason、recordedAt、approvedAt/approvedBy。
 - 将 chapterId 从“所有来源必填”迁移为“章节来源必填、作者来源可空”，先补来源约束和索引，再允许作者来源。
 - 新增自引用 supersedes 外键前，先清理/校验目标版本归属和循环关系。
 
 ### M2 — 历史数据回填
-- 现存每条 canon_fact 独立生成 factKey，revision=1。
-- sourceType 回填为 chapter_extraction。
+- 已实现迁移脚本（未执行）：现存每条 canon_fact 独立生成 factKey，revision=1。
+- 已实现迁移脚本（未执行）：sourceType 回填为 chapter_extraction。
 - sourceChapterId 保留原 chapterId。
-- validFrom 暂以来源章节顺序锚定；记录 migration 标记，明确不是精确故事时间。
+- 已实现迁移脚本（未执行）：validFrom 暂以来源章节顺序锚定，sourceAnchor 标记 `migration:chapter:<id>`；这不是精确故事时间。
 - recordedAt 可回填现有 createdAt；approvedAt 可从关联 canon_changes.reviewedAt 回填。
 - characterId 继续通过 changeId 关联，不在本阶段删除旧关联。
 
@@ -220,3 +220,15 @@ NOVEL-004 再扩展故事内日期、场景顺序、角色获知时间和 POV �
 - 不自动重写下游章节。
 - 不把文学判断包装成客观事实。
 - 不在缺少故事时间锚点时猜测事实发生时间。
+
+
+## 13. NOVEL-002B 实施记录（2026-12-18）
+
+- 新增迁移 `db/migrations/0012_canon_lifecycle_metadata.sql` 并登记到 Drizzle journal。
+- `novels.canonVersion` 默认 1；`canon_changes` 增加来源类型、Canon 基线版本、章节顺序有效锚点和 Retcon 候选字段；`canon_facts` 增加逻辑事实 key、revision、来源、有效区间、锚点、替代关系、修订原因和审批元数据。
+- 历史事实逐条生成 `legacy:<factId>`，revision=1；不按标题/内容合并。sourceType 保留真实来源语义为 `chapter_extraction`，validFrom 使用来源章节 number，sourceAnchor 明确标记迁移锚点。
+- 迁移先 fail-closed 检查 Canon change/fact 的章节归属，避免孤儿行被静默跳过；保留原有必填 chapterId/changeId 和唯一 changeId 约束，不提前开放作者来源空章节写入。
+- 新的章节提取候选写入 sourceType/baseCanonVersion/validFrom；作者批准时创建事实版本元数据，factKey 使用候选 change ID 派生的唯一身份，revision=1。
+- 新增索引 `fact_revision_unique(novelId, factKey, revision)` 与 `fact_supersedes_idx`；暂不添加自引用外键或收紧 nullable 元数据约束，待 002C/回填验收后再收敛。
+- 兼容边界：旧的章节审批/Canon 审批流程仍然有效；当前版本尚未启用 canonVersion 并发冲突校验、Retcon 目标验证或作者来源入口，这些属于 NOVEL-002C/002E。
+- 提交与验证状态以工程进度台账为准。未执行数据库迁移、Vitest、TypeScript、lint、build 或真实业务验收。
