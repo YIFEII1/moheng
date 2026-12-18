@@ -39,6 +39,8 @@
 
 <badge>IN_PROGRESS</badge>
 
+子任务状态：NOVEL-001A（UI 语义纠正）= IMPLEMENTED / NOT VERIFIED；NOVEL-001B（全链路读写审计）= IN_PROGRESS；NOVEL-001C（作者修订正式状态契约）= PENDING。
+
 **本任务目标**：消除人物档案字段与章节 Canon 状态事实之间的语义歧义，避免用户修改了 knowledge/state 却误以为会影响 AI 正式上下文。
 
 交付：
@@ -142,7 +144,7 @@ flowchart TD
 
 | ID | 任务 | 状态 | 说明 |
 |---|---|---|---|
-| NOVEL-001 | 人物档案/动态状态边界 | IN_PROGRESS | 正在修正文案语义并形成契约 |
+| NOVEL-001 | 人物档案/动态状态边界 | IN_PROGRESS | 001A 已实现未验证；001B 审计中 |
 | NOVEL-002 | Canon 版本/Retcon | BLOCKED | 等待 NOVEL-001 |
 | NOVEL-003 | 故事结构模型 | PENDING | 待领域设计 |
 | NOVEL-004 | 角色知识/故事时间 | PENDING | 等待 NOVEL-001/002 |
