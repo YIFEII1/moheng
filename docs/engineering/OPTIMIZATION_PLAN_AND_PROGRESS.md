@@ -702,3 +702,6 @@
 - NOVEL-002A：新增 `docs/product/NOVEL_002_CANON_LIFECYCLE_CONTRACT.md`，定义 factKey/revision、Canon 版本、故事有效时间与系统记录时间、来源类型、Retcon/supersedes、审批事务、上下文投影及历史迁移方案。
 - NOVEL-002 状态：IN_PROGRESS（仅 002A 设计完成；Schema 迁移、历史回填、审批事务、上下文投影和作者入口均未实施）。
 - 验证边界：未运行 Vitest、TypeScript、lint、build、数据库迁移、模型调用或端到端业务验收。代码和测试用例已推送，但仍为 NOT VERIFIED。
+
+
+- 追加静态复核：提取提示词中展示给模型的人物列表也收敛为 `status === confirmed`，避免候选人物 ID 被模型误选后再由服务端拒绝；测试用例补充覆盖 `knowledge` 绑定分支。未执行测试。
