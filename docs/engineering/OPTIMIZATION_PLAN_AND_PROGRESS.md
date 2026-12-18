@@ -658,7 +658,7 @@
 
 ### NOVEL-001B — 人物数据全链路读写审计（2026-12-18）
 - 状态：AUDIT_COMPLETED；NOVEL-001 整体仍 IN_PROGRESS。该状态仅表示源码路径盘点完成，不代表代码验证或业务验收。
-- 审计基线：`4c80f4becc1f10713a88e7229bb1106de61fc2872`（分支当前 HEAD 以实际提交记录为准）。
+- 审计基线：`4c80f4becc1f10713a88d146d8cc7228749bb903`（分支当前 HEAD 以实际提交记录为准）。
 - 静态核对：`db/schema.ts`、`api/novel-router.ts`、`api/novel-context.ts`、`api/chapter-router.ts`、`src/pages/studio/CharactersPage.tsx`、`src/pages/studio/CanonPage.tsx`。
 - 核心结论：
   1. `characters` 是人物基础档案存储；AI 完整蓝图与 `generateBible` 写入 candidate；作者手工新建默认 confirmed；人物页支持单项确认，`approveBlueprint` 支持蓝图级批量确认。
