@@ -914,6 +914,7 @@ export const chapterRouter = createRouter({
             target.factKey === null ||
             target.revision === null ||
             target.sourceType === null ||
+            target.validFrom === null ||
             target.kind !== change.kind
           )
             throw new TRPCError({
@@ -990,7 +991,7 @@ export const chapterRouter = createRouter({
             factKey: targetFact?.factKey ?? `change:${change.id}`,
             revision: targetFact ? targetFact.revision! + 1 : 1,
             sourceType: change.sourceType ?? "chapter_extraction",
-            validFrom: change.validFrom ?? chapter.number,
+            validFrom: targetFact?.validFrom ?? change.validFrom ?? chapter.number,
             sourceAnchor: `chapter:${chapter.id}`,
             supersedesFactId: targetFact?.id ?? null,
             revisionReason: targetFact ? change.revisionReason : null,
