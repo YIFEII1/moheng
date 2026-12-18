@@ -683,3 +683,22 @@
 - 重要实现约束：当前 `canon_changes.chapterId` 为必填，不能伪造章节来源来复用章节提取路径；必须由 NOVEL-002 设计独立作者来源表达和兼容迁移。
 - 本轮只形成领域契约，没有修改 Schema/API/数据库或业务页面；未运行测试、lint、typecheck、build、模型调用或端到端验收。
 - 下一步：NOVEL-002 统一设计 Canon 事实身份、版本、有效时间、来源、supersedes/Retcon 与历史数据兼容策略，再实施作者修订入口。
+
+
+### NOVEL-001B-FIX / NOVEL-002A — Canon 人物 ID 绑定修复与生命周期契约（2026-12-18）
+- NOVEL-001B 状态：IMPLEMENTED / NOT VERIFIED；NOVEL-001 整体仍 IN_PROGRESS。
+- 代码问题：Canon 提取结果原先输出 `characterName`，服务端按姓名查找 confirmed 人物；重名会拒绝，模型名称变体/改名也会造成不稳定绑定。
+- 代码修改：
+  - `api/chapter-contract.ts` 新增 `canonExtractionSchema`，人物变更输出数字 `characterId`，非人物变更输出 null。
+  - 新增 `hasValidCanonCharacterBindings`：人物状态/知识必须引用 confirmed ID；其他类型不允许携带人物 ID。
+  - `api/chapter-router.ts` 提示词要求模型使用上下文提供的数字 ID，服务端校验后直接写入 `canon_changes.characterId`，移除按姓名二次匹配。
+  - `api/chapter-contract.test.ts` 新增 Schema 和绑定规则测试用例；只新增用例，未执行。
+- 审计报告已追加修复说明：`docs/product/NOVEL_001B_CHARACTER_DATA_FLOW_AUDIT.md`。
+- 相关提交：
+  - `041e4309f4601688c25100b00a9438a5563faafb` — Canon 提取契约与 ID 绑定校验。
+  - `eae52d7b02d4914197541807d939a6d6ff743e7d` — ID 绑定测试用例。
+  - `6c9195067c0cf06f0fb1d84a6f3b5b0c1bb9d8e6` — Canon 提取流程接入 ID 绑定。
+  - `ca09fa97fea9e52e6354ec0b8dbef504172b4b7c` — 更新人物链路审计。
+- NOVEL-002A：新增 `docs/product/NOVEL_002_CANON_LIFECYCLE_CONTRACT.md`，定义 factKey/revision、Canon 版本、故事有效时间与系统记录时间、来源类型、Retcon/supersedes、审批事务、上下文投影及历史迁移方案。
+- NOVEL-002 状态：IN_PROGRESS（仅 002A 设计完成；Schema 迁移、历史回填、审批事务、上下文投影和作者入口均未实施）。
+- 验证边界：未运行 Vitest、TypeScript、lint、build、数据库迁移、模型调用或端到端业务验收。代码和测试用例已推送，但仍为 NOT VERIFIED。
