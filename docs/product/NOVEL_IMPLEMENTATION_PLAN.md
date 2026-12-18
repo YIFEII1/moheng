@@ -39,7 +39,7 @@
 
 <badge>IN_PROGRESS</badge>
 
-子任务状态：NOVEL-001A（UI 语义纠正）= IMPLEMENTED / NOT VERIFIED；NOVEL-001B（全链路读写审计）= AUDIT_COMPLETED（静态审计文档已推送，未做运行时验证）；NOVEL-001C（作者修订正式状态契约）= DESIGN_COMPLETED / IMPLEMENTATION_DEFERRED_TO_NOVEL-002。
+子任务状态：NOVEL-001A（UI 语义纠正）= IMPLEMENTED / NOT VERIFIED；NOVEL-001B（全链路读写审计与人物 ID 绑定修复）= IMPLEMENTED / NOT VERIFIED（静态审计完成；代码和测试用例已提交，未执行验证）；NOVEL-001C（作者修订正式状态契约）= DESIGN_COMPLETED / IMPLEMENTATION_DEFERRED_TO_NOVEL-002。
 
 **本任务目标**：消除人物档案字段与章节 Canon 状态事实之间的语义歧义，避免用户修改了 knowledge/state 却误以为会影响 AI 正式上下文。
 
@@ -50,6 +50,7 @@
 - 定义动态状态和角色认知由已批准章节 Canon 事实驱动；作者修正需通过明确的修订入口，而非与事实流双写。
 - 形成后续 API/Schema 迁移契约。
 - NOVEL-001B 审计报告：`docs/product/NOVEL_001B_CHARACTER_DATA_FLOW_AUDIT.md`。
+- NOVEL-001B 代码修复：Canon 提取改用 confirmed character ID 绑定，拒绝无效 ID 和非人物事实的人物绑定；见 `api/chapter-router.ts`、`api/chapter-contract.ts`。
 - NOVEL-001C 作者修订正式状态契约：`docs/product/NOVEL_001C_AUTHOR_CANON_REVISION_CONTRACT.md`；明确作者修订必须进入 Canon 版本/Retcon 生命周期，具体实现依赖 NOVEL-002。
 
 验收：
@@ -62,8 +63,10 @@
 ### NOVEL-002 — Canon 事实生命周期与 Retcon
 
 依赖：NOVEL-001  
+状态：002A 领域契约已完成；002B–002E 待实施。
 交付：事实身份、版本、故事有效时间、系统记录时间、来源、替代关系、撤销/修订原因、审批状态和派生数据重建契约。  
-验收：任意故事时间点能确定有效事实；旧事实可追溯；Retcon 有作者审批和影响清单。
+验收：任意故事时间点能确定有效事实；旧事实可追溯；Retcon 有作者审批和影响清单。  
+设计契约：`docs/product/NOVEL_002_CANON_LIFECYCLE_CONTRACT.md`。
 
 ### NOVEL-003 — 故事结构领域模型
 
@@ -146,8 +149,8 @@ flowchart TD
 
 | ID | 任务 | 状态 | 说明 |
 |---|---|---|---|
-| NOVEL-001 | 人物档案/动态状态边界 | IN_PROGRESS | 001A 已实现未验证；001B 静态审计完成；001C 契约完成，实施依赖 NOVEL-002 |
-| NOVEL-002 | Canon 版本/Retcon | BLOCKED | 等待 NOVEL-001 |
+| NOVEL-001 | 人物档案/动态状态边界 | IN_PROGRESS | 001A 已实现未验证；001B ID 绑定修复已提交未验证；001C 契约完成，完整迁移依赖 NOVEL-002 |
+| NOVEL-002 | Canon 版本/Retcon | IN_PROGRESS | 002A 领域契约完成；002B–002E 待实施 |
 | NOVEL-003 | 故事结构模型 | PENDING | 待领域设计 |
 | NOVEL-004 | 角色知识/故事时间 | PENDING | 等待 NOVEL-001/002 |
 | NOVEL-005 | 上下文检索/快照 | PENDING | 等待知识模型 |
