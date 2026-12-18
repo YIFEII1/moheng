@@ -211,7 +211,7 @@ NOVEL-004 再扩展故事内日期、场景顺序、角色获知时间和 POV �
 | NOVEL-002D | 上下文兼容投影 | 仅加载有效且已发布事实，来源可解释 |
 | NOVEL-002E | 作者新增/修订入口 | 作者确认后才生效；不伪造章节来源 |
 
-当前仅完成 NOVEL-002A 的领域契约；B-E 尚未实施。所有数据库迁移和业务验收仍需按用户后续许可执行。
+NOVEL-002A 领域契约与 NOVEL-002B Schema/回填代码已提交；NOVEL-002C 审批事务已完成第一阶段实现（IMPLEMENTED / NOT VERIFIED），Retcon 候选创建入口、上下文投影和业务验收仍未完成。所有数据库迁移和实际验证仍需按用户后续许可执行。
 
 ## 12. 明确不在本任务范围
 
@@ -232,3 +232,16 @@ NOVEL-004 再扩展故事内日期、场景顺序、角色获知时间和 POV �
 - 新增索引 `fact_revision_unique(novelId, factKey, revision)` 与 `fact_supersedes_idx`；暂不添加自引用外键或收紧 nullable 元数据约束，待 002C/回填验收后再收敛。
 - 兼容边界：旧的章节审批/Canon 审批流程仍然有效；当前版本尚未启用 canonVersion 并发冲突校验、Retcon 目标验证或作者来源入口，这些属于 NOVEL-002C/002E。
 - 提交与验证状态以工程进度台账为准。未执行数据库迁移、Vitest、TypeScript、lint、build 或真实业务验收。
+
+
+## 14. NOVEL-002C 第一阶段实施记录（2026-12-18）
+
+- `reviewCanon` 事务新增作品级串行化：先读取候选的不可变路由键，再按 `novels -> canon_changes -> chapters -> target canon_facts` 的顺序加锁，避免不同章节审批绕过同一作品的 Canon 版本保护。
+- 审批前校验候选 `baseCanonVersion` 与锁定作品的 `canonVersion`；不匹配时返回 CONFLICT，不写入事实。原有章节 `baseVersion` 检查保留。
+- 每次批准新增事实或 Retcon，在同一事务内插入不可变 `canon_facts` 版本、更新候选审批状态并递增 `novels.canonVersion`。
+- 为避免同一章节提取批次的多个候选在逐项审批时互相失效，仅将同一 `workflowRunId + novelId + chapterId` 下、仍 pending 且基线等于旧版本的兄弟候选重基线到新版本；其他提取批次不重基线，继续 fail-closed。
+- Retcon 审批分支要求 `sourceType=author_revision`、明确 `targetFactId` 和非空 `revisionReason`；目标事实必须属于同一作品/作者、事实类型和人物绑定一致、来源候选已获批、具备版本元数据，且当前没有后继替代版本。新版本继承目标 `factKey` 并将 revision 加一，写入 `supersedesFactId`。
+- 非 Retcon 的章节提取仍以 `change:<id>` 建立新 factKey，revision=1。拒绝候选不递增 Canon 版本。
+- 章节 Canon 审批与正文审批仍分离；事件派生写入和提取 workflow 完成检查保留在同一事务中。
+- **明确未完成**：本阶段没有新增作者修订候选创建 API/UI；现有 `chapterId` 仍为必填，因此尚不能提供完整作者来源 Retcon 工作流。也未实现派生投影失效记录、修订影响清单或 NOVEL-002D 上下文排除 superseded 事实。
+- 验证边界：只完成源码级修改与静态阅读；未运行 Vitest、TypeScript、lint、build、数据库迁移、CI 或业务验收。
