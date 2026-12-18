@@ -85,6 +85,13 @@
       "when": 1797645600000,
       "tag": "0011_chapter_novel_number_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1797685200000,
+      "tag": "0012_canon_lifecycle_metadata",
+      "breakpoints": true
     }
   ]
 }
