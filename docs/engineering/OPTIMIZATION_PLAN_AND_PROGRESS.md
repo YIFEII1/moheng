@@ -534,3 +534,20 @@
 - 专门增加大众审美与可用性研究：以现有暖纸色/墨色/朱砂品牌方向为基础，提出 Editorial Calm 视觉路线；参考 Novelcrafter、Plottr、Apple HIG、WCAG 2.2 和 2026 SaaS UI 趋势，明确设计系统、页面改造点和可测量验收指标。
 - 审计边界：未进行生产数据库、真实模型、浏览器截图回归或用户可用性测试；文档明确记录这些限制。
 - 状态：文档已提交并推送至 `fix/canon-approval-concurrency`，提交 `a88926c36345e8f54488c0a5c337ac8131f87599`；本次不修改业务代码，不改变既有任务状态。
+
+
+### DB-001 — 数据完整性审计（第一轮源码审计）
+- 状态：IN_PROGRESS
+- 审计基线：`13493d21b0d955284f97cfb40550b0d3df0d29fe`（`fix/canon-approval-concurrency`）。
+- 已核实文件：`db/schema.ts`、`db/migrations/0000~0010`、`api/novel-router.ts`、`api/chapter-router.ts`、`api/research-router.ts`、`api/visual-router.ts`、`api/studio-helpers.ts`、`api/system-router.ts`。
+- 第一轮结论：
+  1. 当前 18 张业务表的初始建表迁移未定义数据库外键；关联完整性主要依赖应用层查询和写入事务。仅添加单列外键不能保证 `userId` 与父记录属于同一用户。
+  2. 章节唯一键当前为 `(userId, novelId, number)`。若同一 `novelId` 被写入不同 `userId` 的异常行，该约束仍允许同一小说同一章节号重复；应先审计并修复/隔离跨所有者异常，再评估改为 `(novelId, number)`。
+  3. `chapter_owner_novel_number_idx` 与 `chapter_owner_novel_number_unique` 列序完全相同，存在冗余索引候选；需确认查询计划后再删非唯一索引。
+  4. 多组关联字段目前只有普通索引，没有参照完整性约束：研究来源/结论/简报、小说与研究/简报、小说子资源、章节版本/候选、Canon 变更/事实、伏笔章节、事件、视觉资产、workflow run 产物关联。
+  5. 多个子表同时保存 `userId` 与父级 ID；必须检查父子所有者一致性，不能仅检查父记录存在。
+  6. 当前未取得生产/测试数据库的只读连接，不能断言历史孤儿记录、跨用户错配或重复数据实际存在/不存在。所有数据层结论需通过诊断 SQL 在目标数据库执行后才能关闭。
+  7. 视觉上传路径先写对象存储，再分别插入 `stored_files`、更新 `visual_assets`；若中间失败可能产生孤儿对象/文件元数据。该项登记为文件资源一致性子项，后续与事务/补偿清理一并处理。
+- 已形成详细审计矩阵与只读诊断 SQL：见 `docs/engineering/DB_INTEGRITY_AUDIT.md`。
+- 本轮未修改业务 schema 或迁移，避免在未知历史数据状态下施加破坏性约束。
+- 下一步：在可访问的 MySQL 测试/目标数据库执行诊断 SQL；据结果制定 fail-closed 清理/约束迁移，再补齐父子归属并发集成测试。
