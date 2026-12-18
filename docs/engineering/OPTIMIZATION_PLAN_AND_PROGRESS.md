@@ -673,3 +673,13 @@
 - 新增报告：`docs/product/NOVEL_001B_CHARACTER_DATA_FLOW_AUDIT.md`。
 - 本轮未修改业务 API/Schema/数据库或 Canon 审批行为；未运行 lint、typecheck、Vitest、build、数据库迁移、真实模型调用、浏览器或端到端测试。
 - 下一步：进入 NOVEL-001C，定义作者主动修订正式人物状态的操作、审批、来源、版本和兼容契约；不得双写 `characters.state/knowledge` 与 Canon。
+
+
+### NOVEL-001C — 作者修订正式人物状态契约（2026-12-18）
+- 状态：DESIGN_COMPLETED / IMPLEMENTATION_DEFERRED_TO_NOVEL-002；NOVEL-001 整体仍 IN_PROGRESS。
+- 新增设计：`docs/product/NOVEL_001C_AUTHOR_CANON_REVISION_CONTRACT.md`。
+- 明确区分三种作者意图：新增事实、修正历史事实（Retcon）、纠正当前状态投影；禁止无时间/来源的直接覆盖当前人物状态。
+- 定义作者修订候选、审批状态机、Canon 版本冲突保护、supersedes 关系、修订原因、故事有效时间、角色知识隔离和下游影响分析要求。
+- 重要实现约束：当前 `canon_changes.chapterId` 为必填，不能伪造章节来源来复用章节提取路径；必须由 NOVEL-002 设计独立作者来源表达和兼容迁移。
+- 本轮只形成领域契约，没有修改 Schema/API/数据库或业务页面；未运行测试、lint、typecheck、build、模型调用或端到端验收。
+- 下一步：NOVEL-002 统一设计 Canon 事实身份、版本、有效时间、来源、supersedes/Retcon 与历史数据兼容策略，再实施作者修订入口。
