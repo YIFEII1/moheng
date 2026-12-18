@@ -654,3 +654,22 @@
 
 - 补充提交：bafb4e745845764e272ae1aaab1106de61fc2872 — 从源码审计报告移除已被取代的旧任务依赖图与排期，统一指向 NOVEL_IMPLEMENTATION_PLAN.md。
 - 计划状态细化：NOVEL-001A UI 语义纠正标记 IMPLEMENTED / NOT VERIFIED；NOVEL-001B 全链路读写审计进入 IN_PROGRESS。NOVEL-001 整体仍未完成。
+
+
+### NOVEL-001B — 人物数据全链路读写审计（2026-12-18）
+- 状态：AUDIT_COMPLETED；NOVEL-001 整体仍 IN_PROGRESS。该状态仅表示源码路径盘点完成，不代表代码验证或业务验收。
+- 审计基线：`4c80f4becc1f10713a88e7229bb1106de61fc2872`（分支当前 HEAD 以实际提交记录为准）。
+- 静态核对：`db/schema.ts`、`api/novel-router.ts`、`api/novel-context.ts`、`api/chapter-router.ts`、`src/pages/studio/CharactersPage.tsx`、`src/pages/studio/CanonPage.tsx`。
+- 核心结论：
+  1. `characters` 是人物基础档案存储；AI 完整蓝图与 `generateBible` 写入 candidate；作者手工新建默认 confirmed；人物页支持单项确认，`approveBlueprint` 支持蓝图级批量确认。
+  2. `knowledge/state` 虽有 Schema、API、生成和编辑路径，但 `contextText()` 明确排除它们；它们不构成正式人物状态/角色知识。
+  3. 正式人物状态/知识通过章节提取形成 `canon_changes`，作者逐项审批后写入 `canon_facts`；角色关联保存在 `canon_changes.characterId`，通过 changeId join 还原。
+  4. Canon change 审批不等于章节批准；只有来源章节状态为 approved，事实才被 `buildNovelContext` 加载进入后续上下文。
+  5. secret 独立作为作者保密设定输入，不等于角色知情；knowledge facts 携带 characterId。
+- 发现的后续设计风险：
+  - Canon 提取通过 characterName 匹配唯一 confirmed 人物；重名/模型名称偏差会 fail-closed，安全但脆弱。后续应考虑受约束的人物 ID 绑定。
+  - 当前缺少动态状态投影、故事有效时间、获知时间、Retcon/supersedes；由 NOVEL-002/004 承接。
+  - 人物单项确认复用 saveCharacter，档案编辑与状态迁移耦合；列为后续 API 收敛候选。
+- 新增报告：`docs/product/NOVEL_001B_CHARACTER_DATA_FLOW_AUDIT.md`。
+- 本轮未修改业务 API/Schema/数据库或 Canon 审批行为；未运行 lint、typecheck、Vitest、build、数据库迁移、真实模型调用、浏览器或端到端测试。
+- 下一步：进入 NOVEL-001C，定义作者主动修订正式人物状态的操作、审批、来源、版本和兼容契约；不得双写 `characters.state/knowledge` 与 Canon。
