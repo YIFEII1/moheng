@@ -745,3 +745,28 @@
 
 
 - 迁移预检加固：额外校验 Canon change/fact 与 chapter、novel、owner 的一致性，并校验 fact.changeId 必须精确关联同一 novel/chapter/owner 的 Canon change；任何孤儿或跨归属记录都会在 schema 变更前 fail-closed。对应提交：`719d6c68db080c225b1eec1f7d09705a3e1d4729`。
+
+
+### NOVEL-002C — Canon 版本并发审批与 Retcon 守卫（2026-12-18）
+
+- 状态：第一阶段审批事务代码已实现 / NOT VERIFIED；NOVEL-002 整体仍 IN_PROGRESS。
+- 源码基线：远程分支 `fix/canon-approval-concurrency`，本阶段起始 HEAD `533d31676313a52066cc6397406065b5605df05c`。
+- 修改文件：`api/chapter-router.ts`。
+- 审批事务改造：
+  1. 按 `novels -> canon_changes -> chapters -> target canon_facts` 顺序加锁，以作品行作为跨章节 Canon 审批串行化点。
+  2. 批准前校验候选 `baseCanonVersion` 与作品当前 `canonVersion`；旧基线明确返回 CONFLICT。
+  3. 原有章节 `baseVersion` 校验保留；Canon 审批不等于正文批准的状态边界保留。
+  4. 新事实写入、候选状态变更和作品 `canonVersion` 递增在同一事务中执行。
+  5. 同一提取 workflow、同一作品和章节下的 pending 兄弟候选在一次审批后同步重基线；其他批次不自动重基线，避免静默覆盖其他候选期间的正史变更。
+  6. 拒绝候选不递增 Canon 版本。
+- Retcon 审批守卫：
+  - 仅允许 `author_revision` 来源并要求 `targetFactId` 与非空 `revisionReason`。
+  - 目标事实必须属于当前作品和用户，具备 factKey/revision/sourceType，类型与人物绑定一致，来源候选已批准。
+  - 目标事实已有 superseding 后继时拒绝重复修订。
+  - 新版本继承目标 factKey、revision + 1，并记录 supersedesFactId/revisionReason；旧事实不原地覆盖。
+- 代码提交：
+  - `40b3f485ef1d7b2dbf33f91f8b1ad8eb6aeb38cf` — 作品级 Canon 版本锁与审批冲突检查。
+  - `f4ac697d332d3a3fc4468aa5bb2d95c04392e6a8` — 加固 Retcon 目标归属、类型和人物一致性，并保留已审批候选原始版本基线。
+- 设计/实现边界：作者修订候选创建 API/UI 尚未实现；`canon_changes.chapterId` 仍必填；本轮不能宣称完整 Retcon 工作流已交付。派生投影失效、NOVEL-002D 上下文过滤和 NOVEL-008 影响分析仍待后续任务。
+- 验证边界：未运行测试、TypeScript、lint、build、数据库迁移、CI 或业务验收。所有改动均为 IMPLEMENTED / NOT VERIFIED。
+- 下一步：继续静态审查并补齐事务边界的测试用例（只编写不执行）；随后实现 NOVEL-002D 的 Canon 有效事实投影，完成后再设计 NOVEL-002E 作者新增/修订入口。
