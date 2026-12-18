@@ -1,3 +1,35 @@
+-- Fail closed before altering the schema if legacy Canon rows do not have
+-- a valid chapter in the same novel; do not silently leave facts unbackfilled.
+CREATE TEMPORARY TABLE `_moheng_canon_preflight` (`guard` varchar(64) NOT NULL PRIMARY KEY);
+--> statement-breakpoint
+INSERT INTO `_moheng_canon_preflight` (`guard`) VALUES ('orphan_canon_change'), ('orphan_canon_fact');
+--> statement-breakpoint
+SET @moheng_ddl = IF(EXISTS (
+  SELECT 1 FROM `canon_changes` AS cc
+  LEFT JOIN `chapters` AS c ON c.`id` = cc.`chapterId` AND c.`novelId` = cc.`novelId`
+  WHERE c.`id` IS NULL
+), 'INSERT INTO `_moheng_canon_preflight` VALUES (''orphan_canon_change'')', 'SELECT 1');
+--> statement-breakpoint
+PREPARE moheng_stmt FROM @moheng_ddl;
+--> statement-breakpoint
+EXECUTE moheng_stmt;
+--> statement-breakpoint
+DEALLOCATE PREPARE moheng_stmt;
+--> statement-breakpoint
+SET @moheng_ddl = IF(EXISTS (
+  SELECT 1 FROM `canon_facts` AS cf
+  LEFT JOIN `chapters` AS c ON c.`id` = cf.`chapterId` AND c.`novelId` = cf.`novelId`
+  WHERE c.`id` IS NULL
+), 'INSERT INTO `_moheng_canon_preflight` VALUES (''orphan_canon_fact'')', 'SELECT 1');
+--> statement-breakpoint
+PREPARE moheng_stmt FROM @moheng_ddl;
+--> statement-breakpoint
+EXECUTE moheng_stmt;
+--> statement-breakpoint
+DEALLOCATE PREPARE moheng_stmt;
+--> statement-breakpoint
+DROP TEMPORARY TABLE `_moheng_canon_preflight`;
+--> statement-breakpoint
 -- NOVEL-002B: additive Canon lifecycle metadata and deterministic legacy backfill.
 -- Existing chapter/change ownership columns remain required and unchanged.
 ALTER TABLE `novels`
