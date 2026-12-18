@@ -11,6 +11,7 @@ import {
   researchProjects,
   researchSources,
   storedFiles,
+  visualAssets,
   workflowRuns,
 } from "../db/schema";
 import {
