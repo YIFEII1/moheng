@@ -633,3 +633,20 @@
   - 3e3881e20df583ff9cc774f6e9afc99172a5c974 — 新增小说领域模型专项审计。
   - 2a2335a1a7c1b8ac5a2b851af6b1dda30e9f62a8 — 校准产品路线图边界。
 - 验证边界：文档内容和远程文件已通过 GitHub 写入；未运行 TypeScript、Vitest、build、数据库迁移、真实模型调用、浏览器或生产数据测试。不得将本轮审计标记为业务功能已完成。
+
+
+### NOVEL-PLAN-V2 / NOVEL-001A — 重写任务计划并启动人物状态边界优化（2026-12-18）
+- 状态：NOVEL-001 IN_PROGRESS；NOVEL-001A UI 语义修正已提交，尚未做代码验证。
+- 旧任务设计处理：原 docs/product/PRODUCT_CAPABILITY_AUDIT_AND_ROADMAP.md 中包含通用 Agent 平台、多 Agent DAG、跨领域调度和资源配额等错误范围；其旧排期正文已整体替换为索引页，不再作为有效任务设计。历史工程执行记录保留，不做历史提交删除。
+- 新唯一计划：docs/product/NOVEL_IMPLEMENTATION_PLAN.md。后续小说功能任务、优先级、依赖和状态以该文件为唯一准据。
+- 新领域契约：docs/product/NOVEL_001_CHARACTER_STATE_CONTRACT.md。
+- 产品边界：仅建设 AI 小说创作产品；小说专业角色属于业务流程职责。底层 workflow run、lease、fencing、取消/恢复、日志和错误处理作为可靠性基础保留。
+- 已核实人物语义问题：characters.knowledge/state 被保存但 buildNovelContext/contextText 不将其注入正式上下文；正式动态状态和角色知识来自已批准章节的 canon_facts/canon_changes。原人物页面却显示“当前知道什么/当前状态”，说明文字容易误导。
+- 已实施 UI 修正：人物页面明确区分稳定设定、作者秘密、知识备注、状态备注；说明动态状态和角色认知以已批准章节正史事实为准。没有删除字段、迁移数据或改变 API/Canon 逻辑。
+- 提交：
+  - 0b6a39ecffa591930b0dbe0696085b7b51fcecf5 — 新版小说产品唯一实施计划。
+  - d114c1a6ae8ba6b4341e0a4ae3833e46a53ad325 — NOVEL-001 人物状态契约。
+  - e57577625ed7c93375e1d48eb5a2846b21e20cb9 — 人物页面状态/知识语义修正。
+  - 969bd72c468aa8efffc6af16b2a2a37a58d07120 — 移除旧版任务设计并改为计划索引。
+- 后续：继续 NOVEL-001B，审计所有人物数据读取、写入、候选审批和提示词路径；随后按契约决定是否需要 API/数据模型调整。
+- 验证边界：本轮尚未运行 lint、typecheck、Vitest、build 或浏览器检查；未进行真实模型/业务端到端测试。不能将 NOVEL-001 标记为完成。
