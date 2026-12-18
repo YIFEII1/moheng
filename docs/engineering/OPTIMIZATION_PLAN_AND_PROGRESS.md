@@ -650,3 +650,7 @@
   - 969bd72c468aa8efffc6af16b2a2a37a58d07120 — 移除旧版任务设计并改为计划索引。
 - 后续：继续 NOVEL-001B，审计所有人物数据读取、写入、候选审批和提示词路径；随后按契约决定是否需要 API/数据模型调整。
 - 验证边界：本轮尚未运行 lint、typecheck、Vitest、build 或浏览器检查；未进行真实模型/业务端到端测试。不能将 NOVEL-001 标记为完成。
+
+
+- 补充提交：bafb4e745845764e272ae1aaab1106de61fc2872 — 从源码审计报告移除已被取代的旧任务依赖图与排期，统一指向 NOVEL_IMPLEMENTATION_PLAN.md。
+- 计划状态细化：NOVEL-001A UI 语义纠正标记 IMPLEMENTED / NOT VERIFIED；NOVEL-001B 全链路读写审计进入 IN_PROGRESS。NOVEL-001 整体仍未完成。
