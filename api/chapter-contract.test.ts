@@ -66,6 +66,7 @@ describe("canonExtractionSchema", () => {
 
   it("rejects unknown character IDs and bindings on non-character facts", () => {
     expect(hasValidCanonCharacterBindings([baseChange], [17])).toBe(true);
+    expect(hasValidCanonCharacterBindings([{ ...baseChange, kind: "knowledge" as const }], [17])).toBe(true);
     expect(hasValidCanonCharacterBindings([baseChange], [18])).toBe(false);
     expect(hasValidCanonCharacterBindings([{ ...baseChange, characterId: null }], [17])).toBe(false);
     expect(hasValidCanonCharacterBindings([{ ...baseChange, kind: "fact" as const }], [17])).toBe(false);
