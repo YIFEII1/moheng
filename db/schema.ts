@@ -104,6 +104,7 @@ export const novels = mysqlTable("novels", {
   style: text("style").notNull(),
   originalityBoundary: text("originalityBoundary").notNull(),
   status: mysqlEnum("status", ["planning", "writing", "completed", "archived"]).default("planning").notNull(),
+  canonVersion: int("canonVersion").default(1).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().notNull().$onUpdate(() => new Date()),
 }, (t) => ({ ownerIdx: index("novel_owner_idx").on(t.userId) }));
@@ -198,6 +199,11 @@ export const canonChanges = mysqlTable("canon_changes", {
   characterId: optionalEntityId("characterId"),
   userId: ownerId(),
   baseVersion: int("baseVersion").notNull(),
+  sourceType: mysqlEnum("sourceType", ["chapter_extraction", "author_entry", "author_revision", "migration"]),
+  baseCanonVersion: int("baseCanonVersion"),
+  validFrom: int("validFrom"),
+  targetFactId: optionalEntityId("targetFactId"),
+  revisionReason: text("revisionReason"),
   kind: mysqlEnum("kind", ["fact", "character_state", "knowledge", "event", "foreshadowing", "world_rule"]).notNull(),
   title: varchar("title", { length: 255 }).notNull(),
   content: text("content").notNull(),
@@ -217,8 +223,19 @@ export const canonFacts = mysqlTable("canon_facts", {
   kind: varchar("kind", { length: 60 }).notNull(),
   title: varchar("title", { length: 255 }).notNull(),
   content: text("content").notNull(),
+  factKey: varchar("factKey", { length: 96 }),
+  revision: int("revision"),
+  sourceType: mysqlEnum("sourceType", ["chapter_extraction", "author_entry", "author_revision", "migration"]),
+  validFrom: int("validFrom"),
+  validUntil: int("validUntil"),
+  sourceAnchor: varchar("sourceAnchor", { length: 255 }),
+  supersedesFactId: optionalEntityId("supersedesFactId"),
+  revisionReason: text("revisionReason"),
+  recordedAt: timestamp("recordedAt"),
+  approvedAt: timestamp("approvedAt"),
+  approvedBy: optionalEntityId("approvedBy"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => ({ novelIdx: index("fact_novel_idx").on(t.novelId), changeUnique: uniqueIndex("fact_change_unique").on(t.changeId), ownerNovelCreatedIdx: index("fact_owner_novel_created_idx").on(t.userId, t.novelId, t.createdAt) }));
+}, (t) => ({ novelIdx: index("fact_novel_idx").on(t.novelId), changeUnique: uniqueIndex("fact_change_unique").on(t.changeId), factRevisionUnique: uniqueIndex("fact_revision_unique").on(t.novelId, t.factKey, t.revision), supersedesIdx: index("fact_supersedes_idx").on(t.supersedesFactId), ownerNovelCreatedIdx: index("fact_owner_novel_created_idx").on(t.userId, t.novelId, t.createdAt) }));
 
 export const foreshadowings = mysqlTable("foreshadowings", {
   id: primaryId(),
