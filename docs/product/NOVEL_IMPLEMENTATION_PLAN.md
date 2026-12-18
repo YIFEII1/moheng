@@ -39,7 +39,7 @@
 
 <badge>IN_PROGRESS</badge>
 
-子任务状态：NOVEL-001A（UI 语义纠正）= IMPLEMENTED / NOT VERIFIED；NOVEL-001B（全链路读写审计）= AUDIT_COMPLETED（静态审计文档已推送，未做运行时验证）；NOVEL-001C（作者修订正式状态契约）= PENDING。
+子任务状态：NOVEL-001A（UI 语义纠正）= IMPLEMENTED / NOT VERIFIED；NOVEL-001B（全链路读写审计）= AUDIT_COMPLETED（静态审计文档已推送，未做运行时验证）；NOVEL-001C（作者修订正式状态契约）= DESIGN_COMPLETED / IMPLEMENTATION_DEFERRED_TO_NOVEL-002。
 
 **本任务目标**：消除人物档案字段与章节 Canon 状态事实之间的语义歧义，避免用户修改了 knowledge/state 却误以为会影响 AI 正式上下文。
 
@@ -50,6 +50,7 @@
 - 定义动态状态和角色认知由已批准章节 Canon 事实驱动；作者修正需通过明确的修订入口，而非与事实流双写。
 - 形成后续 API/Schema 迁移契约。
 - NOVEL-001B 审计报告：`docs/product/NOVEL_001B_CHARACTER_DATA_FLOW_AUDIT.md`。
+- NOVEL-001C 作者修订正式状态契约：`docs/product/NOVEL_001C_AUTHOR_CANON_REVISION_CONTRACT.md`；明确作者修订必须进入 Canon 版本/Retcon 生命周期，具体实现依赖 NOVEL-002。
 
 验收：
 - 不再出现 UI 宣称聚合 knowledge/state 会直接注入上下文、但实际被排除的误导。
@@ -145,7 +146,7 @@ flowchart TD
 
 | ID | 任务 | 状态 | 说明 |
 |---|---|---|---|
-| NOVEL-001 | 人物档案/动态状态边界 | IN_PROGRESS | 001A 已实现未验证；001B 静态审计完成；001C 待设计 |
+| NOVEL-001 | 人物档案/动态状态边界 | IN_PROGRESS | 001A 已实现未验证；001B 静态审计完成；001C 契约完成，实施依赖 NOVEL-002 |
 | NOVEL-002 | Canon 版本/Retcon | BLOCKED | 等待 NOVEL-001 |
 | NOVEL-003 | 故事结构模型 | PENDING | 待领域设计 |
 | NOVEL-004 | 角色知识/故事时间 | PENDING | 等待 NOVEL-001/002 |
