@@ -74,10 +74,10 @@
 - 不新增数据库表、不迁移旧数据、不改变 Canon 审批行为。
 
 后续实施步骤：
-1. NOVEL-001A：UI 语义纠正（当前执行）。
-2. NOVEL-001B：检查所有人物读取/写入入口，统一字段说明和状态权威边界。
-3. NOVEL-001C：定义作者修订正式人物状态的显式操作契约，并与 Canon 版本模型对齐。
-4. 完成后转入 NOVEL-002。
+1. NOVEL-001A：UI 语义纠正（已提交，尚未运行静态检查）。
+2. NOVEL-001B：全链路读写审计已完成，见 `NOVEL_001B_CHARACTER_DATA_FLOW_AUDIT.md`。
+3. NOVEL-001C：作者修订正式人物状态契约已完成，见 `NOVEL_001C_AUTHOR_CANON_REVISION_CONTRACT.md`；具体实现依赖 NOVEL-002 的 Canon 版本/来源模型。
+4. NOVEL-001 整体仍需对 001A 做约定验证，并确认后续迁移兼容性；随后转入 NOVEL-002。
 
 ## 7. 验收条件
 
