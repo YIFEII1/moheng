@@ -1,0 +1,222 @@
+# NOVEL-002 Canon 事实生命周期与 Retcon 契约
+
+> 版本：V1.0 领域设计稿  
+> 日期：2026-12-18  
+> 状态：设计完成；等待分阶段实现  
+> 范围：Canon 事实身份、版本、时间、来源、审批、Retcon、并发和上下文投影
+
+## 1. 目标与不可破坏的原则
+
+当前系统已实现章节提取候选、Canon 逐项审批、事实写入和章节批准后的上下文加载，但 `canon_facts` 更接近“审批后的章节事实记录”，尚不是具备完整版本生命周期的事实模型。
+
+本任务要把 Canon 从单纯的章节附属记录升级为可追溯的正史事实流。
+
+不可破坏的原则：
+1. AI 提取、作者新增和作者修订都先产生候选；未经作者批准不得改变正式 Canon。
+2. 已批准事实不物理删除、不原地覆盖。
+3. 故事发生/生效时间与系统记录/审批时间严格分离。
+4. 章节正文批准与 Canon 事实审批继续保持两个独立关口。
+5. Retcon 必须明确指向被替代事实、说明原因并保留历史。
+6. 任何派生的“当前状态”都必须可从事实流重建，不能成为第二个权威写入源。
+7. 上下文只加载在目标故事时间点有效、来源已满足发布条件的事实。
+
+## 2. 当前模型的真实限制
+
+现有表：
+- `canon_changes`：候选审批记录；`chapterId` 必填，`baseVersion` 实际表示章节版本。
+- `canon_facts`：审批后事实；`chapterId`、`changeId` 必填，`changeId` 唯一。
+- `canon_facts` 通过 `changeId` 关联 `canon_changes.characterId`，没有独立人物 ID。
+- `novels` 没有独立 Canon 版本号。
+- 时间主要由章节顺序和数据库创建时间间接表达，没有显式故事有效时间。
+- 没有稳定逻辑事实身份、版本链、supersedes/Retcon 关系或作者来源类型。
+
+因此当前模型不能安全表达无章节来源的作者修订，也不能准确回答“故事时间 T 时这条事实是否有效”。
+
+## 3. 领域概念
+
+### 3.1 CanonFact（事实版本）
+
+每条已批准记录代表一个不可变的事实版本：
+
+| 字段语义 | 说明 |
+|---|---|
+| factId | 当前事实版本的物理标识 |
+| factKey | 同一逻辑事实跨版本稳定不变的标识 |
+| revision | 同一 factKey 下从 1 递增的版本号 |
+| novelId | 作品归属 |
+| characterId | 人物状态/知识事实的明确人物归属；其他类型为空 |
+| kind/title/content | 事实分类与内容 |
+| validFrom | 故事内开始生效的位置/时间锚点 |
+| validUntil | 可选的故事内失效锚点；缺省表示尚未终止 |
+| recordedAt | 系统首次记录时间 |
+| approvedAt / approvedBy | 作者批准时间与操作者 |
+| sourceType | chapter_extraction / author_entry / author_revision / migration |
+| sourceChapterId | 章节来源；作者直接来源为空 |
+| sourceAnchor | 原文段落/场景锚点或作者输入来源定位 |
+| supersedesFactId | 本版本替代的旧事实版本；非 Retcon 为空 |
+| revisionReason | 修订原因；Retcon 必填 |
+
+`factKey` 表示“同一条逻辑事实的版本组”，不是人物 ID，也不是章节 ID。不能仅凭 kind/title 文本相同就自动合并两条事实。
+
+### 3.2 CanonChange（待审批候选）
+
+候选记录保留提交前信息：
+- 来源类型和来源锚点；
+- 目标人物（如适用）；
+- 候选事实内容与有效时间；
+- baseCanonVersion；
+- 对 Retcon 必填的 targetFactId、revisionReason；
+- pending/approved/rejected 状态。
+
+候选获批后，在同一事务中创建新的不可变 CanonFact 版本，并更新作品 Canon 版本。候选本身保留为审计记录。
+
+### 3.3 Novel Canon Version
+
+在作品级维护单调递增的 `canonVersion`：
+- 每次批准新增事实或 Retcon 递增一次；
+- 候选提交时记录 `baseCanonVersion`；
+- 审批时锁定作品记录并比较版本；
+- 版本不匹配时返回冲突，要求作者刷新并重新确认影响；
+- 不把章节 `baseVersion` 与作品 `canonVersion` 混为一谈。
+
+## 4. 时间语义
+
+必须区分：
+
+- `validFrom`：故事世界中事实从何时开始生效。
+- `validUntil`：故事世界中事实何时失效（可空）。
+- `recordedAt`：系统何时收到/保存候选或事实。
+- `approvedAt`：作者何时批准其进入正式 Canon。
+
+当前缺少卷/场景和精确故事时钟，第一阶段以章节顺序锚点表达兼容时间：
+- 章节提取事实默认锚定来源章节；
+- 作者手动新增必须选择章节锚点或明确选择“作品开篇前/全局背景”；
+- 不允许将系统创建时间伪装成故事发生时间；
+- 暂时无法确定有效时间时，事实可保存为待补充候选，但不得进入依赖精确时间的角色状态投影。
+
+NOVEL-004 再扩展故事内日期、场景顺序、角色获知时间和 POV 时间边界。
+
+## 5. 来源模型
+
+| sourceType | 来源要求 | 进入正式上下文条件 |
+|---|---|---|
+| chapter_extraction | sourceChapterId 必填，关联章节和正文版本 | Canon 候选获批且来源章节 approved |
+| author_entry | sourceChapterId 可空，必须有作者输入记录 | 候选获批且 validFrom 满足目标时间 |
+| author_revision | 必须指向 targetFactId，必须有 revisionReason | 候选获批且替代关系原子生效 |
+| migration | 保留历史 changeId/章节关系 | 遵循迁移后的兼容发布策略 |
+
+章节来源与作者来源不能伪造彼此的 ID 或来源字段。
+
+## 6. 新增事实、状态变化与 Retcon 的语义
+
+### 新增事实
+创建新的 factKey，revision=1。它不替代其他事实。对状态类事实，后续投影规则由 NOVEL-004 处理。
+
+### 状态变化
+如果事实表达同一属性随故事推进发生变化，是否终止旧状态必须明确：
+- 新状态候选可携带 `supersedesFactId` 或有效区间；
+- 不得仅因同一人物出现新状态就自动认定旧状态错误；
+- “从受伤恢复”是故事内状态变化，不一定是 Retcon。
+
+### Retcon
+当作者认定旧事实在其原本生效时间就是错误时：
+1. 必须选中目标旧事实版本；
+2. 必须填写修订原因；
+3. 新候选继承其逻辑 `factKey`，revision 递增；
+4. 审批事务写入新版本并建立 `supersedesFactId`；
+5. 旧事实保留为历史版本，不再作为修订后时间线的有效事实；
+6. 记录受影响章节/人物/伏笔的待评估关系，供 NOVEL-008 计算。
+
+不得把“故事中后来发生了变化”误判成 Retcon。
+
+## 7. 审批和并发事务
+
+审批 Retcon/作者新增时，事务至少执行：
+1. 锁定待审 CanonChange；
+2. 校验候选 owner、novel、character 和来源归属；
+3. 锁定 novels 记录并校验 `baseCanonVersion`；
+4. 对 Retcon 锁定 targetFact，确认其仍为有效版本且属于同一 novel/factKey；
+5. 校验人物类事实必须绑定同一小说内 confirmed 人物；
+6. 创建不可变 CanonFact 新版本；
+7. 写入 supersedes 关系和修订原因；
+8. 更新候选状态、reviewedAt、approvedBy；
+9. 原子递增 novels.canonVersion；
+10. 记录可重建的派生投影失效标记/版本。
+
+重复审批必须在锁定后观察到非 pending 状态并拒绝；并发候选若基线版本过期必须明确冲突，不可静默覆盖。
+
+章节提取候选还要保留现有章节版本基线校验、章节行锁、workflow lease/fencing 校验。
+
+## 8. 上下文投影契约
+
+给定作品、目标章节/场景和故事时间 T：
+1. 只考虑已批准事实；
+2. 章节来源事实要求来源章节已 approved；
+3. 作者来源事实要求自身已批准且有效时间可判定；
+4. 只纳入 `validFrom <= T` 且未到 `validUntil` 的事实；
+5. 排除被有效 Retcon 替代的旧版本；
+6. 角色状态事实进入人物状态分区；
+7. 角色知识事实必须匹配角色 ID，且按获知时间/POV 规则过滤；
+8. 作者秘密继续独立，不自动转成角色知识；
+9. 候选、拒绝、过期或时间未知的事实不得混入正式上下文。
+
+每条纳入/排除记录应保留原因和来源 ID，供 NOVEL-005 的 ContextSnapshot 使用。
+
+## 9. 兼容迁移方案
+
+必须分阶段迁移，不做一次性破坏性重建。
+
+### M1 — 增量 Schema
+- 给 novels 增加 canonVersion，默认 1。
+- 给 canon_changes 增加 sourceType、baseCanonVersion、validFrom 锚点、targetFactId、revisionReason 等候选字段。
+- 给 canon_facts 增加 factKey、revision、sourceType、validFrom/validUntil、sourceAnchor、supersedesFactId、revisionReason、approvedAt/approvedBy。
+- 将 chapterId 从“所有来源必填”迁移为“章节来源必填、作者来源可空”，先补来源约束和索引，再允许作者来源。
+- 新增自引用 supersedes 外键前，先清理/校验目标版本归属和循环关系。
+
+### M2 — 历史数据回填
+- 现存每条 canon_fact 独立生成 factKey，revision=1。
+- sourceType 回填为 chapter_extraction。
+- sourceChapterId 保留原 chapterId。
+- validFrom 暂以来源章节顺序锚定；记录 migration 标记，明确不是精确故事时间。
+- recordedAt 可回填现有 createdAt；approvedAt 可从关联 canon_changes.reviewedAt 回填。
+- characterId 继续通过 changeId 关联，不在本阶段删除旧关联。
+
+### M3 — 双读与兼容
+- 读取新字段优先；历史空值走兼容投影。
+- 新写入必须完整填充来源、版本、时间和审批字段。
+- 不对历史事实做未经作者确认的语义推断。
+- 上下文新旧投影结果可在静态/自动化层对比；在切换前不得移除旧读取路径。
+
+### M4 — 作者新增/修订入口
+- NOVEL-001C 契约落地：独立作者来源候选，不伪造 chapterId。
+- 先支持新增事实，再支持 Retcon；每步单独交付和验证。
+- Retcon 影响清单在 NOVEL-008 完成前只提供保守提示，不自动修改下游正文。
+
+## 10. 回滚和故障处理
+
+- Schema 采用可回滚的增量迁移；新增字段先允许空值，完成回填后再收紧约束。
+- 新写入失败时，CanonChange 保持 pending 或事务整体回滚，不留下半条 CanonFact。
+- Canon 版本递增与事实写入必须在同一事务。
+- 历史事实不删除；回滚应用代码时仍可由旧字段读取。
+- 迁移失败应可重复执行，回填操作必须幂等。
+- supersedes 关系异常、循环或跨作品引用时 fail-closed，不发布事实。
+
+## 11. 分阶段交付与验收
+
+| 子任务 | 交付 | 验收 |
+|---|---|---|
+| NOVEL-002A | 领域字段/状态机/时间/来源契约 | 事实与版本、故事时间与记录时间语义明确 |
+| NOVEL-002B | Schema 增量迁移与历史回填 | 历史数据可追溯、迁移幂等、无破坏性删除 |
+| NOVEL-002C | 审批事务、Canon 版本和 Retcon | 并发冲突 fail-closed，旧事实保留 |
+| NOVEL-002D | 上下文兼容投影 | 仅加载有效且已发布事实，来源可解释 |
+| NOVEL-002E | 作者新增/修订入口 | 作者确认后才生效；不伪造章节来源 |
+
+当前仅完成 NOVEL-002A 的领域契约；B-E 尚未实施。所有数据库迁移和业务验收仍需按用户后续许可执行。
+
+## 12. 明确不在本任务范围
+
+- 不建设通用事件溯源平台或通用工作流引擎。
+- 不在本阶段实现完整角色心理状态机；由 NOVEL-004 负责。
+- 不自动重写下游章节。
+- 不把文学判断包装成客观事实。
+- 不在缺少故事时间锚点时猜测事实发生时间。
