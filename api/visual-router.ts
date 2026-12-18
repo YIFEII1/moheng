@@ -197,11 +197,9 @@ export const visualRouter = createRouter({
         return current.fileKey;
       }),
       isReferenced: async () => Boolean(await getDb().query.visualAssets.findFirst({
-        where: and(
-          eq(visualAssets.id, asset.id),
-          eq(visualAssets.userId, ctx.user.id),
-          eq(visualAssets.fileKey, saved.key)
-        ),
+        // Object keys are storage-level identities. Check every asset, not only
+        // the asset being uploaded, before compensating an ambiguous commit.
+        where: eq(visualAssets.fileKey, saved.key),
         columns: { id: true },
       })),
       deleteFile: async fileKey => storage.deleteFile({ fileKey }),
