@@ -245,3 +245,4 @@ NOVEL-002A 领域契约与 NOVEL-002B Schema/回填代码已提交；NOVEL-002C 
 - 章节 Canon 审批与正文审批仍分离；事件派生写入和提取 workflow 完成检查保留在同一事务中。
 - **明确未完成**：本阶段没有新增作者修订候选创建 API/UI；现有 `chapterId` 仍为必填，因此尚不能提供完整作者来源 Retcon 工作流。也未实现派生投影失效记录、修订影响清单或 NOVEL-002D 上下文排除 superseded 事实。
 - 验证边界：只完成源码级修改与静态阅读；未运行 Vitest、TypeScript、lint、build、数据库迁移、CI 或业务验收。
+- 追加边界加固：Retcon 新版本沿用目标事实原始 `validFrom`，不允许修订时无意改变事实最初生效的故事时间锚点；目标事实缺少有效时间元数据时 fail-closed。
