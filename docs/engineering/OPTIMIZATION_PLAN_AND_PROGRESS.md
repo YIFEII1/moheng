@@ -573,7 +573,7 @@
 
 
 ### DBI-008 — 视觉资产对象存储与数据库文件元数据补偿清理（2026-12-18）
-- 状态：IN_PROGRESS，等待 CI #83。
+- 状态：IN_PROGRESS；基础补偿实现及全局引用检查补丁已通过 CI #86，替换对象清理安全测试已新增，等待新提交 CI。
 - 源码复核：`visualRouter.uploadImage` 先写对象存储，再在 MySQL 事务中插入 `stored_files` 并绑定 `visual_assets.fileKey`；事务失败时原实现没有补偿删除。并发替换同一资产时，旧对象和旧元数据也可能持续残留。
 - 实现：
   1. 新增 `api/lib/storage-compensation.ts`：持久化失败后先查询数据库确认新 key 是否已被引用；仅在确认未引用时删除对象。若提交结果不明确且引用检查失败，则保留对象，避免误删已提交数据引用的文件。
@@ -592,4 +592,16 @@
 - 复核 Run #84：对应的进度提交包含 DBI-008 代码；MySQL migration、ESLint、TypeScript、Vitest、production build 全部通过。
 - 额外发现并修复补偿边界：对象 key 是存储层全局标识，提交结果不明确时必须检查所有 visual_assets，而不能仅检查当前 asset。现改为按 fileKey 全局查询，只有确认全库无视觉资产引用才执行对象删除。
 - 代码提交：`509592f576777ee8b8af69f12fc6eea4c1ca56cd`。
-- 本补丁尚待 CI。真实对象存储故障注入和孤儿对象扫描/重试机制仍未实现，DBI-008 继续 IN_PROGRESS。
+- 全局引用检查补丁对应 CI Run #86（`50209252148`）已完整通过：MySQL migration、ESLint、TypeScript、Vitest、Production build 全部成功。
+- 后续加固：抽取 `cleanupUnreferencedReplacedObject`，统一替换对象清理；只有全局确认无资产引用才删除对象，且对象删除成功后才删除 `stored_files` 元数据。新增 4 个测试覆盖共享引用保留、删除顺序、对象删除失败保留元数据、引用检查失败时 fail-closed。
+- 后续代码提交：`b6d74ca8d05a3c62191ba028f9514d6d86c19ddd`（清理 helper）；`57d267cd0b8fcf4f47f62b2018d868f233e84424`（接入视觉路由）；`3bd7ad8eae7ce34181d10d7ff4abf02120b7bc96`（补齐替换清理测试）。这些提交需由新 CI 验证。
+- 真实对象存储故障注入和孤儿对象扫描/重试机制仍未实现，DBI-008 继续 IN_PROGRESS。
+
+
+### DBI-008 — 替换对象清理安全性测试补强（2026-12-18）
+- 已确认全局引用补丁对应 CI Run #86（`50209252148`）全部通过，包括迁移、lint、typecheck、Vitest 和 production build。
+- 为替换旧图片路径抽取 `cleanupUnreferencedReplacedObject`，使“引用检查 → 删除对象 → 删除元数据”的顺序可独立测试。
+- 新增测试覆盖：其他资产仍引用时不删除；无引用时先删对象再删元数据；对象删除失败时保留元数据并报告；引用检查失败时不执行删除。
+- 代码提交：`b6d74ca8d05a3c62191ba028f9514d6d86c19ddd`、`57d267cd0b8fcf4f47f62b2018d868f233e84424`、`3bd7ad8eae7ce34181d10d7ff4abf02120b7bc96`。
+- 验证：新测试尚待 GitHub Actions；不将 Run #86 的成功误记为覆盖本轮新增测试。
+- 未完成：真实对象存储故障注入、孤儿对象扫描/重试队列、研究文件上传链补偿。DBI-008 仍为 IN_PROGRESS。
