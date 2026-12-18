@@ -1,4 +1,4 @@
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, ne } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { createRouter, authedQuery } from "./middleware";
@@ -8,6 +8,7 @@ import { failRun, ownChapter, ownNovel, startOwnedRun, stopRunHeartbeat } from "
 import { structured } from "./ai/provider";
 import { buildNovelContext, contextText } from "./novel-context";
 import { storage } from "./lib/storage";
+import { persistWithUploadCompensation } from "./lib/storage-compensation";
 
 const briefFields = {
   title: z.string().trim().min(2).max(200),
@@ -166,32 +167,74 @@ export const visualRouter = createRouter({
     if (!bytes.length || bytes.length > 8_000_000) throw new TRPCError({ code: "PAYLOAD_TOO_LARGE", message: "图片需小于 8 MB" });
     const ext = input.name.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "") || "png";
     const saved = await storage.uploadFile({ fileContent: bytes, fileName: `u/${ctx.user.id}/visual/${asset.novelId}/${Date.now()}-asset.${ext}`, contentType: input.contentType });
-    await getDb().transaction(async tx => {
-      const [current] = await tx.select({ id: visualAssets.id })
-        .from(visualAssets)
-        .where(and(
+    const previousFileKey = await persistWithUploadCompensation({
+      fileKey: saved.key,
+      persist: () => getDb().transaction(async tx => {
+        const [current] = await tx.select({ id: visualAssets.id, fileKey: visualAssets.fileKey })
+          .from(visualAssets)
+          .where(and(
+            eq(visualAssets.id, asset.id),
+            eq(visualAssets.userId, ctx.user.id),
+            eq(visualAssets.novelId, asset.novelId)
+          ))
+          .for("update");
+        if (!current) throw new TRPCError({ code: "CONFLICT", message: "视觉资产已变化，图片未绑定" });
+        await tx.insert(storedFiles).values({
+          key: saved.key,
+          ownerId: ctx.user.id,
+          name: input.name,
+          size: saved.size,
+          contentType: input.contentType,
+          purpose: "visual_asset",
+        });
+        await tx.update(visualAssets)
+          .set({ fileKey: saved.key, status: "ready" })
+          .where(and(
+            eq(visualAssets.id, asset.id),
+            eq(visualAssets.userId, ctx.user.id),
+            eq(visualAssets.novelId, asset.novelId)
+          ));
+        return current.fileKey;
+      }),
+      isReferenced: async () => Boolean(await getDb().query.visualAssets.findFirst({
+        where: and(
           eq(visualAssets.id, asset.id),
           eq(visualAssets.userId, ctx.user.id),
-          eq(visualAssets.novelId, asset.novelId)
-        ))
-        .for("update");
-      if (!current) throw new TRPCError({ code: "CONFLICT", message: "视觉资产已变化，图片未绑定" });
-      await tx.insert(storedFiles).values({
-        key: saved.key,
-        ownerId: ctx.user.id,
-        name: input.name,
-        size: saved.size,
-        contentType: input.contentType,
-        purpose: "visual_asset",
-      });
-      await tx.update(visualAssets)
-        .set({ fileKey: saved.key, status: "ready" })
-        .where(and(
-          eq(visualAssets.id, asset.id),
-          eq(visualAssets.userId, ctx.user.id),
-          eq(visualAssets.novelId, asset.novelId)
-        ));
+          eq(visualAssets.fileKey, saved.key)
+        ),
+        columns: { id: true },
+      })),
+      deleteFile: async fileKey => storage.deleteFile({ fileKey }),
+      onCleanupError: cleanupError => {
+        console.error("[visualRouter.uploadImage] uploaded object compensation failed", {
+          assetId: asset.id,
+          fileKey: saved.key,
+          error: cleanupError,
+        });
+      },
     });
+
+    if (previousFileKey && previousFileKey !== saved.key) {
+      try {
+        const anotherReference = await getDb().query.visualAssets.findFirst({
+          where: and(eq(visualAssets.fileKey, previousFileKey), ne(visualAssets.id, asset.id)),
+          columns: { id: true },
+        });
+        if (!anotherReference) {
+          await storage.deleteFile({ fileKey: previousFileKey });
+          await getDb().delete(storedFiles).where(and(
+            eq(storedFiles.key, previousFileKey),
+            eq(storedFiles.ownerId, ctx.user.id)
+          ));
+        }
+      } catch (cleanupError) {
+        console.error("[visualRouter.uploadImage] replaced object cleanup failed", {
+          assetId: asset.id,
+          fileKey: previousFileKey,
+          error: cleanupError,
+        });
+      }
+    }
     return { key: saved.key };
   }),
 
