@@ -742,3 +742,6 @@
   - `targetFactId/supersedesFactId/revisionReason` 仅建立字段与索引，尚未启用 Retcon 业务行为。
   - 当前历史 factKey 是逐行身份，不代表语义去重；相同内容可能仍是不同事实。
 - 下一步：NOVEL-002C 审批事务升级——锁定 novel、比较 baseCanonVersion、校验目标事实和 Retcon 链、原子写入事实版本并递增 canonVersion；保持章节版本基线和 workflow fencing 保护。
+
+
+- 迁移预检加固：额外校验 Canon change/fact 与 chapter、novel、owner 的一致性，并校验 fact.changeId 必须精确关联同一 novel/chapter/owner 的 Canon change；任何孤儿或跨归属记录都会在 schema 变更前 fail-closed。对应提交：`719d6c68db080c225b1eec1f7d09705a3e1d4729`。
