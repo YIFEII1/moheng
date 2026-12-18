@@ -160,7 +160,7 @@ export const chapters = mysqlTable("chapters", {
   version: int("version").default(1).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().notNull().$onUpdate(() => new Date()),
-}, (t) => ({ novelIdx: index("chapter_novel_idx").on(t.novelId), ownerNovelNumberIdx: index("chapter_owner_novel_number_idx").on(t.userId, t.novelId, t.number), ownerNovelNumberUnique: uniqueIndex("chapter_owner_novel_number_unique").on(t.userId, t.novelId, t.number) }));
+}, (t) => ({ novelNumberUnique: uniqueIndex("chapter_novel_number_unique").on(t.novelId, t.number) }));
 
 export const chapterVersions = mysqlTable("chapter_versions", {
   id: primaryId(),

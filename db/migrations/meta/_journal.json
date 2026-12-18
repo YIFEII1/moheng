@@ -78,6 +78,13 @@
       "when": 1797559200000,
       "tag": "0010_business_uniqueness_constraints",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1797645600000,
+      "tag": "0011_chapter_novel_number_unique",
+      "breakpoints": true
     }
   ]
 }

@@ -551,3 +551,13 @@
 - 已形成详细审计矩阵与只读诊断 SQL：见 `docs/engineering/DB_INTEGRITY_AUDIT.md`。
 - 本轮未修改业务 schema 或迁移，避免在未知历史数据状态下施加破坏性约束。
 - 下一步：在可访问的 MySQL 测试/目标数据库执行诊断 SQL；据结果制定 fail-closed 清理/约束迁移，再补齐父子归属并发集成测试。
+
+
+### DB-002 — 章节唯一业务键收敛（代码与迁移）
+- 状态：IMPLEMENTED，等待 CI 与真实数据库升级验证
+- 依据：DB-001 源码审计确认章节业务唯一键应为 `(novelId, number)`，原约束 `(userId, novelId, number)` 不符合业务语义。
+- 变更：新增迁移 `0011_chapter_novel_number_unique.sql`，先按 `novelId, number` 做 fail-closed 重复预检；无重复时先创建新唯一索引，再移除旧唯一索引和被新索引覆盖的两个普通索引。
+- schema：章节索引声明收敛为 `chapter_novel_number_unique(novelId, number)`，去掉同前缀冗余索引声明。
+- 数据安全：不改写、不合并、不删除任何历史章节；若发现重复，迁移在删旧索引前失败，保留原约束。
+- 验证边界：当前尚未连接真实 MySQL 数据库执行迁移；等待 GitHub CI 的空库迁移/构建检查。真实数据重复诊断仍属于 DBI-001。
+- 后续：检查 CI；补充针对跨 userId 同 novelId 重复章节的迁移失败验证，并继续 DBI-003 研究链归属约束设计。
