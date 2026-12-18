@@ -6,6 +6,7 @@ import { getDb } from "./queries/connection";
 import {
   canonChanges,
   canonFacts,
+  characters,
   chapters,
   chapterVersions,
   draftCandidates,
@@ -896,6 +897,33 @@ export const chapterRouter = createRouter({
               code: "PRECONDITION_FAILED",
               message: "当前审批入口只支持章节提取或已建立目标事实的作者修订来源",
             });
+        }
+
+        if (input.decision === "approved") {
+          const characterBoundKind =
+            change.kind === "character_state" || change.kind === "knowledge";
+          if (characterBoundKind !== (change.characterId !== null))
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "人物状态/知识必须绑定人物，其他正史类型不得绑定人物",
+            });
+          if (change.characterId !== null) {
+            const [character] = await tx
+              .select({ id: characters.id })
+              .from(characters)
+              .where(and(
+                eq(characters.id, change.characterId),
+                eq(characters.novelId, novel.id),
+                eq(characters.userId, ctx.user.id),
+                eq(characters.status, "confirmed")
+              ))
+              .for("update");
+            if (!character)
+              throw new TRPCError({
+                code: "CONFLICT",
+                message: "关联人物不存在、未确认或不属于当前作品",
+              });
+          }
         }
 
         let targetFact: typeof canonFacts.$inferSelect | null = null;
