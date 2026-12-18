@@ -604,4 +604,13 @@
 - 新增测试覆盖：其他资产仍引用时不删除；无引用时先删对象再删元数据；对象删除失败时保留元数据并报告；引用检查失败时不执行删除。
 - 代码提交：`b6d74ca8d05a3c62191ba028f9514d6d86c19ddd`、`57d267cd0b8fcf4f47f62b2018d868f233e84424`、`3bd7ad8eae7ce34181d10d7ff4abf02120b7bc96`。
 - 验证：代码提交触发 Run #88（`50209741017`）、#89（`50209758974`）、#90（`50209774670`），三次均在 Initialize containers 阶段取消，Checkout 与所有代码门禁均 skipped；不是代码失败，也不是通过。已对 Run #90 job `154851159335` 发起重跑，当前 run 状态 queued，等待完整结果。
-- 未完成：真实对象存储故障注入、孤儿对象扫描/重试队列、研究文件上传链补偿。DBI-008 仍为 IN_PROGRESS。
+- 研究文件上传链补偿：已将 `researchRouter.importFile` 的 `stored_files` 与 `research_sources` 写入合并为同一 MySQL 事务，并接入上传失败补偿；事务锁定并复核 research owner，提交失败后全局检查 research_sources / visual_assets 是否仍引用对象 key，确认无引用才删除对象。提交：`8d7f9f121b5c3155bfce55f46b4f49e15ec730ea`、`1a67bbc046063086db771df1a31c6cf6c9cfa490`。
+- 未完成：真实对象存储故障注入、孤儿对象扫描/重试队列。DBI-008 仍为 IN_PROGRESS。
+
+
+### DBI-008 — 研究文件上传链补偿（2026-12-18）
+- 发现：`researchRouter.importFile` 原先先上传对象，再独立插入 `stored_files`，最后调用 `addSource` 插入 `research_sources`。任一数据库步骤失败都会留下对象或元数据半成品。
+- 修改：把 research owner 锁定校验、`stored_files` 插入和 `research_sources` 插入合并进同一个数据库事务；事务失败交由 `persistWithUploadCompensation` 处理。提交结果不明确时，跨 `research_sources` 与 `visual_assets` 检查对象 key 引用，引用查询失败时保留对象。
+- 代码提交：`8d7f9f121b5c3155bfce55f46b4f49e15ec730ea`、`1a67bbc046063086db771df1a31c6cf6c9cfa490`。
+- 风险：清理失败当前通过服务端日志记录，尚无持久化 orphan-cleanup 队列；真实对象存储故障注入未执行。
+- 验证：等待本轮 CI；不能把此前 Run #86 成功当成本次研究上传链的验证。
