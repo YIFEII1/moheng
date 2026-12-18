@@ -584,5 +584,5 @@
   - `678a51d8b6af9bc1cc6476fc27fbc304f16bcbd2` — 增加上传补偿执行器。
   - `cf390a5f226f06f9e294ce973b97fa93972b7451` — 增加补偿边界单元测试。
   - `c1ee4822fac47b9b720a508a2e4c2aabb93d2290` — 接入视觉资产上传与替换流程。
-- CI：Run #83（`50208346775`），对应提交 `c1ee4822fac47b9b720a508a2e4c2aabb93d2290`；截至本次记录仍为 queued，尚无 lint/typecheck/test/build/migration 结果。
+- CI：Run #83（`50208346775`），对应代码提交 `c1ee4822fac47b9b720a508a2e4c2aabb93d2290`，在 GitHub Actions 容器初始化阶段被取消，Checkout、依赖安装、迁移、lint、typecheck、test、build 均未执行，不能计为通过。进度文档提交 `f3a13d9a5fc5483c240964e368e10a4e45065a08` 触发 Run #84（`50208394410`），当前 queued，等待完整门禁结果。
 - 验收边界：当前只增加补偿执行器单元测试，尚未完成真实 MySQL + 对象存储故障注入；CI 通过也不能替代生产存储故障演练。因此本任务不得标记 DONE。
