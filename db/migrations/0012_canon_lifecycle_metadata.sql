@@ -6,8 +6,9 @@ INSERT INTO `_moheng_canon_preflight` (`guard`) VALUES ('orphan_canon_change'), 
 --> statement-breakpoint
 SET @moheng_ddl = IF(EXISTS (
   SELECT 1 FROM `canon_changes` AS cc
-  LEFT JOIN `chapters` AS c ON c.`id` = cc.`chapterId` AND c.`novelId` = cc.`novelId`
-  WHERE c.`id` IS NULL
+  LEFT JOIN `chapters` AS c ON c.`id` = cc.`chapterId` AND c.`novelId` = cc.`novelId` AND c.`userId` = cc.`userId`
+  LEFT JOIN `novels` AS n ON n.`id` = cc.`novelId` AND n.`userId` = cc.`userId`
+  WHERE c.`id` IS NULL OR n.`id` IS NULL
 ), 'INSERT INTO `_moheng_canon_preflight` VALUES (''orphan_canon_change'')', 'SELECT 1');
 --> statement-breakpoint
 PREPARE moheng_stmt FROM @moheng_ddl;
@@ -18,8 +19,10 @@ DEALLOCATE PREPARE moheng_stmt;
 --> statement-breakpoint
 SET @moheng_ddl = IF(EXISTS (
   SELECT 1 FROM `canon_facts` AS cf
-  LEFT JOIN `chapters` AS c ON c.`id` = cf.`chapterId` AND c.`novelId` = cf.`novelId`
-  WHERE c.`id` IS NULL
+  LEFT JOIN `chapters` AS c ON c.`id` = cf.`chapterId` AND c.`novelId` = cf.`novelId` AND c.`userId` = cf.`userId`
+  LEFT JOIN `novels` AS n ON n.`id` = cf.`novelId` AND n.`userId` = cf.`userId`
+  LEFT JOIN `canon_changes` AS cc ON cc.`id` = cf.`changeId` AND cc.`novelId` = cf.`novelId` AND cc.`chapterId` = cf.`chapterId` AND cc.`userId` = cf.`userId`
+  WHERE c.`id` IS NULL OR n.`id` IS NULL OR cc.`id` IS NULL
 ), 'INSERT INTO `_moheng_canon_preflight` VALUES (''orphan_canon_fact'')', 'SELECT 1');
 --> statement-breakpoint
 PREPARE moheng_stmt FROM @moheng_ddl;
