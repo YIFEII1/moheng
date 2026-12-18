@@ -118,3 +118,14 @@
 - 本文是源码静态审计，不代表运行时验证。
 - 未运行 lint、TypeScript、Vitest、build、数据库迁移、真实模型调用、浏览器检查或端到端业务测试。
 - 未修改业务 API、Schema、数据库数据或 Canon 审批逻辑。
+
+
+## 9. NOVEL-001B 后续修复：Canon 人物 ID 绑定
+
+2026-12-18 在 `api/chapter-router.ts` 中修正了本审计发现的名称绑定脆弱点：
+- 原提取结构要求模型返回 `characterName`，服务端再按名称精确匹配 confirmed 人物；重名会拒绝，名称改写/差异也会导致无法绑定。
+- 新结构要求模型直接返回数字 `characterId`；提示词只允许使用上下文中已确认人物列表的 ID。
+- 服务端使用 confirmed ID 集合验证：`character_state`/`knowledge` 必须绑定有效 confirmed ID；其他 Canon 类型必须为 null。
+- 写入 `canon_changes.characterId` 时直接使用经校验 ID，不再二次按名称查找。
+- 提取 Schema 与绑定校验放入 `api/chapter-contract.ts`，并补充对应 Vitest 用例；本轮没有执行测试。
+- 该改动只改变模型提取契约与服务端绑定校验，不修改数据库结构、历史数据或审批状态机。
