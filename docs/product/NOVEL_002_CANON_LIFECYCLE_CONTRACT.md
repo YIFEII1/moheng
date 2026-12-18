@@ -236,7 +236,7 @@ NOVEL-002A 领域契约与 NOVEL-002B Schema/回填代码已提交；NOVEL-002C 
 
 ## 14. NOVEL-002C 第一阶段实施记录（2026-12-18）
 
-- `reviewCanon` 事务新增作品级串行化：先读取候选的不可变路由键，再按 `novels -> canon_changes -> chapters -> target canon_facts` 的顺序加锁，避免不同章节审批绕过同一作品的 Canon 版本保护。
+- `reviewCanon` 事务新增作品级串行化：先读取候选的不可变路由键，再按 `novels -> canon_changes -> chapters -> characters -> target canon_facts` 的顺序加锁，避免不同章节审批绕过同一作品的 Canon 版本保护。
 - 审批前校验候选 `baseCanonVersion` 与锁定作品的 `canonVersion`；不匹配时返回 CONFLICT，不写入事实。原有章节 `baseVersion` 检查保留。
 - 每次批准新增事实或 Retcon，在同一事务内插入不可变 `canon_facts` 版本、更新候选审批状态并递增 `novels.canonVersion`。
 - 为避免同一章节提取批次的多个候选在逐项审批时互相失效，仅将同一 `workflowRunId + novelId + chapterId` 下、仍 pending 且基线等于旧版本的兄弟候选重基线到新版本；其他提取批次不重基线，继续 fail-closed。
@@ -246,3 +246,5 @@ NOVEL-002A 领域契约与 NOVEL-002B Schema/回填代码已提交；NOVEL-002C 
 - **明确未完成**：本阶段没有新增作者修订候选创建 API/UI；现有 `chapterId` 仍为必填，因此尚不能提供完整作者来源 Retcon 工作流。也未实现派生投影失效记录、修订影响清单或 NOVEL-002D 上下文排除 superseded 事实。
 - 验证边界：只完成源码级修改与静态阅读；未运行 Vitest、TypeScript、lint、build、数据库迁移、CI 或业务验收。
 - 追加边界加固：Retcon 新版本沿用目标事实原始 `validFrom`，不允许修订时无意改变事实最初生效的故事时间锚点；目标事实缺少有效时间元数据时 fail-closed。
+
+- 人物事实审批时重新校验人物仍属于当前作品、仍为 confirmed；人物状态/知识必须有角色 ID，其他类型禁止携带角色 ID。人物行在事务中锁定，避免审批期间人物确认状态被并发修改。
