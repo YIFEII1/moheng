@@ -705,3 +705,40 @@
 
 
 - 追加静态复核：提取提示词中展示给模型的人物列表也收敛为 `status === confirmed`，避免候选人物 ID 被模型误选后再由服务端拒绝；测试用例补充覆盖 `knowledge` 绑定分支。未执行测试。
+
+
+### NOVEL-002B — Canon Schema 增量迁移与兼容元数据写入（2026-12-18）
+
+- 状态：IMPLEMENTED / NOT VERIFIED；NOVEL-002 整体仍 IN_PROGRESS。
+- 源码基线：分支 `fix/canon-approval-concurrency`，起始 HEAD `67296fbd1fda3032aec94b07be76417a95f0b364`。
+- 静态核实：
+  - `novels` 原先没有作品级 Canon 版本。
+  - `canon_changes.chapterId`、`canon_facts.chapterId/changeId` 均为必填；`canon_facts.changeId` 已有唯一索引。
+  - 当前 Canon 审批在事务中锁定 change 与 chapter，批准后写入 canon_facts；上下文仍按已批准章节过滤。
+  - Drizzle 使用 MySQL migration journal，现有迁移采用 SQL 文件 + `--> statement-breakpoint`。
+- Schema/迁移：
+  1. `novels.canonVersion` 新增默认 1 的作品级版本字段。
+  2. `canon_changes` 新增 `sourceType/baseCanonVersion/validFrom/targetFactId/revisionReason`。
+  3. `canon_facts` 新增 `factKey/revision/sourceType/validFrom/validUntil/sourceAnchor/supersedesFactId/revisionReason/recordedAt/approvedAt/approvedBy`。
+  4. 新增 `0012_canon_lifecycle_metadata.sql` 并登记 migration journal。
+  5. 迁移对历史 Canon 行做章节归属 fail-closed 预检；历史事实逐条生成 `legacy:<id>`，revision=1，不根据相同标题/内容合并。
+  6. 历史 validFrom 以来源章节 number 作为兼容锚点；sourceAnchor 标记 migration chapter 来源。该值不是精确故事时钟。
+  7. 新提取候选写入 sourceType、baseCanonVersion、validFrom；批准时写入 factKey、revision、sourceAnchor、recordedAt、approvedAt、approvedBy。
+  8. 新增 fact revision 唯一索引与 supersedes 查询索引；未提前开放 chapterId nullable，也未添加自引用外键或收紧新元数据约束。
+- 主要文件：`db/schema.ts`、`db/migrations/0012_canon_lifecycle_metadata.sql`、`db/migrations/meta/_journal.json`、`api/chapter-router.ts`、`docs/product/NOVEL_002_CANON_LIFECYCLE_CONTRACT.md`、`docs/product/NOVEL_IMPLEMENTATION_PLAN.md`。
+- 提交：
+  - `9b3bc515aa34db1b4ac9b597e1e6e53f8c623334` — Schema 增加 Canon 生命周期字段。
+  - `7a340993d7e79a1cb84ad60af2c743e2c07fd0fd` — 新增 0012 迁移。
+  - `9a5f8879a3b9a614643e91206e10576003acb581` — 迁移增加孤儿章节归属 fail-closed 预检。
+  - `fa5de05e1169fee168ccaa8f22565798901179d5` — 登记 migration journal。
+  - `934da3bb71c82abcb8be5a986226af367f433c7d` — 新候选与批准事实写入生命周期元数据。
+  - `fa68bdfb49195cd8d3d46df2b027a48da027ff08` — 更新小说实施计划。
+  - `3e84e5402918cd82606d88c62564c055cb929f2d` — 更新 Canon 生命周期契约实施状态。
+- 验证边界：仅完成静态源码核对与 GitHub 文件提交；未执行 migration、Vitest、TypeScript、lint、build、CI、数据库数据检查或业务验收。状态不得提升为 VERIFIED/ACCEPTED。
+- 未完成/风险：
+  - 迁移尚未在 MySQL 8.4 空库和历史数据副本执行；SQL 方言、索引和回填结果仍待验证。
+  - 当前新元数据列暂时允许 NULL，以兼容历史与分阶段发布；后续需要完成迁移验收后再决定收紧。
+  - `canonVersion` 目前已持久化并记录候选基线，但审批事务尚未锁定 novels 并校验/递增该版本；由 NOVEL-002C 完成。
+  - `targetFactId/supersedesFactId/revisionReason` 仅建立字段与索引，尚未启用 Retcon 业务行为。
+  - 当前历史 factKey 是逐行身份，不代表语义去重；相同内容可能仍是不同事实。
+- 下一步：NOVEL-002C 审批事务升级——锁定 novel、比较 baseCanonVersion、校验目标事实和 Retcon 链、原子写入事实版本并递增 canonVersion；保持章节版本基线和 workflow fencing 保护。
