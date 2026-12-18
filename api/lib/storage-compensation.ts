@@ -31,3 +31,28 @@ export async function persistWithUploadCompensation<T>(
     throw persistError;
   }
 }
+
+export interface ReplacedObjectCleanupOptions {
+  fileKey: string;
+  isReferenced: () => Promise<boolean>;
+  deleteFile: (fileKey: string) => Promise<unknown>;
+  deleteMetadata: (fileKey: string) => Promise<unknown>;
+  onCleanupError: (error: unknown) => void;
+}
+
+/**
+ * Remove a superseded object only after confirming no asset still references it.
+ * Keep metadata when the object deletion fails so the inconsistency remains
+ * discoverable and can be retried by a later cleanup process.
+ */
+export async function cleanupUnreferencedReplacedObject(
+  options: ReplacedObjectCleanupOptions,
+): Promise<void> {
+  try {
+    if (await options.isReferenced()) return;
+    await options.deleteFile(options.fileKey);
+    await options.deleteMetadata(options.fileKey);
+  } catch (cleanupError) {
+    options.onCleanupError(cleanupError);
+  }
+}
