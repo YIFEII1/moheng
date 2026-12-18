@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { persistWithUploadCompensation } from "./storage-compensation";
+import { cleanupUnreferencedReplacedObject, persistWithUploadCompensation } from "./storage-compensation";
 
 describe("persistWithUploadCompensation", () => {
   it("returns the persisted result without deleting the uploaded object", async () => {
@@ -78,6 +78,79 @@ describe("persistWithUploadCompensation", () => {
 
     expect(resultError).toBe(persistError);
     expect(deleteFile).not.toHaveBeenCalled();
+    expect(onCleanupError).toHaveBeenCalledWith(verificationError);
+  });
+});
+
+
+describe("cleanupUnreferencedReplacedObject", () => {
+  it("keeps a replaced object and metadata while any asset still references its key", async () => {
+    const deleteFile = vi.fn();
+    const deleteMetadata = vi.fn();
+    const onCleanupError = vi.fn();
+
+    await cleanupUnreferencedReplacedObject({
+      fileKey: "visual/shared.png",
+      isReferenced: async () => true,
+      deleteFile,
+      deleteMetadata,
+      onCleanupError,
+    });
+
+    expect(deleteFile).not.toHaveBeenCalled();
+    expect(deleteMetadata).not.toHaveBeenCalled();
+    expect(onCleanupError).not.toHaveBeenCalled();
+  });
+
+  it("deletes the object before deleting its metadata when no asset references it", async () => {
+    const calls: string[] = [];
+    await cleanupUnreferencedReplacedObject({
+      fileKey: "visual/replaced.png",
+      isReferenced: async () => false,
+      deleteFile: async key => { calls.push(`object:${key}`); },
+      deleteMetadata: async key => { calls.push(`metadata:${key}`); },
+      onCleanupError: vi.fn(),
+    });
+
+    expect(calls).toEqual([
+      "object:visual/replaced.png",
+      "metadata:visual/replaced.png",
+    ]);
+  });
+
+  it("keeps metadata and reports the error when object deletion fails", async () => {
+    const cleanupError = new Error("storage unavailable");
+    const deleteMetadata = vi.fn();
+    const onCleanupError = vi.fn();
+
+    await cleanupUnreferencedReplacedObject({
+      fileKey: "visual/replaced.png",
+      isReferenced: async () => false,
+      deleteFile: async () => { throw cleanupError; },
+      deleteMetadata,
+      onCleanupError,
+    });
+
+    expect(deleteMetadata).not.toHaveBeenCalled();
+    expect(onCleanupError).toHaveBeenCalledWith(cleanupError);
+  });
+
+  it("fails closed when reference verification fails", async () => {
+    const verificationError = new Error("database read failed");
+    const deleteFile = vi.fn();
+    const deleteMetadata = vi.fn();
+    const onCleanupError = vi.fn();
+
+    await cleanupUnreferencedReplacedObject({
+      fileKey: "visual/uncertain.png",
+      isReferenced: async () => { throw verificationError; },
+      deleteFile,
+      deleteMetadata,
+      onCleanupError,
+    });
+
+    expect(deleteFile).not.toHaveBeenCalled();
+    expect(deleteMetadata).not.toHaveBeenCalled();
     expect(onCleanupError).toHaveBeenCalledWith(verificationError);
   });
 });
