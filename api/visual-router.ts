@@ -8,7 +8,7 @@ import { failRun, ownChapter, ownNovel, startOwnedRun, stopRunHeartbeat } from "
 import { structured } from "./ai/provider";
 import { buildNovelContext, contextText } from "./novel-context";
 import { storage } from "./lib/storage";
-import { persistWithUploadCompensation } from "./lib/storage-compensation";
+import { cleanupUnreferencedReplacedObject, persistWithUploadCompensation } from "./lib/storage-compensation";
 
 const briefFields = {
   title: z.string().trim().min(2).max(200),
@@ -213,25 +213,25 @@ export const visualRouter = createRouter({
     });
 
     if (previousFileKey && previousFileKey !== saved.key) {
-      try {
-        const anotherReference = await getDb().query.visualAssets.findFirst({
-          where: and(eq(visualAssets.fileKey, previousFileKey), ne(visualAssets.id, asset.id)),
+      await cleanupUnreferencedReplacedObject({
+        fileKey: previousFileKey,
+        isReferenced: async () => Boolean(await getDb().query.visualAssets.findFirst({
+          where: eq(visualAssets.fileKey, previousFileKey),
           columns: { id: true },
-        });
-        if (!anotherReference) {
-          await storage.deleteFile({ fileKey: previousFileKey });
-          await getDb().delete(storedFiles).where(and(
-            eq(storedFiles.key, previousFileKey),
-            eq(storedFiles.ownerId, ctx.user.id)
-          ));
-        }
-      } catch (cleanupError) {
-        console.error("[visualRouter.uploadImage] replaced object cleanup failed", {
-          assetId: asset.id,
-          fileKey: previousFileKey,
-          error: cleanupError,
-        });
-      }
+        })),
+        deleteFile: async fileKey => storage.deleteFile({ fileKey }),
+        deleteMetadata: async fileKey => getDb().delete(storedFiles).where(and(
+          eq(storedFiles.key, fileKey),
+          eq(storedFiles.ownerId, ctx.user.id)
+        )),
+        onCleanupError: cleanupError => {
+          console.error("[visualRouter.uploadImage] replaced object cleanup failed", {
+            assetId: asset.id,
+            fileKey: previousFileKey,
+            error: cleanupError,
+          });
+        },
+      });
     }
     return { key: saved.key };
   }),
