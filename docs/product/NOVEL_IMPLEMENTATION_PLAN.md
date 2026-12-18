@@ -63,7 +63,7 @@
 ### NOVEL-002 — Canon 事实生命周期与 Retcon
 
 依赖：NOVEL-001  
-状态：002A 领域契约已完成；002B–002E 待实施。
+状态：002A 领域契约完成；002B Schema 与兼容回填代码已实现 / NOT VERIFIED；002C–002E 待实施。
 交付：事实身份、版本、故事有效时间、系统记录时间、来源、替代关系、撤销/修订原因、审批状态和派生数据重建契约。  
 验收：任意故事时间点能确定有效事实；旧事实可追溯；Retcon 有作者审批和影响清单。  
 设计契约：`docs/product/NOVEL_002_CANON_LIFECYCLE_CONTRACT.md`。
@@ -150,7 +150,7 @@ flowchart TD
 | ID | 任务 | 状态 | 说明 |
 |---|---|---|---|
 | NOVEL-001 | 人物档案/动态状态边界 | IN_PROGRESS | 001A 已实现未验证；001B ID 绑定修复已提交未验证；001C 契约完成，完整迁移依赖 NOVEL-002 |
-| NOVEL-002 | Canon 版本/Retcon | IN_PROGRESS | 002A 领域契约完成；002B–002E 待实施 |
+| NOVEL-002 | Canon 版本/Retcon | IN_PROGRESS | 002A 领域契约完成；002B Schema/历史回填实现已提交、未执行迁移；002C–002E 待实施 |
 | NOVEL-003 | 故事结构模型 | PENDING | 待领域设计 |
 | NOVEL-004 | 角色知识/故事时间 | PENDING | 等待 NOVEL-001/002 |
 | NOVEL-005 | 上下文检索/快照 | PENDING | 等待知识模型 |
