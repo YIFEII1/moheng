@@ -1,4 +1,4 @@
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, ne } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { createRouter, authedQuery } from "./middleware";
@@ -913,11 +913,30 @@ export const chapterRouter = createRouter({
             !target ||
             target.factKey === null ||
             target.revision === null ||
-            target.sourceType === null
+            target.sourceType === null ||
+            target.kind !== change.kind
           )
             throw new TRPCError({
               code: "CONFLICT",
-              message: "Retcon 目标事实不存在、归属不匹配或缺少版本元数据",
+              message: "Retcon 目标事实不存在、归属/类型不匹配或缺少版本元数据",
+            });
+
+          const [targetChange] = await tx
+            .select()
+            .from(canonChanges)
+            .where(and(
+              eq(canonChanges.id, target.changeId),
+              eq(canonChanges.novelId, novel.id),
+              eq(canonChanges.userId, ctx.user.id)
+            ));
+          if (
+            !targetChange ||
+            targetChange.status !== "approved" ||
+            targetChange.characterId !== change.characterId
+          )
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "Retcon 目标来源未获批或人物归属不一致",
             });
 
           const [replacement] = await tx
@@ -1006,6 +1025,7 @@ export const chapterRouter = createRouter({
                 eq(canonChanges.chapterId, chapter.id),
                 eq(canonChanges.userId, ctx.user.id),
                 eq(canonChanges.status, "pending"),
+                ne(canonChanges.id, change.id),
                 eq(canonChanges.sourceType, "chapter_extraction"),
                 eq(canonChanges.baseCanonVersion, novel.canonVersion)
               ));
