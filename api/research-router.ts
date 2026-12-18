@@ -24,6 +24,7 @@ import {
 import { aiMessage, structured } from "./ai/provider";
 import { importPublicPage } from "./source-import";
 import { storage } from "./lib/storage";
+import { persistWithUploadCompensation } from "./lib/storage-compensation";
 import { ideaResearchSchema } from "./blueprint-contract";
 
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -403,23 +404,54 @@ export const researchRouter = createRouter({
         fileName: `u/${ctx.user.id}/research/${input.researchId}/${Date.now()}-${safeName}`,
         contentType: input.contentType,
       });
-      await getDb()
-        .insert(storedFiles)
-        .values({
-          key: saved.key,
-          ownerId: ctx.user.id,
-          name: safeName,
-          size: saved.size,
-          contentType: input.contentType,
-          purpose: "research_source",
-        });
-      const id = await addSource(ctx.user.id, input.researchId, {
-        kind: "file",
-        title: safeName,
+      const id = await persistWithUploadCompensation({
         fileKey: saved.key,
-        rawText: rawText.slice(0, 150_000),
-        rightsNote: "上传者声明拥有处理权限；原件已存入私有对象存储",
-        permissionStatus: "user_confirmed",
+        persist: () => getDb().transaction(async tx => {
+          const [project] = await tx.select({ id: researchProjects.id })
+            .from(researchProjects)
+            .where(and(
+              eq(researchProjects.id, input.researchId),
+              eq(researchProjects.userId, ctx.user.id)
+            ))
+            .for("update");
+          if (!project) throw new TRPCError({ code: "NOT_FOUND" });
+          await tx.insert(storedFiles).values({
+            key: saved.key,
+            ownerId: ctx.user.id,
+            name: safeName,
+            size: saved.size,
+            contentType: input.contentType,
+            purpose: "research_source",
+          });
+          const [created] = await tx.insert(researchSources).values({
+            kind: "file",
+            title: safeName,
+            researchId: input.researchId,
+            userId: ctx.user.id,
+            fileKey: saved.key,
+            rawText: rawText.slice(0, 150_000),
+            rightsNote: "上传者声明拥有处理权限；原件已存入私有对象存储",
+            permissionStatus: "user_confirmed",
+            contentHash: hash(rawText.slice(0, 150_000)),
+            parserVersion: "source-v1",
+          }).$returningId();
+          return created.id;
+        }),
+        isReferenced: async () => Boolean(await getDb().query.researchSources.findFirst({
+          where: eq(researchSources.fileKey, saved.key),
+          columns: { id: true },
+        })) || Boolean(await getDb().query.visualAssets.findFirst({
+          where: eq(visualAssets.fileKey, saved.key),
+          columns: { id: true },
+        })),
+        deleteFile: async fileKey => storage.deleteFile({ fileKey }),
+        onCleanupError: cleanupError => {
+          console.error("[researchRouter.importFile] uploaded object compensation failed", {
+            researchId: input.researchId,
+            fileKey: saved.key,
+            error: cleanupError,
+          });
+        },
       });
       return { id, key: saved.key };
     }),
