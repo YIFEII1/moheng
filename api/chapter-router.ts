@@ -711,6 +711,9 @@ export const chapterRouter = createRouter({
               userId: ctx.user.id,
               workflowRunId: runId,
               baseVersion: version,
+              sourceType: "chapter_extraction" as const,
+              baseCanonVersion: context.novel.canonVersion,
+              validFrom: chapter.number,
               kind: change.kind,
               title: change.title,
               content: change.content,
@@ -849,9 +852,10 @@ export const chapterRouter = createRouter({
             message: "正文版本已变化，不能审批旧变更；请拒绝旧记录并重新提取",
           });
 
+        const reviewedAt = new Date();
         await tx
           .update(canonChanges)
-          .set({ status: input.decision, reviewedAt: new Date() })
+          .set({ status: input.decision, reviewedAt })
           .where(
             and(
               eq(canonChanges.id, change.id),
@@ -869,6 +873,14 @@ export const chapterRouter = createRouter({
               kind: change.kind,
               title: change.title,
               content: change.content,
+              factKey: `change:${change.id}`,
+              revision: 1,
+              sourceType: "chapter_extraction",
+              validFrom: chapter.number,
+              sourceAnchor: `chapter:${chapter.id}`,
+              recordedAt: reviewedAt,
+              approvedAt: reviewedAt,
+              approvedBy: ctx.user.id,
             });
           // Character state/knowledge and world-rule changes remain in the
           // chapter-scoped canon timeline (canonFacts). Do not copy them into
