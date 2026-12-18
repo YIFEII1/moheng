@@ -49,6 +49,7 @@
 | SAFE-004 | P0 | 统一所有 AI workflow 的 worker 所有权与租约语义 | IN_PROGRESS | SAFE-001 |
 | DB-001 | P0 | 梳理并补齐关键唯一约束、外键和索引 | IN_PROGRESS | 数据审计 |
 | DB-002 | P0 | 章节/候选/Canon 写入幂等键与乐观并发控制 | TODO | DB-001 |
+| DBI-008 | P0 | 视觉资产对象存储与数据库文件元数据补偿清理 | IN_PROGRESS | DB-003 |
 | TEST-001 | P0 | 补齐 workflow、Canon、审批、恢复的数据库集成与并发测试 | IN_PROGRESS | SAFE-001~004 |
 | CI-001 | P0 | 建立 GitHub Actions：安装、lint/typecheck、test、build、MySQL migration smoke test | VERIFY_REQUIRED | TEST-001 |
 | SAFE-005 | P0 | 项目级数据隔离审计（所有读写、后台任务和关联查询） | TODO | TEST-001 |
@@ -569,3 +570,19 @@
 - 修复：保存视觉资产时在事务中校验章节/人物均属于目标小说及当前用户，并对关联行加锁；更新资产时按 id + userId + novelId 定位并锁定。上传后在一个数据库事务内锁定资产、插入文件元数据并绑定 fileKey；审批更新增加 userId 条件。
 - 边界：对象存储 PUT 仍在数据库事务外，若 PUT 成功而数据库事务失败，仍可能留下对象存储孤儿对象；该补偿清理属于 DBI-008，未宣称解决。
 - 验证：等待当前分支 CI；尚未执行生产对象存储故障注入测试。
+
+
+### DBI-008 — 视觉资产对象存储与数据库文件元数据补偿清理（2026-12-18）
+- 状态：IN_PROGRESS，等待 CI #83。
+- 源码复核：`visualRouter.uploadImage` 先写对象存储，再在 MySQL 事务中插入 `stored_files` 并绑定 `visual_assets.fileKey`；事务失败时原实现没有补偿删除。并发替换同一资产时，旧对象和旧元数据也可能持续残留。
+- 实现：
+  1. 新增 `api/lib/storage-compensation.ts`：持久化失败后先查询数据库确认新 key 是否已被引用；仅在确认未引用时删除对象。若提交结果不明确且引用检查失败，则保留对象，避免误删已提交数据引用的文件。
+  2. 新增 `api/lib/storage-compensation.test.ts`，覆盖持久化成功、事务回滚后清理、提交确认丢失但记录已存在、对象删除失败、引用检查失败五种结果。
+  3. `uploadImage` 改为在锁定资产行的事务中读取旧 `fileKey`、插入新文件元数据并绑定新 key；提交成功后检查旧 key 是否仍被其他视觉资产引用，未被引用时删除旧对象并清理对应文件元数据。
+  4. 补偿清理失败只记录资产 ID、对象 key 和错误，不覆盖原始数据库异常；清理失败时保留可供后续核查的状态，不伪称已清理。
+- 代码提交：
+  - `678a51d8b6af9bc1cc6476fc27fbc304f16bcbd2` — 增加上传补偿执行器。
+  - `cf390a5f226f06f9e294ce973b97fa93972b7451` — 增加补偿边界单元测试。
+  - `c1ee4822fac47b9b720a508a2e4c2aabb93d2290` — 接入视觉资产上传与替换流程。
+- CI：Run #83（`50208346775`），对应提交 `c1ee4822fac47b9b720a508a2e4c2aabb93d2290`；截至本次记录仍为 queued，尚无 lint/typecheck/test/build/migration 结果。
+- 验收边界：当前只增加补偿执行器单元测试，尚未完成真实 MySQL + 对象存储故障注入；CI 通过也不能替代生产存储故障演练。因此本任务不得标记 DONE。
