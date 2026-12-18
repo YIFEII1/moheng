@@ -11,6 +11,7 @@ import {
   draftCandidates,
   plotEvents,
   workflowRuns,
+  novels,
 } from "../db/schema";
 import {
   clip,
@@ -810,95 +811,228 @@ export const chapterRouter = createRouter({
     )
     .mutation(async ({ ctx, input }) => {
       await getDb().transaction(async tx => {
-        // Serialize decisions on the same canon change; a second reviewer must
-        // observe the first review instead of applying the same fact twice.
+        // Read the immutable routing key first, then acquire locks in a single
+        // global order: novel -> change -> chapter -> target fact. This makes
+        // approvals from different chapters of one novel serialize safely.
+        const [changeHint] = await tx
+          .select({
+            id: canonChanges.id,
+            novelId: canonChanges.novelId,
+          })
+          .from(canonChanges)
+          .where(and(
+            eq(canonChanges.id, input.id),
+            eq(canonChanges.userId, ctx.user.id)
+          ));
+        if (!changeHint)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "变更不存在或无权访问",
+          });
+
+        const [novel] = await tx
+          .select()
+          .from(novels)
+          .where(and(
+            eq(novels.id, changeHint.novelId),
+            eq(novels.userId, ctx.user.id)
+          ))
+          .for("update");
+        if (!novel)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "作品不存在或无权访问",
+          });
+
         const [change] = await tx
           .select()
           .from(canonChanges)
-          .where(
-            and(
-              eq(canonChanges.id, input.id),
-              eq(canonChanges.userId, ctx.user.id)
-            )
-          )
+          .where(and(
+            eq(canonChanges.id, changeHint.id),
+            eq(canonChanges.novelId, novel.id),
+            eq(canonChanges.userId, ctx.user.id)
+          ))
           .for("update");
         if (!change || change.status !== "pending")
           throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "变更不存在或已处理",
+            code: "CONFLICT",
+            message: "变更不存在、已处理或已被其他审批请求处理",
           });
 
         const [chapter] = await tx
           .select()
           .from(chapters)
-          .where(
-            and(
-              eq(chapters.id, change.chapterId),
-              eq(chapters.userId, ctx.user.id)
-            )
-          )
+          .where(and(
+            eq(chapters.id, change.chapterId),
+            eq(chapters.novelId, novel.id),
+            eq(chapters.userId, ctx.user.id)
+          ))
           .for("update");
         if (!chapter)
           throw new TRPCError({
             code: "NOT_FOUND",
             message: "章节不存在或无权访问",
           });
-        if (
+
+        if (input.decision === "approved") {
+          if (chapter.version !== change.baseVersion)
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "正文版本已变化，不能审批旧变更；请拒绝旧记录并重新提取",
+            });
+          if (
+            change.baseCanonVersion === null ||
+            change.baseCanonVersion !== novel.canonVersion
+          )
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "作品正史已被其他操作更新；请刷新正史并重新提取或确认该候选",
+            });
+          if (
+            change.sourceType !== "chapter_extraction" &&
+            change.sourceType !== "author_revision"
+          )
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message: "当前审批入口只支持章节提取或已建立目标事实的作者修订来源",
+            });
+        }
+
+        let targetFact: typeof canonFacts.$inferSelect | null = null;
+        if (input.decision === "approved" && change.targetFactId !== null) {
+          const [target] = await tx
+            .select()
+            .from(canonFacts)
+            .where(and(
+              eq(canonFacts.id, change.targetFactId),
+              eq(canonFacts.novelId, novel.id),
+              eq(canonFacts.userId, ctx.user.id)
+            ))
+            .for("update");
+          if (
+            !target ||
+            target.factKey === null ||
+            target.revision === null ||
+            target.sourceType === null
+          )
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "Retcon 目标事实不存在、归属不匹配或缺少版本元数据",
+            });
+
+          const [replacement] = await tx
+            .select({ id: canonFacts.id })
+            .from(canonFacts)
+            .where(and(
+              eq(canonFacts.novelId, novel.id),
+              eq(canonFacts.supersedesFactId, target.id)
+            ))
+            .limit(1);
+          if (replacement)
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "目标事实已被其他版本替代，不能重复执行 Retcon",
+            });
+          if (!change.revisionReason?.trim())
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message: "Retcon 必须填写明确的修订原因",
+            });
+          if (
+            change.sourceType !== "author_revision" ||
+            change.targetFactId === null
+          )
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message: "只有明确指向旧事实的作者修订候选才能执行 Retcon",
+            });
+          targetFact = target;
+        } else if (
           input.decision === "approved" &&
-          chapter.version !== change.baseVersion
-        )
+          change.sourceType === "author_revision"
+        ) {
           throw new TRPCError({
-            code: "CONFLICT",
-            message: "正文版本已变化，不能审批旧变更；请拒绝旧记录并重新提取",
+            code: "PRECONDITION_FAILED",
+            message: "作者修订候选必须指定 targetFactId",
           });
+        }
 
         const reviewedAt = new Date();
-        await tx
-          .update(canonChanges)
-          .set({ status: input.decision, reviewedAt })
-          .where(
-            and(
-              eq(canonChanges.id, change.id),
-              eq(canonChanges.status, "pending")
-            )
-          );
         if (input.decision === "approved") {
-          await tx
-            .insert(canonFacts)
-            .values({
-              novelId: change.novelId,
-              chapterId: change.chapterId,
-              changeId: change.id,
-              userId: ctx.user.id,
-              kind: change.kind,
-              title: change.title,
-              content: change.content,
-              factKey: `change:${change.id}`,
-              revision: 1,
-              sourceType: "chapter_extraction",
-              validFrom: chapter.number,
-              sourceAnchor: `chapter:${chapter.id}`,
-              recordedAt: reviewedAt,
-              approvedAt: reviewedAt,
-              approvedBy: ctx.user.id,
-            });
+          const nextCanonVersion = novel.canonVersion + 1;
+          await tx.insert(canonFacts).values({
+            novelId: change.novelId,
+            chapterId: change.chapterId,
+            changeId: change.id,
+            userId: ctx.user.id,
+            kind: change.kind,
+            title: change.title,
+            content: change.content,
+            factKey: targetFact?.factKey ?? `change:${change.id}`,
+            revision: targetFact ? targetFact.revision! + 1 : 1,
+            sourceType: change.sourceType ?? "chapter_extraction",
+            validFrom: change.validFrom ?? chapter.number,
+            sourceAnchor: `chapter:${chapter.id}`,
+            supersedesFactId: targetFact?.id ?? null,
+            revisionReason: targetFact ? change.revisionReason : null,
+            recordedAt: reviewedAt,
+            approvedAt: reviewedAt,
+            approvedBy: ctx.user.id,
+          });
+
+          // The novel row is locked for the whole transaction. Keep a
+          // conditional update as a second guard against an unexpected writer.
+          await tx.update(novels)
+            .set({ canonVersion: nextCanonVersion })
+            .where(and(
+              eq(novels.id, novel.id),
+              eq(novels.userId, ctx.user.id),
+              eq(novels.canonVersion, novel.canonVersion)
+            ));
+
+          // Sibling candidates produced by the exact same extraction run share
+          // one immutable source snapshot. Rebase only those siblings after
+          // this approval; candidates from other runs remain stale and fail
+          // closed on their next approval attempt.
+          if (
+            change.sourceType === "chapter_extraction" &&
+            change.workflowRunId !== null
+          ) {
+            await tx.update(canonChanges)
+              .set({ baseCanonVersion: nextCanonVersion })
+              .where(and(
+                eq(canonChanges.workflowRunId, change.workflowRunId),
+                eq(canonChanges.novelId, novel.id),
+                eq(canonChanges.chapterId, chapter.id),
+                eq(canonChanges.userId, ctx.user.id),
+                eq(canonChanges.status, "pending"),
+                eq(canonChanges.sourceType, "chapter_extraction"),
+                eq(canonChanges.baseCanonVersion, novel.canonVersion)
+              ));
+          }
+
           // Character state/knowledge and world-rule changes remain in the
-          // chapter-scoped canon timeline (canonFacts). Do not copy them into
-          // timeless character/world aggregates: doing so leaks future facts
-          // into earlier chapter generation contexts.
+          // chapter-scoped canon timeline. Do not copy them into timeless
+          // aggregates, which would leak future facts into earlier contexts.
           if (change.kind === "event")
-            await tx
-              .insert(plotEvents)
-              .values({
-                novelId: change.novelId,
-                chapterId: chapter.id,
-                userId: ctx.user.id,
-                title: change.title,
-                storyTime: `第 ${chapter.number} 章`,
-                cause: "见正式正文",
-                outcome: change.content,
-              });
+            await tx.insert(plotEvents).values({
+              novelId: change.novelId,
+              chapterId: chapter.id,
+              userId: ctx.user.id,
+              title: change.title,
+              storyTime: `第 ${chapter.number} 章`,
+              cause: "见正式正文",
+              outcome: change.content,
+            });
         }
+
+        await tx.update(canonChanges)
+          .set({ status: input.decision, reviewedAt })
+          .where(and(
+            eq(canonChanges.id, change.id),
+            eq(canonChanges.status, "pending")
+          ));
+
         const remainingForChapter = await tx
           .select({ id: canonChanges.id })
           .from(canonChanges)
@@ -908,11 +1042,9 @@ export const chapterRouter = createRouter({
             eq(canonChanges.status, "pending")
           ));
         if (!remainingForChapter.length) {
-          await tx
-            .update(chapters)
+          await tx.update(chapters)
             .set({
               // Canon decisions do not constitute approval of the manuscript.
-              // Keep it in review for the author's separate chapter approval.
               status:
                 chapter.version === change.baseVersion ? "review" : "draft",
             })
@@ -923,8 +1055,7 @@ export const chapterRouter = createRouter({
             ));
         }
 
-        // A chapter may be extracted more than once. Complete only the exact
-        // workflow that produced this change, never every same-titled run.
+        // Complete only the exact workflow that produced this candidate.
         if (change.workflowRunId !== null) {
           const remainingForRun = await tx
             .select({ id: canonChanges.id })
