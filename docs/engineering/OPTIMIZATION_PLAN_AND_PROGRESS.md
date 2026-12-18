@@ -770,3 +770,5 @@
 - 设计/实现边界：作者修订候选创建 API/UI 尚未实现；`canon_changes.chapterId` 仍必填；本轮不能宣称完整 Retcon 工作流已交付。派生投影失效、NOVEL-002D 上下文过滤和 NOVEL-008 影响分析仍待后续任务。
 - 验证边界：未运行测试、TypeScript、lint、build、数据库迁移、CI 或业务验收。所有改动均为 IMPLEMENTED / NOT VERIFIED。
 - 下一步：继续静态审查并补齐事务边界的测试用例（只编写不执行）；随后实现 NOVEL-002D 的 Canon 有效事实投影，完成后再设计 NOVEL-002E 作者新增/修订入口。
+
+- 后续边界加固提交：`c1641e6eaf1c7244bc9ff48621e5d91e8a150add` — Retcon 继承目标事实原始 `validFrom`，目标缺失故事时间锚点时拒绝审批，避免修订悄然改写事实发生时间。
