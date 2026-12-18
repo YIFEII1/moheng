@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { createRouter, authedQuery } from "./middleware";
 import { getDb } from "./queries/connection";
-import { chapters, storedFiles, visualAssets, workflowRuns } from "../db/schema";
+import { chapters, characters, storedFiles, visualAssets, workflowRuns } from "../db/schema";
 import { failRun, ownChapter, ownNovel, startOwnedRun, stopRunHeartbeat } from "./studio-helpers";
 import { structured } from "./ai/provider";
 import { buildNovelContext, contextText } from "./novel-context";
@@ -25,14 +25,53 @@ export const visualRouter = createRouter({
   })).mutation(async ({ ctx, input }) => {
     await ownNovel(input.novelId, ctx.user.id);
     const { id, ...values } = input;
-    if (id) {
-      const existing = await getDb().query.visualAssets.findFirst({ where: and(eq(visualAssets.id, id), eq(visualAssets.userId, ctx.user.id)) });
-      if (!existing || existing.novelId !== input.novelId) throw new TRPCError({ code: "NOT_FOUND" });
-      await getDb().update(visualAssets).set(values).where(eq(visualAssets.id, id));
-      return { id };
-    }
-    const [created] = await getDb().insert(visualAssets).values({ ...values, userId: ctx.user.id, status: "brief" }).$returningId();
-    return created;
+    return getDb().transaction(async tx => {
+      if (input.chapterId !== null) {
+        const [chapter] = await tx.select({ id: chapters.id })
+          .from(chapters)
+          .where(and(
+            eq(chapters.id, input.chapterId),
+            eq(chapters.novelId, input.novelId),
+            eq(chapters.userId, ctx.user.id)
+          ))
+          .for("update");
+        if (!chapter) throw new TRPCError({ code: "BAD_REQUEST", message: "章节不属于当前小说或无权访问" });
+      }
+      if (input.characterId !== null) {
+        const [character] = await tx.select({ id: characters.id })
+          .from(characters)
+          .where(and(
+            eq(characters.id, input.characterId),
+            eq(characters.novelId, input.novelId),
+            eq(characters.userId, ctx.user.id)
+          ))
+          .for("update");
+        if (!character) throw new TRPCError({ code: "BAD_REQUEST", message: "人物不属于当前小说或无权访问" });
+      }
+
+      if (id) {
+        const [existing] = await tx.select({ id: visualAssets.id })
+          .from(visualAssets)
+          .where(and(
+            eq(visualAssets.id, id),
+            eq(visualAssets.userId, ctx.user.id),
+            eq(visualAssets.novelId, input.novelId)
+          ))
+          .for("update");
+        if (!existing) throw new TRPCError({ code: "NOT_FOUND" });
+        await tx.update(visualAssets).set(values).where(and(
+          eq(visualAssets.id, id),
+          eq(visualAssets.userId, ctx.user.id),
+          eq(visualAssets.novelId, input.novelId)
+        ));
+        return { id };
+      }
+
+      const [created] = await tx.insert(visualAssets)
+        .values({ ...values, userId: ctx.user.id, status: "brief" })
+        .$returningId();
+      return created;
+    });
   }),
 
   generateBrief: authedQuery.input(z.object({
@@ -127,8 +166,32 @@ export const visualRouter = createRouter({
     if (!bytes.length || bytes.length > 8_000_000) throw new TRPCError({ code: "PAYLOAD_TOO_LARGE", message: "图片需小于 8 MB" });
     const ext = input.name.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "") || "png";
     const saved = await storage.uploadFile({ fileContent: bytes, fileName: `u/${ctx.user.id}/visual/${asset.novelId}/${Date.now()}-asset.${ext}`, contentType: input.contentType });
-    await getDb().insert(storedFiles).values({ key: saved.key, ownerId: ctx.user.id, name: input.name, size: saved.size, contentType: input.contentType, purpose: "visual_asset" });
-    await getDb().update(visualAssets).set({ fileKey: saved.key, status: "ready" }).where(eq(visualAssets.id, asset.id));
+    await getDb().transaction(async tx => {
+      const [current] = await tx.select({ id: visualAssets.id })
+        .from(visualAssets)
+        .where(and(
+          eq(visualAssets.id, asset.id),
+          eq(visualAssets.userId, ctx.user.id),
+          eq(visualAssets.novelId, asset.novelId)
+        ))
+        .for("update");
+      if (!current) throw new TRPCError({ code: "CONFLICT", message: "视觉资产已变化，图片未绑定" });
+      await tx.insert(storedFiles).values({
+        key: saved.key,
+        ownerId: ctx.user.id,
+        name: input.name,
+        size: saved.size,
+        contentType: input.contentType,
+        purpose: "visual_asset",
+      });
+      await tx.update(visualAssets)
+        .set({ fileKey: saved.key, status: "ready" })
+        .where(and(
+          eq(visualAssets.id, asset.id),
+          eq(visualAssets.userId, ctx.user.id),
+          eq(visualAssets.novelId, asset.novelId)
+        ));
+    });
     return { key: saved.key };
   }),
 
@@ -136,7 +199,7 @@ export const visualRouter = createRouter({
     const asset = await getDb().query.visualAssets.findFirst({ where: and(eq(visualAssets.id, input.id), eq(visualAssets.userId, ctx.user.id)) });
     if (!asset) throw new TRPCError({ code: "NOT_FOUND" });
     if (!asset.fileKey) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "请先上传并绑定候选图片；系统未调用生图" });
-    await getDb().update(visualAssets).set({ status: "approved" }).where(eq(visualAssets.id, asset.id));
+    await getDb().update(visualAssets).set({ status: "approved" }).where(and(eq(visualAssets.id, asset.id), eq(visualAssets.userId, ctx.user.id)));
     return { ok: true };
   }),
 
