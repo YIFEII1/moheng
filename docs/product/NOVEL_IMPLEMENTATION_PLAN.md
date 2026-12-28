@@ -251,3 +251,5 @@ flowchart TD
 - 创建事务锁顺序与 reviewCanon 对齐：novel → source change → source chapter（如有）→ target fact。候选使用锁内 canonVersion，保持 pending，不创建 fact、不递增 Canon 版本。
 - 页面仅列出尚无后继版本的当前事实；修订原因必填。批准后复用 reviewCanon 的既有 Retcon 事务，生成新事实并通过 supersedesFactId 保留历史版本。
 - 新增单元与 DB 集成测试源码，未执行。不得将代码实现标记为 VERIFIED/ACCEPTED。
+
+- 追加防重：同一目标事实已有 pending author_revision 时，服务端在作品锁内拒绝重复创建；单元/DB 用例源码已补齐，未执行。
