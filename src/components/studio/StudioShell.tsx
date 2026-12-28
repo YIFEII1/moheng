@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import {
-  BookOpenText, CheckSquare2, ChevronDown, FlaskConical, LayoutDashboard,
+  BookOpenText, CheckSquare2, ChevronDown, Clapperboard, FlaskConical, LayoutDashboard,
   LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, PanelRight, Search,
   Settings, Sun, Workflow,
 } from "lucide-react";
@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 const navigation = [
   { label: "工作台", path: "/", icon: LayoutDashboard },
   { label: "研究中心", path: "/research", icon: FlaskConical },
+  { label: "动漫制作", path: "/anime", icon: Clapperboard },
   { label: "任务与审批", path: "/tasks", icon: Workflow },
   { label: "系统与模型", path: "/settings", icon: Settings },
 ];
@@ -158,6 +159,7 @@ export default function StudioShell() {
       <CommandInput placeholder="搜索研究或小说项目…" />
       <CommandList><CommandEmpty>没有匹配项目，可先在研究中心或工作台创建。</CommandEmpty>
         <CommandGroup heading="小说项目">{novels.data?.map((novel) => <CommandItem key={novel.id} onSelect={() => go(`/novels/${novel.id}/overview`)}><BookOpenText className="mr-2 h-4 w-4" />{novel.title}<span className="ml-auto text-xs text-muted-foreground">{novel.genre}</span></CommandItem>)}</CommandGroup>
+        <CommandGroup heading="动漫制作"><CommandItem onSelect={() => go("/anime")}><Clapperboard className="mr-2 h-4 w-4" />动漫制作工作区</CommandItem></CommandGroup>
         <CommandGroup heading="研究项目">{research.data?.map((item) => <CommandItem key={item.id} onSelect={() => go(`/research/${item.id}`)}><FlaskConical className="mr-2 h-4 w-4" />{item.title}<span className="ml-auto text-xs text-muted-foreground">{item.genre}</span></CommandItem>)}</CommandGroup>
       </CommandList>
     </CommandDialog>
