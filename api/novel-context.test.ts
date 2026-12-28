@@ -282,3 +282,89 @@ describe("Canon projection decision ledger and Retcon chain integrity", () => {
     expect(result.ledger.filter((entry) => entry.reason === "context_fact_limit_reached")).toHaveLength(1);
   });
 });
+
+
+describe("author-source Canon context projection", () => {
+  const chapters = [
+    { id: 1, number: 1, status: "approved" },
+    { id: 2, number: 2, status: "approved" },
+    { id: 3, number: 3, status: "draft" },
+    { id: 4, number: 4, status: "approved" },
+  ];
+  const authorSource = {
+    chapterId: null,
+    changeId: 700,
+    sourceType: "author_entry",
+    changeStatus: "approved",
+    changeSourceType: "author_entry",
+    changeChapterId: null,
+    changeValidFrom: 2,
+    changeBaseVersion: null,
+    changeBaseCanonVersion: 1,
+    changeWorkflowRunId: null,
+    approvedAt: new Date("2026-12-28T00:00:00Z"),
+    approvedBy: 1,
+    novelId: 9,
+    userId: 1,
+    changeNovelId: 9,
+    changeUserId: 1,
+    validFrom: 2,
+    validUntil: null,
+    factKey: "author-fact",
+    revision: 1,
+  };
+
+  it("includes approved chapter-free author facts at their story-time anchor", () => {
+    const result = projectCanonFacts([
+      { id: 70, ...authorSource, title: "作者设定", content: "第二章起生效" },
+    ], chapters, 3);
+    expect(result.facts.map((fact) => fact.id)).toEqual([70]);
+    expect(result.ledger[0]).toMatchObject({
+      factId: 70,
+      outcome: "included",
+      sourceChapterId: null,
+      sourceChangeId: 700,
+      sourceType: "author_entry",
+    });
+  });
+
+  it("excludes pending, malformed, and cross-owner author sources", () => {
+    const result = projectCanonFacts([
+      { id: 71, ...authorSource, changeStatus: "pending", title: "待审批" },
+      { id: 72, ...authorSource, changeChapterId: 2, title: "伪造章节" },
+      { id: 73, ...authorSource, changeUserId: 2, title: "跨用户来源" },
+      { id: 74, ...authorSource, approvedAt: null, title: "缺少审批时间" },
+    ], chapters, 3);
+    expect(result.facts).toHaveLength(0);
+    const reasons = new Map(result.ledger.map((item) => [item.factId, item.reason]));
+    expect(reasons.get(71)).toBe("source_change_not_approved");
+    expect(reasons.get(72)).toBe("invalid_author_source_metadata");
+    expect(reasons.get(73)).toBe("source_change_owner_or_novel_mismatch");
+    expect(reasons.get(74)).toBe("invalid_author_source_metadata");
+    expect(result.integrityErrors.map((item) => item.factId)).toEqual([72, 73, 74]);
+  });
+
+  it("applies inclusive validFrom and exclusive validUntil to author facts", () => {
+    const result = projectCanonFacts([
+      { id: 75, ...authorSource, validFrom: 3, changeValidFrom: 3, title: "本章开始生效" },
+      { id: 76, ...authorSource, validFrom: 1, validUntil: 3, changeValidFrom: 1, title: "本章已失效" },
+      { id: 77, ...authorSource, validFrom: 4, changeValidFrom: 4, title: "未来才生效" },
+    ], chapters, 3);
+    expect(result.facts.map((fact) => fact.id)).toEqual([75]);
+    const reasons = new Map(result.ledger.map((item) => [item.factId, item.reason]));
+    expect(reasons.get(76)).toBe("valid_until_reached");
+    expect(reasons.get(77)).toBe("valid_from_after_target");
+  });
+
+  it("publishes an author Retcon only after every predecessor is published", () => {
+    const result = projectCanonFacts([
+      { id: 78, ...authorSource, title: "旧作者事实", revision: 1 },
+      { id: 79, ...authorSource, changeId: 701, sourceType: "author_revision",
+        changeSourceType: "author_revision", changeValidFrom: 2, targetFactId: 78,
+        factKey: "author-fact", revision: 2, supersedesFactId: 78,
+        title: "新作者事实" },
+    ], chapters, 3);
+    expect(result.facts.map((fact) => fact.id)).toEqual([79]);
+    expect(result.ledger.find((item) => item.factId === 78)?.reason).toBe("superseded_by_published_fact");
+  });
+});
