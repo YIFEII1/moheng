@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contextText } from "./novel-context";
+import { contextText, projectCanonFacts } from "./novel-context";
 
 describe("contextText chapter timeline", () => {
   it("does not expose canon facts, events, or chapter summaries from later chapters", () => {
@@ -134,8 +134,8 @@ describe("Canon fact temporal and Retcon projection", () => {
     const context = {
       ...baseContext,
       facts: [
-        { id: 10, chapterId: 1, validFrom: 1, title: "旧事实", content: "旧内容" },
-        { id: 11, chapterId: 3, validFrom: 1, supersedesFactId: 10, title: "修订事实", content: "新内容" },
+        { id: 10, chapterId: 1, validFrom: 1, factKey: "fact-a", revision: 1, title: "旧事实", content: "旧内容" },
+        { id: 11, chapterId: 3, validFrom: 1, factKey: "fact-a", revision: 2, supersedesFactId: 10, title: "修订事实", content: "新内容" },
       ],
     } as unknown as Parameters<typeof contextText>[0];
 
@@ -175,5 +175,96 @@ describe("Canon fact temporal and Retcon projection", () => {
     expect(promptContext).not.toContain("已失效事实");
     expect(promptContext).toContain("持续有效事实");
     expect(promptContext).not.toContain("尚未生效事实");
+  });
+});
+
+
+describe("Canon projection decision ledger and Retcon chain integrity", () => {
+  const chapters = [
+    { id: 1, number: 1, status: "approved" },
+    { id: 2, number: 2, status: "approved" },
+    { id: 3, number: 3, status: "draft" },
+    { id: 4, number: 4, status: "approved" },
+    { id: 5, number: 5, status: "approved" },
+  ];
+
+  it("records source, timeline, and metadata exclusion reasons", () => {
+    const result = projectCanonFacts([
+      { id: 1, chapterId: 99, validFrom: 1 },
+      { id: 2, chapterId: 3, validFrom: 1 },
+      { id: 3, chapterId: 5, validFrom: 1 },
+      { id: 4, chapterId: 1, validFrom: 6 },
+      { id: 5, chapterId: 1, validFrom: 1, validUntil: 4 },
+      { id: 6, chapterId: 1, validFrom: null },
+    ], chapters, 4);
+
+    const reasons = new Map(result.ledger.map((entry) => [entry.factId, entry.reason]));
+    expect(reasons.get(1)).toBe("source_chapter_missing");
+    expect(reasons.get(2)).toBe("source_chapter_not_approved");
+    expect(reasons.get(3)).toBe("source_chapter_after_target");
+    expect(reasons.get(4)).toBe("valid_from_after_target");
+    expect(reasons.get(5)).toBe("valid_until_reached");
+    expect(reasons.get(6)).toBe("invalid_or_missing_temporal_metadata");
+  });
+
+  it("does not let an approved descendant leapfrog an unpublished predecessor", () => {
+    const result = projectCanonFacts([
+      { id: 10, chapterId: 1, validFrom: 1, factKey: "chain", revision: 1, title: "A" },
+      { id: 11, chapterId: 3, validFrom: 1, factKey: "chain", revision: 2, supersedesFactId: 10, title: "B" },
+      { id: 12, chapterId: 4, validFrom: 1, factKey: "chain", revision: 3, supersedesFactId: 11, title: "C" },
+    ], chapters, 5);
+
+    expect(result.facts.map((fact) => fact.id)).toEqual([10]);
+    expect(result.ledger.find((entry) => entry.factId === 11)?.reason).toBe("source_chapter_not_approved");
+    expect(result.ledger.find((entry) => entry.factId === 12)?.reason).toBe("superseded_predecessor_not_published");
+  });
+
+  it("publishes a complete A-to-B-to-C chain only at its latest approved revision", () => {
+    const approvedChapters = chapters.map((chapter) =>
+      chapter.id === 3 ? { ...chapter, status: "approved" } : chapter
+    );
+    const result = projectCanonFacts([
+      { id: 10, chapterId: 1, validFrom: 1, factKey: "chain", revision: 1, title: "A" },
+      { id: 11, chapterId: 3, validFrom: 1, factKey: "chain", revision: 2, supersedesFactId: 10, title: "B" },
+      { id: 12, chapterId: 4, validFrom: 1, factKey: "chain", revision: 3, supersedesFactId: 11, title: "C" },
+    ], approvedChapters, 5);
+
+    expect(result.facts.map((fact) => fact.id)).toEqual([12]);
+    expect(result.ledger.find((entry) => entry.factId === 10)?.reason).toBe("superseded_by_published_fact");
+    expect(result.ledger.find((entry) => entry.factId === 11)?.reason).toBe("superseded_by_published_fact");
+  });
+
+  it("preserves the last unambiguous predecessor and flags multiple successors", () => {
+    const result = projectCanonFacts([
+      { id: 20, chapterId: 1, validFrom: 1, factKey: "branch", revision: 1, title: "原事实" },
+      { id: 21, chapterId: 2, validFrom: 1, factKey: "branch", revision: 2, supersedesFactId: 20, title: "后继一" },
+      { id: 22, chapterId: 4, validFrom: 1, factKey: "branch", revision: 2, supersedesFactId: 20, title: "后继二" },
+    ], chapters, 5);
+
+    expect(result.facts.map((fact) => fact.id)).toEqual([20]);
+    expect(result.ledger.find((entry) => entry.factId === 20)?.reason).toBe("retcon_branch_conflict_preserved_predecessor");
+    expect(result.integrityErrors.map((entry) => entry.factId).sort()).toEqual([20, 21, 22]);
+  });
+
+  it("rejects a Retcon with a self-cycle or inconsistent fact revision", () => {
+    const result = projectCanonFacts([
+      { id: 30, chapterId: 1, validFrom: 1, factKey: "cycle", revision: 1, supersedesFactId: 30 },
+      { id: 31, chapterId: 1, validFrom: 1, factKey: "revision", revision: 3, title: "父版本" },
+      { id: 32, chapterId: 2, validFrom: 1, factKey: "revision", revision: 4, supersedesFactId: 31, title: "错误后继" },
+    ], chapters, 5);
+
+    expect(result.facts.map((fact) => fact.id)).toEqual([31]);
+    expect(result.ledger.find((entry) => entry.factId === 30)?.reason).toBe("retcon_chain_integrity_error");
+    expect(result.ledger.find((entry) => entry.factId === 32)?.reason).toBe("retcon_chain_integrity_error");
+  });
+
+  it("applies the 240-fact context cap after projection and records omitted eligible facts", () => {
+    const manyFacts = Array.from({ length: 241 }, (_, index) => ({
+      id: index + 1, chapterId: 1, validFrom: 1, title: `事实${index + 1}`,
+    }));
+    const result = projectCanonFacts(manyFacts, chapters, 5);
+
+    expect(result.facts).toHaveLength(240);
+    expect(result.ledger.filter((entry) => entry.reason === "context_fact_limit_reached")).toHaveLength(1);
   });
 });
