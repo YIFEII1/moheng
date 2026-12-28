@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import type { HttpBindings } from "@hono/node-server";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { appRouter } from "./router";
+import { handleAnimeSourceUpload } from "./anime-upload";
 import { createContext } from "./context";
 import { env } from "./lib/env";
 import { log } from "./lib/logger";
@@ -75,6 +76,7 @@ app.post(
   bodyLimit({ maxSize: 64 * 1024, onError: c => c.body(null, 413) }),
   handleClientLog
 );
+app.post("/api/anime/sources", bodyLimit({ maxSize: 100 * 1024 * 1024 }), async c => handleAnimeSourceUpload(c.req.raw));
 app.all("/api/*", c => c.json({ error: "Not Found" }, 404));
 
 // Unhandled request errors must reach /tmp/kimi-logs/app.log, not just stdout:
