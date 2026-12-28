@@ -944,7 +944,7 @@ export const chapterRouter = createRouter({
           validFrom: target.validFrom,
           targetFactId: target.id,
           revisionReason: input.revisionReason,
-          kind: target.kind as typeof canonChanges.$inferInsert.kind,
+          kind: target.kind as "fact" | "character_state" | "knowledge" | "event" | "foreshadowing" | "world_rule",
           title: input.title,
           content: input.content,
           risk: "medium",
