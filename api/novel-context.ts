@@ -184,6 +184,7 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
   const chainVisiting = new Set<number>();
   const chainResolved = new Set<number>();
   const chainErrors = new Set<number>();
+  const blockedByUnpublishedAncestor = new Set<number>();
   const branchConflicts = new Set<number>();
 
   for (const [parentId, children] of successors) {
@@ -199,7 +200,7 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
     if (!sourceChapter) reason = "source_chapter_missing";
     else if (sourceChapter.status !== "approved") reason = "source_chapter_not_approved";
     else if (targetChapterNumber != null && sourceChapter.number >= targetChapterNumber) reason = "source_chapter_after_target";
-    else if (!Number.isInteger(fact.validFrom) || (fact.validFrom ?? 0) < 1) reason = "invalid_or_missing_temporal_metadata";
+    else if (!Number.isInteger(fact.validFrom) || (fact.validFrom ?? 0) < 1 || (fact.validUntil != null && (!Number.isInteger(fact.validUntil) || fact.validUntil <= (fact.validFrom as number)))) reason = "invalid_or_missing_temporal_metadata";
     else if (targetChapterNumber != null && (fact.validFrom as number) > targetChapterNumber) reason = "valid_from_after_target";
     if (reason) {
       decisions.set(fact.id, {
@@ -238,7 +239,11 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
         chainErrors.add(factId);
         valid = false;
       } else if (!validateChain(parent.id)) {
-        chainErrors.add(factId);
+        if (!baseEligible.has(parent.id) || blockedByUnpublishedAncestor.has(parent.id)) {
+          blockedByUnpublishedAncestor.add(factId);
+        } else {
+          chainErrors.add(factId);
+        }
         valid = false;
       }
     }
@@ -275,11 +280,14 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
         outcome = "included";
         reason = "retcon_branch_conflict_preserved_predecessor";
       }
+    } else if (branchConflicts.has(fact.id)) {
+      reason = "retcon_branch_conflict";
+      integrityError = true;
+    } else if (blockedByUnpublishedAncestor.has(fact.id)) {
+      reason = "superseded_predecessor_not_published";
     } else if (chainErrors.has(fact.id) || !chainEligible.has(fact.id)) {
       reason = "retcon_chain_integrity_error";
       integrityError = true;
-    } else if (fact.supersedesFactId != null && !chainEligible.has(fact.id)) {
-      reason = "superseded_predecessor_not_published";
     } else if (!currentAtTarget(fact)) {
       reason = fact.validUntil != null && targetChapterNumber != null && fact.validUntil <= targetChapterNumber
         ? "valid_until_reached"
@@ -320,8 +328,16 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
     }
   }
 
+  const selectedFacts = included.slice(-240);
+  const selectedIds = new Set(selectedFacts.map((fact) => fact.id));
+  for (const fact of included) {
+    if (selectedIds.has(fact.id)) continue;
+    const decision = decisions.get(fact.id)!;
+    decision.outcome = "excluded";
+    decision.reason = "context_fact_limit_reached";
+  }
   const ledger = facts.map((fact) => decisions.get(fact.id)!).filter(Boolean);
-  return { facts: included, ledger, integrityErrors: ledger.filter((entry) => entry.integrityError) };
+  return { facts: selectedFacts, ledger, integrityErrors: ledger.filter((entry) => entry.integrityError) };
 }
 
 export function contextText(context: Awaited<ReturnType<typeof buildNovelContext>>, chapterId?: number) {
