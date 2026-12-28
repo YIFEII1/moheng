@@ -66,6 +66,71 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
     return { novelId, candidates };
   }
 
+
+  it("rejects a Retcon whose target fact source chapter has not been approved", async () => {
+    const [novelInsert] = await pool.execute<ResultSetHeader>(
+      `INSERT INTO novels
+        (userId,title,genre,logline,audience,promise,conflict,style,originalityBoundary,status,canonVersion,createdAt,updatedAt)
+       VALUES (1,?,'integration','','','','','','','writing',1,UTC_TIMESTAMP(),UTC_TIMESTAMP())`,
+      [`canon-retcon-source-gate-${Date.now()}-${novelIds.length}`],
+    );
+    const novelId = novelInsert.insertId;
+    novelIds.push(novelId);
+
+    const [targetChapterInsert] = await pool.execute<ResultSetHeader>(
+      `INSERT INTO chapters
+        (novelId,userId,number,title,summary,plan,content,pov,hook,status,version,createdAt,updatedAt)
+       VALUES (?,1,1,'旧事实来源','','','','','','review',1,UTC_TIMESTAMP(),UTC_TIMESTAMP())`,
+      [novelId],
+    );
+    const [revisionChapterInsert] = await pool.execute<ResultSetHeader>(
+      `INSERT INTO chapters
+        (novelId,userId,number,title,summary,plan,content,pov,hook,status,version,createdAt,updatedAt)
+       VALUES (?,1,2,'修订候选来源','','','','','','review',1,UTC_TIMESTAMP(),UTC_TIMESTAMP())`,
+      [novelId],
+    );
+
+    const [targetChangeInsert] = await pool.execute<ResultSetHeader>(
+      `INSERT INTO canon_changes
+        (novelId,chapterId,userId,baseVersion,sourceType,baseCanonVersion,validFrom,kind,title,content,status,createdAt,reviewedAt)
+       VALUES (?,?,1,1,'chapter_extraction',1,1,'fact','旧事实','旧事实内容','approved',UTC_TIMESTAMP(),UTC_TIMESTAMP())`,
+      [novelId, targetChapterInsert.insertId],
+    );
+    const [targetFactInsert] = await pool.execute<ResultSetHeader>(
+      `INSERT INTO canon_facts
+        (novelId,chapterId,changeId,userId,kind,title,content,factKey,revision,sourceType,validFrom,sourceAnchor,recordedAt,approvedAt,approvedBy,createdAt)
+       VALUES (?,?,?,1,'fact','旧事实','旧事实内容','retcon-source-gate',1,'chapter_extraction',1,'chapter:source',UTC_TIMESTAMP(),UTC_TIMESTAMP(),1,UTC_TIMESTAMP())`,
+      [novelId, targetChapterInsert.insertId, targetChangeInsert.insertId],
+    );
+    const [revisionChangeInsert] = await pool.execute<ResultSetHeader>(
+      `INSERT INTO canon_changes
+        (novelId,chapterId,userId,baseVersion,sourceType,baseCanonVersion,validFrom,targetFactId,revisionReason,kind,title,content,status,createdAt)
+       VALUES (?,?,1,1,'author_revision',1,1,?,'修正原因','fact','修订候选','修订后的内容','pending',UTC_TIMESTAMP())`,
+      [novelId, revisionChapterInsert.insertId, targetFactInsert.insertId],
+    );
+
+    await expect(createCaller().reviewCanon({
+      id: revisionChangeInsert.insertId,
+      decision: "approved",
+    })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+
+    const [novelRows] = await pool.execute<RowDataPacket[]>(
+      "SELECT canonVersion FROM novels WHERE id = ?",
+      [novelId],
+    );
+    const [candidateRows] = await pool.execute<RowDataPacket[]>(
+      "SELECT status FROM canon_changes WHERE id = ?",
+      [revisionChangeInsert.insertId],
+    );
+    const [factRows] = await pool.execute<RowDataPacket[]>(
+      "SELECT id FROM canon_facts WHERE novelId = ?",
+      [novelId],
+    );
+    expect(Number(novelRows[0].canonVersion)).toBe(1);
+    expect(candidateRows[0].status).toBe("pending");
+    expect(factRows).toHaveLength(1);
+  });
+
   it("allows only one concurrent approval against the same novel Canon version", async () => {
     const { novelId, candidates } = await createNovelWithCandidates();
     const caller = createCaller();
