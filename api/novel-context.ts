@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, or, alias } from "drizzle-orm";
 import { getDb } from "./queries/connection";
 import { canonChanges, canonFacts, chapters, characters, foreshadowings, learningBriefs, plotEvents, worldRules } from "../db/schema";
 import { clip, ownNovel } from "./studio-helpers";
@@ -17,6 +17,8 @@ export async function buildNovelContext(novelId: number, userId: number, beforeC
       (beforeChapterNumber == null || chapter.number < beforeChapterNumber)
     )
     .map((chapter) => chapter.id);
+  const supersedingFact = alias(canonFacts, "superseding_fact");
+  const supersedingChapter = alias(chapters, "superseding_chapter");
   const [facts, events, foreshadowingRows] = await Promise.all([
     priorApprovedChapterIds.length
       ? getDb().select({
@@ -26,14 +28,48 @@ export async function buildNovelContext(novelId: number, userId: number, beforeC
           kind: canonFacts.kind,
           title: canonFacts.title,
           content: canonFacts.content,
+          factKey: canonFacts.factKey,
+          revision: canonFacts.revision,
+          sourceType: canonFacts.sourceType,
+          validFrom: canonFacts.validFrom,
+          validUntil: canonFacts.validUntil,
+          sourceAnchor: canonFacts.sourceAnchor,
+          supersedesFactId: canonFacts.supersedesFactId,
+          recordedAt: canonFacts.recordedAt,
+          approvedAt: canonFacts.approvedAt,
+          approvedBy: canonFacts.approvedBy,
           createdAt: canonFacts.createdAt,
           characterId: canonChanges.characterId,
         }).from(canonFacts)
           .leftJoin(canonChanges, eq(canonFacts.changeId, canonChanges.id))
+          .leftJoin(supersedingFact, and(
+            eq(supersedingFact.supersedesFactId, canonFacts.id),
+            eq(supersedingFact.novelId, novelId),
+            eq(supersedingFact.userId, userId)
+          ))
+          .leftJoin(supersedingChapter, and(
+            eq(supersedingChapter.id, supersedingFact.chapterId),
+            eq(supersedingChapter.novelId, novelId),
+            eq(supersedingChapter.userId, userId)
+          ))
           .where(and(
             eq(canonFacts.novelId, novelId),
             eq(canonFacts.userId, userId),
-            inArray(canonFacts.chapterId, priorApprovedChapterIds)
+            inArray(canonFacts.chapterId, priorApprovedChapterIds),
+            // A Retcon only retires its target from context after the
+            // replacement's source chapter itself becomes approved.
+            or(
+              isNull(supersedingFact.id),
+              isNull(supersedingChapter.id),
+              ne(supersedingChapter.status, "approved")
+            ),
+            ...(beforeChapterNumber == null ? [] : [
+              lt(canonFacts.validFrom, beforeChapterNumber),
+              or(
+                isNull(canonFacts.validUntil),
+                gt(canonFacts.validUntil, beforeChapterNumber)
+              )
+            ])
           ))
           .orderBy(desc(canonFacts.createdAt), desc(canonFacts.id)).limit(240)
       : Promise.resolve([]),
@@ -87,7 +123,20 @@ export function contextText(context: Awaited<ReturnType<typeof buildNovelContext
       .filter((chapter) => chapter.status === "approved" && (!target || chapter.number < target.number))
       .map((chapter) => chapter.id)
   );
-  const facts = context.facts.filter((fact) => priorChapterIds.has(fact.chapterId));
+  const supersededFactIds = new Set(
+    context.facts
+      .map((fact) => fact.supersedesFactId)
+      .filter((factId): factId is number => typeof factId === "number")
+  );
+  const facts = context.facts.filter((fact) =>
+    priorChapterIds.has(fact.chapterId) &&
+    !supersededFactIds.has(fact.id) &&
+    (!target || (
+      typeof fact.validFrom === "number" &&
+      fact.validFrom < target.number &&
+      (fact.validUntil == null || fact.validUntil > target.number)
+    ))
+  );
   const events = context.events.filter((event) =>
     target ? event.chapterId != null && priorChapterIds.has(event.chapterId) : true
   );
