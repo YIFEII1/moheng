@@ -267,3 +267,17 @@ NOVEL-002A 领域契约与 NOVEL-002B Schema/回填代码已提交；NOVEL-002C 
 - 验证边界：新增测试未执行；未运行 TypeScript、lint、build、数据库迁移或业务验收。
 
 - NOVEL-002C/002D 边界加固：Retcon 只能指向已正式发布的旧事实，即目标事实的来源候选已批准且来源章节也已批准；不能修订尚未发布的章节事实。上下文第二道投影只允许已进入目标时间线的替代事实淘汰前序版本，未批准来源章节的替代事实不能隐藏旧事实。
+
+
+## 17. NOVEL-002D 第二阶段：可解释事实投影与 Retcon 链完整性（2026-12-28）
+
+- `projectCanonFacts()` 作为统一纯投影决策入口，返回有效事实、逐条 decision ledger 和 integrityErrors；ledger 是运行时诊断数据，不是持久化审计日志。
+- 每条事实记录 `factId/factKey/revision/sourceType/sourceChapterId/targetChapterNumber/supersedesFactId/outcome/reason/integrityError`。
+- 当前排除原因包括：`source_chapter_missing`、`source_chapter_not_approved`、`source_chapter_after_target`、`valid_from_after_target`、`valid_until_reached`、`invalid_or_missing_temporal_metadata`、`superseded_by_published_fact`、`superseded_predecessor_not_published`、`retcon_chain_integrity_error`、`retcon_branch_conflict` 和 `context_fact_limit_reached`。
+- 事实候选查询先按 novel/owner 读取完整集合，再由投影层统一判断来源批准状态、目标章节边界和故事有效时间；240 条上下文上限在完成投影后应用，避免无效/未发布事实提前占满配额。
+- 移除原先的多后继 `LEFT JOIN` 过滤。该连接在同一事实同时存在已批准与未批准后继时会产生多行，并可能因未批准分支行错误保留旧事实。
+- Retcon 链校验要求后继来源为 `author_revision`、factKey 一致、revision 严格递增且直接前序链已发布。A→B→C 中 B 未发布时，即使 C 来源章节已批准，C 也不能越过 B 生效；B、C 均发布后，A/B 才依次退出当前投影。
+- 同一事实存在多个后继时不任意选择分支：保留最后一个无歧义前序事实，将所有冲突分支排除，并输出 integrity error。自环、循环、目标缺失、跨作品/作者目标（在当前作品/owner 查询集合中不可解析）、factKey/revision 不一致均 fail-closed。
+- `buildNovelContext()` 暴露 `canonProjection`，供内部诊断读取完整账本；`contextText()` 只将最终纳入的事实发送给模型，不把排除诊断噪声注入创作提示词。
+- 新增测试用例覆盖逐项排除原因、多级 Retcon 发布顺序、多后继冲突、自环/版本异常和投影后 240 条上限。用例已编写但按当前要求未执行。
+- 边界：作者来源事实仍受 `chapterId` 必填限制；ledger 目前仅为内存诊断，不具备持久化、跨请求复现或历史审计能力；完整 MySQL 查询、异常数据修复和 DB 并发验证仍未完成。
