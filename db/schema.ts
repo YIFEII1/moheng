@@ -195,10 +195,10 @@ export const draftCandidates = mysqlTable("draft_candidates", {
 export const canonChanges = mysqlTable("canon_changes", {
   id: primaryId(),
   novelId: entityId("novelId"),
-  chapterId: entityId("chapterId"),
+  chapterId: optionalEntityId("chapterId"),
   characterId: optionalEntityId("characterId"),
   userId: ownerId(),
-  baseVersion: int("baseVersion").notNull(),
+  baseVersion: int("baseVersion"),
   sourceType: mysqlEnum("sourceType", ["chapter_extraction", "author_entry", "author_revision", "migration"]),
   baseCanonVersion: int("baseCanonVersion"),
   validFrom: int("validFrom"),
@@ -217,7 +217,7 @@ export const canonChanges = mysqlTable("canon_changes", {
 export const canonFacts = mysqlTable("canon_facts", {
   id: primaryId(),
   novelId: entityId("novelId"),
-  chapterId: entityId("chapterId"),
+  chapterId: optionalEntityId("chapterId"),
   changeId: entityId("changeId"),
   userId: ownerId(),
   kind: varchar("kind", { length: 60 }).notNull(),
