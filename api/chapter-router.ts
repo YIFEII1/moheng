@@ -969,7 +969,7 @@ export const chapterRouter = createRouter({
             .limit(1);
           if (!canApproveCanonRetcon(
             change,
-            target,
+            { ...target, characterId: targetChange?.characterId ?? null },
             targetChange?.status ?? null,
             Boolean(targetChapter),
             Boolean(replacement)
