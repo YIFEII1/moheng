@@ -1,6 +1,6 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
-import { ArrowLeft, FileImage, FileVideo, FileArchive, FileText, Save, Upload } from "lucide-react";
+import { ArrowLeft, FileImage, FileVideo, FileArchive, FileText, Save, Upload, ScanSearch } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/providers/trpc";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ export default function AnimeProjectPage() {
   const sources = trpc.anime.listSources.useQuery({ id }, { enabled: Number.isSafeInteger(id) && id > 0 });
   const [editing, setEditing] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [analyzingSourceId, setAnalyzingSourceId] = useState<number | null>(null);
   const [rightsStatus, setRightsStatus] = useState("unknown");
   const [rightsNote, setRightsNote] = useState("");
   const update = trpc.anime.updateProject.useMutation({
@@ -52,6 +53,22 @@ export default function AnimeProjectPage() {
       targetDurationSeconds: Number(form.get("targetDurationSeconds")),
       visualStyle: String(form.get("visualStyle") ?? ""),
     });
+  }
+
+  async function analyzeSource(sourceId: number) {
+    setAnalyzingSourceId(sourceId);
+    try {
+      const response = await fetch(`${import.meta.env.BASE_URL}api/anime/sources/${sourceId}/analyze`, { method: "POST", credentials: "include" });
+      const result = await response.json() as { result?: { pageCount: number; width: number; height: number }; error?: string };
+      if (!response.ok) throw new Error(result.error || "素材解析失败");
+      await utils.anime.listSources.invalidate({ id });
+      toast.success(`已建立 ${result.result?.pageCount ?? 1} 个漫画页索引（${result.result?.width} × ${result.result?.height}）`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "素材解析失败");
+      await utils.anime.listSources.invalidate({ id });
+    } finally {
+      setAnalyzingSourceId(null);
+    }
   }
 
   async function uploadSelected(event: ChangeEvent<HTMLInputElement>) {
@@ -137,7 +154,7 @@ export default function AnimeProjectPage() {
             <label htmlFor="anime-source-files" className="flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 border border-dashed bg-accent/20 px-4 py-6 text-center transition-colors hover:bg-accent/40">
               <Upload className="h-5 w-5" />
               <span className="text-sm font-medium">{uploading ? "正在上传素材…" : "选择漫画图片、漫画包或视频参考"}</span>
-              <span className="text-xs text-muted-foreground">可多选，单文件最大 90 MB；上传完成后进入待解析状态</span>
+              <span className="text-xs text-muted-foreground">可多选，单文件最大 90 MB；上传完成后可对单张漫画图片建立页面索引；PDF、压缩包和视频解析仍在开发中</span>
               <input id="anime-source-files" type="file" className="sr-only" multiple disabled={uploading} accept=".png,.jpg,.jpeg,.webp,.pdf,.cbz,.zip,.mp4,.mov,.webm" onChange={uploadSelected} />
             </label>
           </div>
@@ -151,7 +168,7 @@ export default function AnimeProjectPage() {
               <Icon className="h-5 w-5 shrink-0 text-muted-foreground" />
               <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{source.name}</p><p className="mt-1 text-xs text-muted-foreground">{sourceLabels[source.kind] ?? source.kind} · {formatBytes(source.sizeBytes)} · {formatDate(source.createdAt)}</p></div>
               <StatusBadge status={source.status} />
-              <StatusBadge status={source.rightsStatus} />
+              <StatusBadge status={source.rightsStatus} />\n              {source.kind === "comic_image" && <Button size="sm" variant="outline" disabled={analyzingSourceId !== null} onClick={() => analyzeSource(source.id)}><ScanSearch className="h-4 w-4" />{analyzingSourceId === source.id ? "解析中…" : "建立页面索引"}</Button>}
             </div>;
           })}
         </div> : <p className="border-t py-8 text-center text-sm text-muted-foreground">还没有导入素材。</p>)}
