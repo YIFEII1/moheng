@@ -111,9 +111,9 @@ describe("Canon approval concurrency contract", () => {
   });
 
   it.each([
-    ["wrong source", { ...candidate, sourceType: "chapter_extraction" }, target, "approved", false],
-    ["wrong target ID", { ...candidate, targetFactId: 92 }, target, "approved", false],
-    ["missing reason", { ...candidate, revisionReason: "  " }, target, "approved", false],
+    ["wrong source", { ...candidate, sourceType: "chapter_extraction" }, target, "approved", true, false],
+    ["wrong target ID", { ...candidate, targetFactId: 92 }, target, "approved", true, false],
+    ["missing reason", { ...candidate, revisionReason: "  " }, target, "approved", true, false],
     ["unapproved source", candidate, target, "pending", true, false],
     ["unpublished target chapter", candidate, target, "approved", false, false],
     ["missing source", candidate, target, null, true, false],
