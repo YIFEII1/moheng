@@ -195,6 +195,12 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
     ) {
       reason = "source_change_owner_or_novel_mismatch";
       integrityError = true;
+    } else if (
+      (fact.approvedAt !== undefined && fact.approvedAt === null) ||
+      (fact.approvedBy !== undefined && fact.approvedBy == null)
+    ) {
+      reason = "fact_approval_metadata_missing";
+      integrityError = true;
     } else if (fact.changeSourceType != null && fact.sourceType != null &&
       fact.changeSourceType !== fact.sourceType) {
       reason = "source_type_mismatch";
