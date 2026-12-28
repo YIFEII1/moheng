@@ -903,3 +903,14 @@
 - PlotPage 已显示作者正史事件和作者正史伏笔；作者来源不再只存在于模型提示词，页面也不将其伪造为 plot_events 章节记录。
 
 - 完成建档/蓝图生成链路已纳入作者 Canon 事件，PlotPage 也展示作者正史事件和伏笔，避免仅更新模型上下文而遗漏产品页面与前置校验。
+
+
+### NOVEL-002E-6 — 作者 Canon 事件下游消费者静态审计（2026-12-28）
+
+- 状态：CODE_IMPLEMENTED / STATIC_AUDIT_COMPLETED / NOT VERIFIED。
+- 审计范围：小说详情数据契约、剧情工作台、创作定位概览、首批章节合同生成、章节正文上下文入口及传统 plot_events 查询消费者。
+- 发现并修复：创作定位概览原先仅统计 `data.events`，导致已批准作者 Canon event 不计入剧情事件数量；改为统计统一 `canonProjection.facts` 中仍有效的作者 event。
+- 加固展示来源：PlotPage 与 NovelOverviewPage 改为消费 `data.canonProjection.facts`，不再直接从原始 `data.facts` 手工判断审批字段，避免页面绕过投影器的来源归属、审批元数据、Retcon 链完整性守卫。仅展示未被关闭的当前作者事件/伏笔。
+- 确认：`novel.detail` 返回 `buildNovelContext` 的原始 facts 与 `canonProjection`；`completeFullProject` 使用统一投影结果纳入作者事件；`contextText` 使用统一投影结果注入模型。传统章节事件仍保留在 `plot_events`，作者 Canon 事件不伪造章节 ID。
+- 本轮没有执行测试、TypeScript、lint、build、迁移或业务验收；仅完成源码读取、静态核对与代码提交。
+- 后续：继续审计作者知识、人物状态、世界规则和伏笔在各写作入口中的时间/POV过滤；随后审计章节批准后派生投影与缓存失效。
