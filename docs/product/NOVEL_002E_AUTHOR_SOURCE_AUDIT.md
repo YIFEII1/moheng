@@ -164,3 +164,5 @@
 - 新增 schema 单元测试用例，以及 DB 集成用例：作者来源目标的候选创建与字段继承、目标已被替代时拒绝。此前已有的 reviewCanon Retcon 审批集成用例继续覆盖正式发布链路。
 - 验证边界：未运行 Vitest、TypeScript、lint、build、CI、数据库迁移或业务验收。实现状态为 CODE_IMPLEMENTED / NOT_VERIFIED。
 - 遗留：需要后续静态复核 UI facts 数据投影字段与页面类型推断；002E-5 仍负责作者来源上下文投影、事件时间线与投影账本统一。
+
+- 并发/重复提交补充：作品级 Canon 锁内检查同一 targetFactId 是否已有 pending author_revision；已有待审批修订时拒绝新建，避免同一事实出现多个并行修订候选。集成测试源码覆盖该冲突，未执行。
