@@ -397,3 +397,5 @@ NOVEL-002A 领域契约与 NOVEL-002B Schema/回填代码已提交；NOVEL-002C 
 - validFrom 使用包含边界，validUntil 使用排他边界；Retcon 链仍要求前序发布和版本连续，先投影后应用 240 条上下文上限。
 - 开放作者 event 候选；作者事件通过 Canon 事实的 validFrom 进入专用提示词时间线，不伪造 plot_events 章节来源。
 - 当前实现状态 CODE_IMPLEMENTED / NOT_VERIFIED，测试源码已补充但未执行。
+
+- 作者来源 knowledge/foreshadowing 也通过统一投影进入对应提示词分区：知识记录携带故事章节锚点，作者维护伏笔有独立列表。
