@@ -186,3 +186,10 @@
 - PlotPage 同步消费已批准且仍为当前版本的作者来源 event/foreshadowing：作者事件进入事件因果时间线并标记作者正史来源；作者正史伏笔进入只读伏笔区，修订仍回到 Canon 审批流程。该 UI 不把作者事件伪写为 plot_events。
 
 - 下游消费者补齐：PlotPage 将作者正史事件与传统 plot_events 合并展示，将作者正史伏笔加入只读伏笔区；novel.completeFullProject 的事件前置条件、章节蓝图输入和事件计数也合并读取当前已批准作者事件，避免只读 plot_events 导致作者事件被误判为缺失。
+
+
+### 作者 Canon 下游消费者审计补充（2026-12-28）
+
+- 发现 NovelOverviewPage 的剧情事件数量只统计传统 `data.events`，修复为合并统一 Canon 投影中的当前作者事件。
+- PlotPage 和 NovelOverviewPage 不再从原始 facts 自行重做来源/审批校验，统一消费 `canonProjection.facts`，避免与服务端投影规则分叉。
+- 已确认 novel.detail 返回原始事实和投影结果；完整建档与 AI 写作上下文均消费统一投影。静态检查完成，未执行自动化验证。
