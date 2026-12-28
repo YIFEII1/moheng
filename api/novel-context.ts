@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNull, lte, lt, ne, or, alias } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "./queries/connection";
 import { canonChanges, canonFacts, chapters, characters, foreshadowings, learningBriefs, plotEvents, worldRules } from "../db/schema";
 import { clip, ownNovel } from "./studio-helpers";
@@ -17,9 +17,38 @@ export async function buildNovelContext(novelId: number, userId: number, beforeC
       (beforeChapterNumber == null || chapter.number < beforeChapterNumber)
     )
     .map((chapter) => chapter.id);
-  const supersedingFact = alias(canonFacts, "superseding_fact");
-  const supersedingChapter = alias(chapters, "superseding_chapter");
   const [facts, events, foreshadowingRows] = await Promise.all([
+    // Read the complete novel-scoped fact set before applying the 240-item
+    // context cap. Filtering/limiting in SQL first hid exclusion reasons and
+    // made multi-successor Retcon joins capable of multiplying rows.
+    getDb().select({
+      id: canonFacts.id,
+      chapterId: canonFacts.chapterId,
+      changeId: canonFacts.changeId,
+      kind: canonFacts.kind,
+      title: canonFacts.title,
+      content: canonFacts.content,
+      factKey: canonFacts.factKey,
+      revision: canonFacts.revision,
+      sourceType: canonFacts.sourceType,
+      validFrom: canonFacts.validFrom,
+      validUntil: canonFacts.validUntil,
+      sourceAnchor: canonFacts.sourceAnchor,
+      supersedesFactId: canonFacts.supersedesFactId,
+      revisionReason: canonFacts.revisionReason,
+      recordedAt: canonFacts.recordedAt,
+      approvedAt: canonFacts.approvedAt,
+      approvedBy: canonFacts.approvedBy,
+      createdAt: canonFacts.createdAt,
+      characterId: canonChanges.characterId,
+    }).from(canonFacts)
+      .leftJoin(canonChanges, eq(canonFacts.changeId, canonChanges.id))
+      .where(and(
+        eq(canonFacts.novelId, novelId),
+        eq(canonFacts.userId, userId)
+      ))
+      .orderBy(desc(canonFacts.createdAt), desc(canonFacts.id)),
+
     priorApprovedChapterIds.length
       ? getDb().select({
           id: canonFacts.id,
@@ -109,6 +138,192 @@ export async function buildNovelContext(novelId: number, userId: number, beforeC
   };
 }
 
+export type CanonProjectionFact = {
+  id: number;
+  chapterId: number;
+  validFrom?: number | null;
+  validUntil?: number | null;
+  factKey?: string | null;
+  revision?: number | null;
+  sourceType?: string | null;
+  supersedesFactId?: number | null;
+  [key: string]: unknown;
+};
+
+export type CanonProjectionDecision = {
+  factId: number;
+  outcome: "included" | "excluded";
+  reason: string;
+  sourceChapterId: number;
+  targetChapterNumber: number | null;
+  factKey: string | null;
+  revision: number | null;
+  sourceType: string | null;
+  supersedesFactId: number | null;
+  integrityError: boolean;
+};
+
+export function projectCanonFacts<T extends CanonProjectionFact>(
+  facts: T[],
+  chapters: Array<{ id: number; number: number; status: string }>,
+  targetChapterNumber?: number,
+) {
+  const chapterById = new Map(chapters.map((chapter) => [chapter.id, chapter]));
+  const factById = new Map(facts.map((fact) => [fact.id, fact]));
+  const successors = new Map<number, T[]>();
+  for (const fact of facts) {
+    if (typeof fact.supersedesFactId !== "number") continue;
+    const rows = successors.get(fact.supersedesFactId) ?? [];
+    rows.push(fact);
+    successors.set(fact.supersedesFactId, rows);
+  }
+
+  const decisions = new Map<number, CanonProjectionDecision>();
+  const baseEligible = new Set<number>();
+  const chainEligible = new Set<number>();
+  const chainVisiting = new Set<number>();
+  const chainResolved = new Set<number>();
+  const chainErrors = new Set<number>();
+  const branchConflicts = new Set<number>();
+
+  for (const [parentId, children] of successors) {
+    if (children.length > 1) {
+      branchConflicts.add(parentId);
+      for (const child of children) branchConflicts.add(child.id);
+    }
+  }
+
+  for (const fact of facts) {
+    const sourceChapter = chapterById.get(fact.chapterId);
+    let reason: string | null = null;
+    if (!sourceChapter) reason = "source_chapter_missing";
+    else if (sourceChapter.status !== "approved") reason = "source_chapter_not_approved";
+    else if (targetChapterNumber != null && sourceChapter.number >= targetChapterNumber) reason = "source_chapter_after_target";
+    else if (!Number.isInteger(fact.validFrom) || (fact.validFrom ?? 0) < 1) reason = "invalid_or_missing_temporal_metadata";
+    else if (targetChapterNumber != null && (fact.validFrom as number) > targetChapterNumber) reason = "valid_from_after_target";
+    if (reason) {
+      decisions.set(fact.id, {
+        factId: fact.id, outcome: "excluded", reason, sourceChapterId: fact.chapterId,
+        targetChapterNumber: targetChapterNumber ?? null, factKey: fact.factKey ?? null,
+        revision: fact.revision ?? null, sourceType: fact.sourceType ?? null,
+        supersedesFactId: fact.supersedesFactId ?? null, integrityError: reason === "source_chapter_missing" || reason === "invalid_or_missing_temporal_metadata",
+      });
+    } else {
+      baseEligible.add(fact.id);
+    }
+  }
+
+  const validateChain = (factId: number): boolean => {
+    if (chainResolved.has(factId)) return chainEligible.has(factId);
+    if (chainVisiting.has(factId)) {
+      chainErrors.add(factId);
+      return false;
+    }
+    const fact = factById.get(factId);
+    if (!fact || !baseEligible.has(factId) || branchConflicts.has(factId)) return false;
+    chainVisiting.add(factId);
+    let valid = true;
+    if (typeof fact.supersedesFactId === "number") {
+      const parent = factById.get(fact.supersedesFactId);
+      if (!parent) {
+        chainErrors.add(factId);
+        valid = false;
+      } else if (
+        parent.id === fact.id ||
+        parent.factKey == null || fact.factKey == null ||
+        parent.factKey !== fact.factKey ||
+        !Number.isInteger(parent.revision) || !Number.isInteger(fact.revision) ||
+        fact.revision !== (parent.revision as number) + 1
+      ) {
+        chainErrors.add(factId);
+        valid = false;
+      } else if (!validateChain(parent.id)) {
+        chainErrors.add(factId);
+        valid = false;
+      }
+    }
+    chainVisiting.delete(factId);
+    chainResolved.add(factId);
+    if (valid) chainEligible.add(factId);
+    return valid;
+  };
+
+  for (const fact of facts) validateChain(fact.id);
+
+  const currentAtTarget = (fact: T) =>
+    targetChapterNumber == null ||
+    ((fact.validFrom as number) <= targetChapterNumber &&
+      (fact.validUntil == null || (
+        Number.isInteger(fact.validUntil) && fact.validUntil > targetChapterNumber
+      )));
+
+  const included: T[] = [];
+  for (const fact of facts) {
+    const sourceChapter = chapterById.get(fact.chapterId);
+    const children = successors.get(fact.id) ?? [];
+    let outcome: "included" | "excluded" = "excluded";
+    let reason = decisions.get(fact.id)?.reason ?? "approved_source_and_valid_time";
+    let integrityError = decisions.get(fact.id)?.integrityError ?? false;
+
+    if (!baseEligible.has(fact.id)) {
+      // Preserve the earlier, more specific source/time reason.
+    } else if (branchConflicts.has(fact.id)) {
+      reason = "retcon_branch_conflict";
+      integrityError = true;
+      // Preserve the last unambiguous predecessor; never pick a branch.
+      if (children.length > 0 && !fact.supersedesFactId) {
+        outcome = "included";
+        reason = "retcon_branch_conflict_preserved_predecessor";
+      }
+    } else if (chainErrors.has(fact.id) || !chainEligible.has(fact.id)) {
+      reason = "retcon_chain_integrity_error";
+      integrityError = true;
+    } else if (fact.supersedesFactId != null && !chainEligible.has(fact.id)) {
+      reason = "superseded_predecessor_not_published";
+    } else if (!currentAtTarget(fact)) {
+      reason = fact.validUntil != null && targetChapterNumber != null && fact.validUntil <= targetChapterNumber
+        ? "valid_until_reached"
+        : "valid_from_after_target";
+    } else {
+      const publishedSuccessors = children.filter((child) =>
+        chainEligible.has(child.id) && currentAtTarget(child)
+      );
+      if (publishedSuccessors.length > 1) {
+        outcome = "included";
+        reason = "retcon_branch_conflict_preserved_predecessor";
+        integrityError = true;
+      } else if (publishedSuccessors.length === 1) {
+        reason = "superseded_by_published_fact";
+      } else {
+        outcome = "included";
+      }
+    }
+
+    if (outcome === "included") included.push(fact);
+    decisions.set(fact.id, {
+      factId: fact.id, outcome, reason, sourceChapterId: fact.chapterId,
+      targetChapterNumber: targetChapterNumber ?? null, factKey: fact.factKey ?? null,
+      revision: fact.revision ?? null, sourceType: fact.sourceType ?? null,
+      supersedesFactId: fact.supersedesFactId ?? null, integrityError,
+    });
+  }
+
+  // A Retcon whose predecessor is not published must not leapfrog that
+  // predecessor, even if the descendant's own chapter is approved.
+  for (const fact of facts) {
+    if (fact.supersedesFactId == null || !baseEligible.has(fact.id)) continue;
+    if (!chainEligible.has(fact.id)) {
+      const prior = decisions.get(fact.id);
+      if (prior && prior.reason === "retcon_chain_integrity_error" && !chainErrors.has(fact.id)) {
+        prior.reason = "superseded_predecessor_not_published";
+      }
+    }
+  }
+
+  const ledger = facts.map((fact) => decisions.get(fact.id)!).filter(Boolean);
+  return { facts: included, ledger, integrityErrors: ledger.filter((entry) => entry.integrityError) };
+}
+
 export function contextText(context: Awaited<ReturnType<typeof buildNovelContext>>, chapterId?: number) {
   const target = chapterId
     ? context.chapters.find((chapter) => chapter.id === chapterId)
@@ -123,22 +338,15 @@ export function contextText(context: Awaited<ReturnType<typeof buildNovelContext
       .filter((chapter) => chapter.status === "approved" && (!target || chapter.number < target.number))
       .map((chapter) => chapter.id)
   );
-  const timeEligibleFacts = context.facts.filter((fact) =>
-    priorChapterIds.has(fact.chapterId) &&
-    (!target || (
-      typeof fact.validFrom === "number" &&
-      fact.validFrom <= target.number &&
-      (fact.validUntil == null || fact.validUntil > target.number)
-    ))
+  const projection = projectCanonFacts(
+    context.facts as CanonProjectionFact[],
+    context.chapters,
+    target?.number,
   );
-  // Only a replacement already eligible for this target timeline may retire
-  // its predecessor. Pending/unpublished source chapters must not hide the old fact.
-  const supersededFactIds = new Set(
-    timeEligibleFacts
-      .map((fact) => fact.supersedesFactId)
-      .filter((factId): factId is number => typeof factId === "number")
-  );
-  const facts = timeEligibleFacts.filter((fact) => !supersededFactIds.has(fact.id));
+  // Context payload receives only the effective facts. The full include/exclude
+  // ledger remains available to diagnostics without leaking filtering noise
+  // into the model prompt.
+  const facts = projection.facts;
   const events = context.events.filter((event) =>
     target ? event.chapterId != null && priorChapterIds.has(event.chapterId) : true
   );
