@@ -352,6 +352,55 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
   });
 
 
+  it("creates an author-entry candidate against the locked current Canon version without publishing it", async () => {
+    const novelId = await createNovel("canon-author-entry-create", 4);
+    const result = await createCaller().createCanonEntry({
+      novelId,
+      title: "作者补充设定",
+      content: "从第四章起，旧城区的钟声每晚都会提前一分钟。",
+      kind: "fact",
+      validFrom: 4,
+    });
+
+    const [changes] = await pool.execute<RowDataPacket[]>(
+      "SELECT chapterId,baseVersion,sourceType,baseCanonVersion,validFrom,targetFactId,revisionReason,workflowRunId,status FROM canon_changes WHERE id = ?",
+      [result.id],
+    );
+    const [facts] = await pool.execute<RowDataPacket[]>(
+      "SELECT id FROM canon_facts WHERE changeId = ?",
+      [result.id],
+    );
+    const [novelsRows] = await pool.execute<RowDataPacket[]>(
+      "SELECT canonVersion FROM novels WHERE id = ?",
+      [novelId],
+    );
+
+    expect(result).toMatchObject({ baseCanonVersion: 4, status: "pending" });
+    expect(changes).toHaveLength(1);
+    expect(changes[0].chapterId).toBeNull();
+    expect(changes[0].baseVersion).toBeNull();
+    expect(changes[0].sourceType).toBe("author_entry");
+    expect(Number(changes[0].baseCanonVersion)).toBe(4);
+    expect(Number(changes[0].validFrom)).toBe(4);
+    expect(changes[0].targetFactId).toBeNull();
+    expect(changes[0].revisionReason).toBeNull();
+    expect(changes[0].workflowRunId).toBeNull();
+    expect(changes[0].status).toBe("pending");
+    expect(facts).toHaveLength(0);
+    expect(Number(novelsRows[0].canonVersion)).toBe(4);
+  });
+
+  it("rejects author-entry events until timeline projection supports chapter-free events", async () => {
+    const novelId = await createNovel("canon-author-event-disabled");
+    await expect(createCaller().createCanonEntry({
+      novelId,
+      title: "作者事件",
+      content: "一个尚未进入事件时间线的事件。",
+      kind: "event" as never,
+      validFrom: 2,
+    })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
   it("approves an author-entry candidate without a fabricated chapter or workflow", async () => {
     const novelId = await createNovel("canon-author-entry");
     const [candidate] = await pool.execute<ResultSetHeader>(
