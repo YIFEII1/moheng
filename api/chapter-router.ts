@@ -981,6 +981,7 @@ export const chapterRouter = createRouter({
             targetIsChapterSource &&
             target.chapterId !== null &&
             targetChange.baseVersion !== null &&
+            targetChange.baseCanonVersion !== null &&
             targetChange.validFrom === target.validFrom
           ) {
             const [targetChapter] = await tx
@@ -999,6 +1000,7 @@ export const chapterRouter = createRouter({
             targetChange.chapterId === null &&
             target.chapterId === null &&
             targetIsAuthorSource &&
+            hasValidCanonSourceShape(targetChange) &&
             targetChange.baseVersion === null &&
             targetChange.baseCanonVersion !== null &&
             targetChange.validFrom === target.validFrom &&
