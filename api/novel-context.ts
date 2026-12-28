@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, or, alias } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lte, lt, ne, or, alias } from "drizzle-orm";
 import { getDb } from "./queries/connection";
 import { canonChanges, canonFacts, chapters, characters, foreshadowings, learningBriefs, plotEvents, worldRules } from "../db/schema";
 import { clip, ownNovel } from "./studio-helpers";
@@ -64,7 +64,7 @@ export async function buildNovelContext(novelId: number, userId: number, beforeC
               ne(supersedingChapter.status, "approved")
             ),
             ...(beforeChapterNumber == null ? [] : [
-              lt(canonFacts.validFrom, beforeChapterNumber),
+              lte(canonFacts.validFrom, beforeChapterNumber),
               or(
                 isNull(canonFacts.validUntil),
                 gt(canonFacts.validUntil, beforeChapterNumber)
@@ -133,7 +133,7 @@ export function contextText(context: Awaited<ReturnType<typeof buildNovelContext
     !supersededFactIds.has(fact.id) &&
     (!target || (
       typeof fact.validFrom === "number" &&
-      fact.validFrom < target.number &&
+      fact.validFrom <= target.number &&
       (fact.validUntil == null || fact.validUntil > target.number)
     ))
   );
