@@ -18,6 +18,8 @@ import VisualsPage from "./pages/studio/VisualsPage";
 import ExportPage from "./pages/studio/ExportPage";
 import TasksPage from "./pages/studio/TasksPage";
 import SettingsPage from "./pages/studio/SettingsPage";
+import AnimeProjectsPage from "./pages/studio/AnimeProjectsPage";
+import AnimeProjectPage from "./pages/studio/AnimeProjectPage";
 
 export default function App() {
   return (
@@ -27,6 +29,8 @@ export default function App() {
         <Route element={<StudioShell />}>
           <Route index element={<DashboardPage />} />
           <Route path="research" element={<ResearchListPage />} />
+          <Route path="anime" element={<AnimeProjectsPage />} />
+          <Route path="anime/:id" element={<AnimeProjectPage />} />
           <Route path="research/:id" element={<ResearchDetailPage />} />
           <Route path="novels/:id" element={<NovelWorkspace />}>
             <Route index element={<Navigate to="overview" replace />} />
