@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - fix/canon-approval-concurrency
+      - feat/anime-production-workflow
   workflow_dispatch:
 
 permissions:
