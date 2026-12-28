@@ -18,10 +18,13 @@ export default function CanonPage() {
   const utils = trpc.useUtils();
   const [tab, setTab] = useState<"pending" | "history" | "facts">("pending");
   const [entryOpen, setEntryOpen] = useState(false);
+  const [revisionOpen, setRevisionOpen] = useState(false);
+  const [targetFactId, setTargetFactId] = useState("");
   const [entryKind, setEntryKind] = useState<(typeof authorEntryKinds)[number]>("fact");
   const [characterId, setCharacterId] = useState("none");
   const review = trpc.chapter.reviewCanon.useMutation({ onSuccess: async (_, input) => { await utils.novel.detail.invalidate({ id: data.novel.id }); await utils.system.dashboard.invalidate(); toast.success(input.decision === "approved" ? "变更已提交正史" : "变更已拒绝，正式正史未改变"); }, onError: (error) => toast.error(error.message) });
   const createEntry = trpc.chapter.createCanonEntry.useMutation({ onSuccess: async (result) => { await utils.novel.detail.invalidate({ id: data.novel.id }); setEntryOpen(false); setEntryKind("fact"); setCharacterId("none"); toast.success(`已创建待审批候选 #${result.id}；批准前不会进入正式正史`); }, onError: (error) => toast.error(error.message) });
+  const createRevision = trpc.chapter.createCanonRevision.useMutation({ onSuccess: async (result) => { await utils.novel.detail.invalidate({ id: data.novel.id }); setRevisionOpen(false); setTargetFactId(""); toast.success(`已创建修订候选 #${result.id}（目标版本 ${result.revision}）；批准前旧事实保持有效`); }, onError: (error) => toast.error(error.message) });
   const pending = data.changes.filter((c) => c.status === "pending");
   const history = data.changes.filter((c) => c.status !== "pending");
   const confirmedPeople = data.people.filter((person) => person.status === "confirmed");
@@ -39,8 +42,20 @@ export default function CanonPage() {
     });
   }
 
+  function submitRevision(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    createRevision.mutate({
+      novelId: data.novel.id,
+      targetFactId: Number(targetFactId),
+      title: String(form.get("title") ?? ""),
+      content: String(form.get("content") ?? ""),
+      revisionReason: String(form.get("revisionReason") ?? ""),
+    });
+  }
+
   return <div className="panel-enter space-y-7">
-    <PageHeader eyebrow="CANON COMMIT" title="正史审批与长期记忆" description="AI 提取与作者补充都先形成候选；只有作者批准后才会写入正史。作者新增必须指定故事生效章节，不能用当前章节或系统时间代替。" actions={<Button onClick={() => { setEntryOpen(value => !value); setTab("pending"); }}><Plus />作者新增事实</Button>} />
+    <PageHeader eyebrow="CANON COMMIT" title="正史审批与长期记忆" description="AI 提取与作者补充都先形成候选；只有作者批准后才会写入正史。作者新增必须指定故事生效章节，不能用当前章节或系统时间代替。" actions={<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => { setRevisionOpen(value => !value); setEntryOpen(false); setTab("facts"); }}><Plus />修订正式事实</Button><Button onClick={() => { setEntryOpen(value => !value); setRevisionOpen(false); setTab("pending"); }}><Plus />作者新增事实</Button></div>} />
     {entryOpen && <section className="rounded-xl border p-5">
       <div className="mb-4"><h2 className="font-literary text-xl font-semibold">新增作者正史候选</h2><p className="mt-1 text-sm text-muted-foreground">提交后进入待审批列表；此操作不会直接修改正式正史或递增 Canon 版本。作者来源事实的写作上下文接入将在 002E-5 完成，在此之前请勿将已批准作者事实视为已自动注入 AI 写作上下文。</p></div>
       <form onSubmit={submitEntry} className="grid gap-4 md:grid-cols-2">
@@ -52,6 +67,16 @@ export default function CanonPage() {
         {(entryKind === "character_state" || entryKind === "knowledge") && <div><FieldLabel htmlFor="canon-entry-character">关联人物（仅已确认人物）</FieldLabel><select id="canon-entry-character" value={characterId} onChange={event => setCharacterId(event.target.value)} required className="h-9 w-full rounded-md border bg-background px-3 text-sm"><option value="none">请选择人物</option>{confirmedPeople.map(person => <option key={person.id} value={person.id}>{person.name}（#{person.id}）</option>)}</select></div>}
         <div className="md:col-span-2"><FieldLabel htmlFor="canon-entry-content">事实内容</FieldLabel><Textarea id="canon-entry-content" name="content" required minLength={1} maxLength={10000} rows={5} placeholder="描述可被后续章节引用的明确事实、状态、知识或规则。" /></div>
         <div className="flex flex-wrap gap-2 md:col-span-2"><Button type="submit" disabled={createEntry.isPending || ((entryKind === "character_state" || entryKind === "knowledge") && characterId === "none")}>{createEntry.isPending ? "正在提交…" : "提交为待审批候选"}</Button><Button type="button" variant="outline" onClick={() => setEntryOpen(false)}>取消</Button></div>
+      </form>
+    </section>}
+    {revisionOpen && <section className="rounded-xl border p-5">
+      <div className="mb-4"><h2 className="font-literary text-xl font-semibold">修订已发布正史</h2><p className="mt-1 text-sm text-muted-foreground">只能选择尚未被替代的正式事实。类型、人物绑定、factKey、版本号和生效章节均由系统继承；新版本经你批准后才会替代旧事实。</p></div>
+      <form onSubmit={submitRevision} className="grid gap-4 md:grid-cols-2">
+        <div className="md:col-span-2"><FieldLabel htmlFor="canon-revision-target">修订目标</FieldLabel><select id="canon-revision-target" value={targetFactId} onChange={event => setTargetFactId(event.target.value)} required className="h-9 w-full rounded-md border bg-background px-3 text-sm"><option value="">请选择当前正式事实</option>{data.facts.filter(fact => !data.facts.some(other => other.supersedesFactId === fact.id)).map(fact => <option key={fact.id} value={fact.id}>{fact.title} · {kindNames[fact.kind] ?? fact.kind} · 第 {fact.validFrom ?? "—"} 章起 · #{fact.id}</option>)}</select></div>
+        <div><FieldLabel htmlFor="canon-revision-title">修订后标题</FieldLabel><Input id="canon-revision-title" name="title" required maxLength={255} /></div>
+        <div className="md:col-span-2"><FieldLabel htmlFor="canon-revision-content">修订后事实内容</FieldLabel><Textarea id="canon-revision-content" name="content" required minLength={1} maxLength={10000} rows={5} /></div>
+        <div className="md:col-span-2"><FieldLabel htmlFor="canon-revision-reason">修订原因（必填）</FieldLabel><Textarea id="canon-revision-reason" name="revisionReason" required minLength={1} maxLength={2000} rows={3} placeholder="说明原事实哪里有误、为什么需要修订，以及本次修改的依据。" /></div>
+        <div className="flex flex-wrap gap-2 md:col-span-2"><Button type="submit" disabled={createRevision.isPending || !targetFactId}>{createRevision.isPending ? "正在提交…" : "提交为待审批修订"}</Button><Button type="button" variant="outline" onClick={() => setRevisionOpen(false)}>取消</Button></div>
       </form>
     </section>}
     <div className="flex gap-1 border-b">{(["pending", "history", "facts"] as const).map((value) => <button key={value} onClick={() => setTab(value)} className={`min-h-11 border-b-2 px-4 text-sm ${tab === value ? "border-primary font-medium" : "border-transparent text-muted-foreground"}`}>{value === "pending" ? `待审批 ${pending.length}` : value === "history" ? "审批记录" : `正史事实 ${data.facts.length}`}</button>)}</div>
