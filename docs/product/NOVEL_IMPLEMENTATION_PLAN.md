@@ -264,3 +264,5 @@ flowchart TD
 - 作者 event 现在可创建/审批；它以 CanonFact 的 validFrom 进入“作者维护的正史事件”提示词片段，不创建 chapterId 伪造的 plot_events 记录。
 - 更新人物知识边界提示，避免将作者来源的已批准人物状态/知识排除在规则之外。
 - 增加作者来源投影、时间边界、Retcon、事件上下文测试源码；未执行测试、类型检查、lint、build 或数据库迁移。
+
+- 作者 knowledge 在人物知识变更记录中携带 storyChapter；作者 foreshadowing 进入专用正史伏笔片段，均复用同一时间投影结果。
