@@ -401,3 +401,5 @@ NOVEL-002A 领域契约与 NOVEL-002B Schema/回填代码已提交；NOVEL-002C 
 - 作者来源 knowledge/foreshadowing 也通过统一投影进入对应提示词分区：知识记录携带故事章节锚点，作者维护伏笔有独立列表。
 
 - PlotPage 将作者来源事件合并展示到事件因果记录，将作者来源伏笔展示在独立只读区域；两者仅显示已批准且未被替代的版本，修订仍通过 Canon 流程完成。
+
+- 事件消费者统一：PlotPage 与 completeFullProject 均合并读取作者 Canon 事件；不再将“作者事件只存在 Canon、传统 plot_events 无记录”误判为无事件。
