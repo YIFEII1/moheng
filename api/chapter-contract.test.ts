@@ -160,6 +160,8 @@ describe("Canon source branch contract", () => {
     expect(hasValidCanonSourceShape(base)).toBe(true);
     expect(hasValidCanonSourceShape({ ...base, chapterId: null })).toBe(false);
     expect(hasValidCanonSourceShape({ ...base, baseVersion: null })).toBe(false);
+    expect(hasValidCanonSourceShape({ ...base, targetFactId: 91 })).toBe(false);
+    expect(hasValidCanonSourceShape({ ...base, workflowRunId: -1 })).toBe(false);
   });
 
   it("accepts author entry only without fabricated chapter, version, workflow or Retcon fields", () => {
