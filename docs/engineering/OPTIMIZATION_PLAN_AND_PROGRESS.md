@@ -816,6 +816,6 @@
 
 - 新增 `api/canon-approval.integration.test.ts`，复用现有 `RUN_DB_INTEGRATION_TESTS=1` 且配置 `DATABASE_URL` 的 MySQL 集成测试门控。
 - 测试通过 `chapterRouter.createCaller(...).reviewCanon()` 调用实际 tRPC 审批事务，不是仅用 raw SQL 模拟业务逻辑。
-- 场景：同一 novel 的两个候选使用相同 baseCanonVersion，并发批准；预期仅一个成功，另一个收到 CONFLICT；最终 novel.canonVersion 仅增加 1，候选状态为一条 approved/一条 pending，canon_facts 仅新增一条且关联成功候选。
+- 场景：同一 novel 的两个候选使用相同 baseCanonVersion，并发批准；预期仅一个成功，另一个收到 CONFLICT；最终 novel.canonVersion 仅增加 1，候选状态为一条 approved/一条 pending，canon_facts 仅新增一条且关联成功候选；另覆盖 Retcon 目标事实来源章节未批准时通过实际 router 拒绝，并确认 Canon 版本、候选状态和事实数量不变。
 - 测试代码已提交但未执行。没有启动 MySQL、没有运行 Vitest、没有验证数据库连接或迁移状态。
 - 后续测试缺口：同 workflowRunId 兄弟候选重基线、事实插入/版本递增/候选状态的事务回滚、两个 Retcon 同时指向同一目标事实、目标章节未批准拒绝、人物状态并发变化等。
