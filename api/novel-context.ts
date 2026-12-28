@@ -392,7 +392,14 @@ export function contextText(context: Awaited<ReturnType<typeof buildNovelContext
     世界基础规则: context.rules.filter((rule) => rule.status === "confirmed" && rule.category !== "正史补充"),
     截至本章之前已确认正史: facts,
     人物知识边界说明: "作者保密设定仅供编剧掌握，不代表角色知情。角色只能使用人物知识变更记录中明确归属于自己的信息；没有记录即视为未知。人物状态与知识必须来自已批准的 Canon 事实，并同时满足其来源类型和故事生效时间约束。",
-    人物知识变更记录: facts.filter((fact) => fact.kind === "knowledge").map((fact) => ({ characterId: fact.characterId, chapterId: fact.chapterId, title: fact.title, content: fact.content })),
+    人物知识变更记录: facts.filter((fact) => fact.kind === "knowledge").map((fact) => ({
+      characterId: fact.characterId,
+      chapterId: fact.chapterId,
+      storyChapter: fact.validFrom,
+      sourceType: fact.sourceType,
+      title: fact.title,
+      content: fact.content,
+    })),
     截至本章之前已发生剧情事件: events,
     作者维护的正史事件: facts
       .filter((fact) => fact.kind === "event" && (fact.sourceType === "author_entry" || fact.sourceType === "author_revision"))
@@ -402,6 +409,14 @@ export function contextText(context: Awaited<ReturnType<typeof buildNovelContext
         content: fact.content,
         revision: fact.revision,
         revisionReason: fact.revisionReason,
+      })),
+    作者维护的正史伏笔: facts
+      .filter((fact) => fact.kind === "foreshadowing" && (fact.sourceType === "author_entry" || fact.sourceType === "author_revision"))
+      .map((fact) => ({
+        storyChapter: fact.validFrom,
+        title: fact.title,
+        description: fact.content,
+        revision: fact.revision,
       })),
     已埋设且尚未回收的伏笔: activeForeshadowings,
     最近正式章节: previous.map((chapter) => ({
