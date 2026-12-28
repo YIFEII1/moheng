@@ -92,6 +92,13 @@
       "when": 1797685200000,
       "tag": "0012_canon_lifecycle_metadata",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "5",
+      "when": 1798450000000,
+      "tag": "0013_canon_author_source_nullable",
+      "breakpoints": true
     }
   ]
 }
