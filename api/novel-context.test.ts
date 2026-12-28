@@ -401,7 +401,7 @@ describe("author Canon event prompt projection", () => {
     changeUserId: 1,
   };
 
-  const makeContext = (facts: typeof authorEvent[]) => ({
+  const makeContext = (facts: Array<typeof authorEvent>) => ({
     novel: { title: "作者事件时间线" },
     brief: null,
     people: [],
