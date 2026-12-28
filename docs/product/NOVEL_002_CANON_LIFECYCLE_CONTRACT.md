@@ -343,3 +343,11 @@ NOVEL-002A 领域契约与 NOVEL-002B Schema/回填代码已提交；NOVEL-002C 
 ### 18.6 本轮状态
 
 本轮只完成静态源码审计和设计决策；未修改 Schema/API/UI，未新增迁移，未运行任何测试或验证。当前作者来源仍不可用，002E 仍处于实施前阶段。
+
+## 19. NOVEL-002E-1 Schema 与兼容迁移实现记录（2026-12-28）
+
+- `canon_changes.chapterId`、`canon_facts.chapterId`、`canon_changes.baseVersion` 在 Drizzle Schema 中改为 nullable；索引和其他列定义保持不变。
+- 新增 `0013_canon_author_source_nullable.sql`。迁移先 fail-closed 检查 change/fact 的 novel、owner、chapter、sourceType 和事实—候选关联；章节来源必须具有真实同作品/owner 章节及非空 baseVersion；作者来源若仍带 chapterId/baseVersion 则拒绝迁移，防止把伪章节来源静默解释为作者来源。
+- 事实—候选关联使用 NULL-safe chapterId 相等比较，并要求 sourceType 一致。预检通过后只放宽三列可空性，不更新历史行、不补造来源、不新增 FK/CHECK。
+- migration journal 新增 idx=13，tag 为 `0013_canon_author_source_nullable`。
+- 状态：迁移代码已提交但未执行；应用层来源组合校验与作者写入入口尚未实现，须先完成 002E-2。
