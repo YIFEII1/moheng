@@ -1,4 +1,4 @@
-import { and, delete as deleteRows, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { authenticateRequest } from "./local-auth";
 import { getDb } from "./queries/connection";
 import { animeProjects, animeSources, comicPages } from "../db/anime-schema";
@@ -102,7 +102,7 @@ export async function handleAnimeSourceAnalysis(request: Request, sourceIdValue:
           ));
         }
         if (obsoleteKeys.length) {
-          await tx.deleteRows(storedFiles).where(inArray(storedFiles.key, obsoleteKeys));
+          await tx.delete(storedFiles).where(inArray(storedFiles.key, obsoleteKeys));
         }
         await tx.update(animeSources).set({ status: "ready_for_analysis", error: null })
           .where(and(eq(animeSources.id, sourceId), eq(animeSources.userId, user.id)));
