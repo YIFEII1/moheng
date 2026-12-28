@@ -150,7 +150,6 @@ export type CanonProjectionFact = {
   revision?: number | null;
   sourceType?: string | null;
   supersedesFactId?: number | null;
-  [key: string]: unknown;
 };
 
 export type CanonProjectionDecision = {
@@ -234,6 +233,7 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
         valid = false;
       } else if (
         parent.id === fact.id ||
+        fact.sourceType !== "author_revision" ||
         parent.factKey == null || fact.factKey == null ||
         parent.factKey !== fact.factKey ||
         !Number.isInteger(parent.revision) || !Number.isInteger(fact.revision) ||
