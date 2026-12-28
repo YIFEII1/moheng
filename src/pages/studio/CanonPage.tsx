@@ -11,7 +11,7 @@ import { formatDate } from "@/lib/utils-app";
 import type { NovelDetail } from "./novel-types";
 
 const kindNames: Record<string, string> = { fact: "事实", character_state: "人物状态", knowledge: "人物知识", event: "剧情事件", foreshadowing: "伏笔", world_rule: "世界规则" };
-const authorEntryKinds = ["fact", "character_state", "knowledge", "foreshadowing", "world_rule"] as const;
+const authorEntryKinds = ["fact", "character_state", "knowledge", "event", "foreshadowing", "world_rule"] as const;
 
 export default function CanonPage() {
   const data = useOutletContext<NovelDetail>();
