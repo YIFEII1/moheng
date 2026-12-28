@@ -334,7 +334,8 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
       createCaller().reviewCanon({ id: secondId, decision: "approved" }),
     ]);
     expect(outcomes.filter((outcome) => outcome.status === "fulfilled")).toHaveLength(1);
-    expect(outcomes.filter((outcome) => outcome.status === "rejected")).toHaveLength(1);
+    const rejected = outcomes.find((outcome) => outcome.status === "rejected") as PromiseRejectedResult | undefined;
+    expect(rejected?.reason).toMatchObject({ code: "CONFLICT" });
 
     const [revisionRows] = await pool.execute<RowDataPacket[]>(
       "SELECT id,status FROM canon_changes WHERE id IN (?,?) ORDER BY id",
