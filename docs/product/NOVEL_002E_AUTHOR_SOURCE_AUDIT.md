@@ -180,3 +180,5 @@
 - 新增纯投影测试：作者来源正常纳入、未审批/字段伪造/跨 owner 排除、validFrom/validUntil 边界、作者 Retcon 发布，以及作者事件在目标章节之前不可见/之后可见；DB 集成测试覆盖作者 event 创建和审批时不产生伪章节 plot_event。
 - 验证边界：未运行 Vitest、TypeScript、lint、build、数据库迁移或真实模型调用。状态仍为 CODE_IMPLEMENTED / NOT_VERIFIED。
 - 剩余风险：完整 novel 事实集合仍在内存投影，规模增长后的分页/索引优化尚未完成；作者事件以 Canon 事实独立提供给提示词，不回写传统 plot_events 表，依赖下游消费者读取 Canon 上下文而非只读取 plot_events。
+
+- 补充上下文消费：作者来源 knowledge 映射明确输出 storyChapter/validFrom，不再只输出空 chapterId；作者来源 foreshadowing 进入独立“作者维护的正史伏笔”提示词片段，避免只存在于通用 facts 列表而未进入伏笔工作上下文。
