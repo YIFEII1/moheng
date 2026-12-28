@@ -914,6 +914,19 @@ export const chapterRouter = createRouter({
         if (replacement)
           throw new TRPCError({ code: "CONFLICT", message: "目标事实已被后续版本替代，请选择当前版本" });
 
+        const [pendingRevision] = await tx
+          .select({ id: canonChanges.id })
+          .from(canonChanges)
+          .where(and(
+            eq(canonChanges.novelId, novel.id),
+            eq(canonChanges.userId, ctx.user.id),
+            eq(canonChanges.targetFactId, target.id),
+            eq(canonChanges.status, "pending")
+          ))
+          .limit(1);
+        if (pendingRevision)
+          throw new TRPCError({ code: "CONFLICT", message: "该事实已有待审批修订，请先处理现有候选" });
+
         const requiresCharacter =
           target.kind === "character_state" || target.kind === "knowledge";
         if (requiresCharacter !== (targetChange.characterId !== null))
