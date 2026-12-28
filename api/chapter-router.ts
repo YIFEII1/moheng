@@ -979,7 +979,9 @@ export const chapterRouter = createRouter({
             targetChange.sourceType === target.sourceType &&
             targetChange.chapterId === target.chapterId &&
             targetIsChapterSource &&
-            target.chapterId !== null
+            target.chapterId !== null &&
+            targetChange.baseVersion !== null &&
+            targetChange.validFrom === target.validFrom
           ) {
             const [targetChapter] = await tx
               .select({ id: chapters.id })
@@ -998,6 +1000,8 @@ export const chapterRouter = createRouter({
             target.chapterId === null &&
             targetIsAuthorSource &&
             targetChange.baseVersion === null &&
+            targetChange.baseCanonVersion !== null &&
+            targetChange.validFrom === target.validFrom &&
             targetChange.workflowRunId === null &&
             target.approvedAt !== null &&
             target.approvedBy === ctx.user.id
@@ -1072,6 +1076,7 @@ export const chapterRouter = createRouter({
           // this approval; candidates from other runs remain stale and fail
           // closed on their next approval attempt.
           if (
+            chapter &&
             change.sourceType === "chapter_extraction" &&
             change.workflowRunId !== null
           ) {
@@ -1092,7 +1097,7 @@ export const chapterRouter = createRouter({
           // Character state/knowledge and world-rule changes remain in the
           // chapter-scoped canon timeline. Do not copy them into timeless
           // aggregates, which would leak future facts into earlier contexts.
-          if (change.kind === "event")
+          if (change.kind === "event" && chapter)
             await tx.insert(plotEvents).values({
               novelId: change.novelId,
               chapterId: chapter?.id ?? null,
