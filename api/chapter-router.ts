@@ -24,6 +24,7 @@ import {
 import { prose, structured } from "./ai/provider";
 import { buildNovelContext, contextText } from "./novel-context";
 import {
+  authorCanonEntrySchema,
   canonExtractionSchema,
   canApproveCanonRetcon,
   hasCurrentCanonApprovalBase,
