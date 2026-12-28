@@ -268,3 +268,5 @@ flowchart TD
 - 作者 knowledge 在人物知识变更记录中携带 storyChapter；作者 foreshadowing 进入专用正史伏笔片段，均复用同一时间投影结果。
 
 - PlotPage 增加作者正史事件与作者正史伏笔的可见投影：仅展示来源候选已批准、事实审批元数据完整且未被后继替代的当前版本；作者事件不伪造章节定位。
+
+- 下游接入：PlotPage 显示作者事件/伏笔；completeFullProject 在事件存在性检查、蓝图生成输入和 eventCount 中纳入当前已批准作者 Canon 事件。
