@@ -109,6 +109,7 @@ export interface CanonRetconCandidate {
   sourceType: string | null;
   targetFactId: number | null;
   revisionReason: string | null;
+  validFrom: number | null;
   kind: string;
   characterId: number | null;
 }
@@ -142,6 +143,7 @@ export function canApproveCanonRetcon(
     target.revision > 0 &&
     target.sourceType !== null &&
     target.validFrom !== null &&
+    candidate.validFrom === target.validFrom &&
     target.kind === candidate.kind &&
     target.characterId === candidate.characterId &&
     !hasReplacement;
