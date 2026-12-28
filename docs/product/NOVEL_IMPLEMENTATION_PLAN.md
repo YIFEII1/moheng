@@ -240,3 +240,14 @@ flowchart TD
 - 新增作者新增候选 API 与 Canon 页面表单。候选在 novel 锁内获取 Canon 基线，明确 validFrom，人物状态/知识校验已确认人物；候选只进入 pending，不直接发布。
 - 作者来源候选以 Canon 版本判断 stale；事件类型暂不开放，待 002E-5。
 - 新增 schema 单元测试和路由 DB 集成测试用例，未执行。
+
+
+### NOVEL-002E-4 — 作者修订正式事实 API/UI（2026-12-28）
+
+- 状态：CODE_IMPLEMENTED / NOT_VERIFIED；数据库迁移未执行，自动化验证未运行。
+- 新增 `authorCanonRevisionSchema`、`chapter.createCanonRevision` 和 Canon 页面“修订正式事实”入口。
+- 请求只提交目标 fact ID、新标题、新内容、修订原因。服务端从目标事实及来源候选继承 factKey、revision+1、kind、characterId、validFrom；客户端不能覆写这些身份与时间字段。
+- 目标校验：owner/novel/change 关联一致；source change 已批准；事实审批元数据、factKey/revision/validFrom 完整；章节来源章节已批准，作者来源字段组合合法；目标未被替代且 validUntil 为空；人物绑定仍指向当前作品的 confirmed 人物。
+- 创建事务锁顺序与 reviewCanon 对齐：novel → source change → source chapter（如有）→ target fact。候选使用锁内 canonVersion，保持 pending，不创建 fact、不递增 Canon 版本。
+- 页面仅列出尚无后继版本的当前事实；修订原因必填。批准后复用 reviewCanon 的既有 Retcon 事务，生成新事实并通过 supersedesFactId 保留历史版本。
+- 新增单元与 DB 集成测试源码，未执行。不得将代码实现标记为 VERIFIED/ACCEPTED。
