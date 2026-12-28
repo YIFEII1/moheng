@@ -6,6 +6,7 @@ import { storedFiles } from "../db/schema";
 import { storage } from "./lib/storage";
 
 import { readImageDimensions } from "./anime-image-metadata";
+import { cleanupUnreferencedReplacedObject } from "./lib/storage-compensation";
 import { ComicArchiveError, readComicArchive } from "./anime-archive";
 
 function response(status: number, body: Record<string, unknown>) {
@@ -101,16 +102,27 @@ export async function handleAnimeSourceAnalysis(request: Request, sourceIdValue:
             inArray(comicPages.id, obsoleteRows.map((row) => row.id)),
           ));
         }
-        if (obsoleteKeys.length) {
-          await tx.delete(storedFiles).where(inArray(storedFiles.key, obsoleteKeys));
-        }
         await tx.update(animeSources).set({ status: "ready_for_analysis", error: null })
           .where(and(eq(animeSources.id, sourceId), eq(animeSources.userId, user.id)));
       });
 
       for (const key of obsoleteKeys) {
-        await storage.deleteFile({ fileKey: key }).catch((cleanupError) => {
-          console.error("[animeAnalysis] obsolete comic page cleanup failed", { sourceId, fileKey: key, error: cleanupError });
+        await cleanupUnreferencedReplacedObject({
+          fileKey: key,
+          isReferenced: async () => {
+            const [reference] = await getDb().select({ id: comicPages.id }).from(comicPages)
+              .where(eq(comicPages.fileKey, key)).limit(1);
+            return Boolean(reference);
+          },
+          deleteFile: (fileKey) => storage.deleteFile({ fileKey }),
+          deleteMetadata: async (fileKey) => {
+            await getDb().delete(storedFiles).where(eq(storedFiles.key, fileKey));
+          },
+          onCleanupError: (cleanupError) => {
+            console.error("[animeAnalysis] obsolete comic page cleanup failed", {
+              sourceId, fileKey: key, error: cleanupError,
+            });
+          },
         });
       }
       return response(200, { result: {
@@ -119,9 +131,17 @@ export async function handleAnimeSourceAnalysis(request: Request, sourceIdValue:
       } });
     } catch (error) {
       for (const key of uploadedKeys) {
-        await storage.deleteFile({ fileKey: key }).catch((cleanupError) => {
-          console.error("[animeAnalysis] derived page compensation failed", { sourceId, fileKey: key, error: cleanupError });
-        });
+        try {
+          const [reference] = await getDb().select({ id: comicPages.id }).from(comicPages)
+            .where(eq(comicPages.fileKey, key)).limit(1);
+          if (reference) continue;
+          await storage.deleteFile({ fileKey: key });
+          await getDb().delete(storedFiles).where(eq(storedFiles.key, key));
+        } catch (cleanupError) {
+          console.error("[animeAnalysis] derived page compensation failed", {
+            sourceId, fileKey: key, error: cleanupError,
+          });
+        }
       }
       if (error instanceof ComicArchiveError) {
         await getDb().update(animeSources).set({ status: "failed", error: error.message })
