@@ -340,7 +340,7 @@ describe("author-source Canon context projection", () => {
     expect(reasons.get(71)).toBe("source_change_not_approved");
     expect(reasons.get(72)).toBe("invalid_author_source_metadata");
     expect(reasons.get(73)).toBe("source_change_owner_or_novel_mismatch");
-    expect(reasons.get(74)).toBe("invalid_author_source_metadata");
+    expect(reasons.get(74)).toBe("fact_approval_metadata_missing");
     expect(result.integrityErrors.map((item) => item.factId)).toEqual([72, 73, 74]);
   });
 
