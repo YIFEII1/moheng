@@ -31,6 +31,45 @@ export default function PlotPage() {
   const [payoffChapterId, setPayoffChapterId] = useState("none");
   const [foreshadowingStatus, setForeshadowingStatus] = useState("planted");
   const latestApprovedChapterNumber = Math.max(0, ...data.chapters.filter((chapter) => chapter.status === "approved").map((chapter) => chapter.number));
+  const authorCanonForeshadowings = data.facts.filter((fact) =>
+    fact.kind === "foreshadowing" &&
+    (fact.sourceType === "author_entry" || fact.sourceType === "author_revision") &&
+    fact.approvedAt != null &&
+    fact.validFrom != null &&
+    fact.validUntil == null &&
+    !data.facts.some((other) => other.supersedesFactId === fact.id)
+  );
+  const timelineEvents = [
+    ...data.events.map((event) => ({
+      id: `plot-${event.id}`,
+      title: event.title,
+      storyTime: event.storyTime,
+      cause: event.cause,
+      outcome: event.outcome,
+      chapterId: event.chapterId,
+      storyChapter: event.chapterId == null ? null : data.chapters.find((chapter) => chapter.id === event.chapterId)?.number ?? null,
+      sourceLabel: "章节事件",
+      revisionReason: null as string | null,
+    })),
+    ...data.facts.filter((fact) =>
+      fact.kind === "event" &&
+      (fact.sourceType === "author_entry" || fact.sourceType === "author_revision") &&
+      fact.approvedAt != null &&
+      fact.validFrom != null &&
+      fact.validUntil == null &&
+      !data.facts.some((other) => other.supersedesFactId === fact.id)
+    ).map((fact) => ({
+      id: `canon-${fact.id}`,
+      title: fact.title,
+      storyTime: `第 ${fact.validFrom} 章起`,
+      cause: "作者维护的正式事件",
+      outcome: fact.content,
+      chapterId: null,
+      storyChapter: fact.validFrom,
+      sourceLabel: "作者正史",
+      revisionReason: fact.revisionReason,
+    })),
+  ].sort((a, b) => (a.storyChapter ?? Number.MAX_SAFE_INTEGER) - (b.storyChapter ?? Number.MAX_SAFE_INTEGER));
   const add = trpc.novel.addEvent.useMutation({ onSuccess: async () => { await utils.novel.detail.invalidate({ id: data.novel.id }); setOpen(false); toast.success("剧情事件已保存"); }, onError: (error) => toast.error(error.message) });
   const addForeshadowing = trpc.novel.addForeshadowing.useMutation({ onSuccess: async () => { await utils.novel.detail.invalidate({ id: data.novel.id }); setForeshadowingOpen(false); toast.success("伏笔已建立"); }, onError: (error) => toast.error(error.message) });
   const updateForeshadowing = trpc.novel.updateForeshadowing.useMutation({ onSuccess: async () => { await utils.novel.detail.invalidate({ id: data.novel.id }); setForeshadowingOpen(false); setEditing(null); toast.success("伏笔状态已更新"); }, onError: (error) => toast.error(error.message) });
@@ -79,7 +118,7 @@ export default function PlotPage() {
     </section>
     <section>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-literary text-2xl font-semibold">伏笔生命周期</h2><p className="mt-1 text-sm text-muted-foreground">追踪埋设、强化、待回收、正式回收与废弃，避免长篇伏笔失踪。</p></div><Button variant="outline" onClick={openNewForeshadowing}><Plus />建立伏笔</Button></div>
-      {data.foreshadowings.length ? <div className="space-y-3">{data.foreshadowings.map((item) => {
+      {data.foreshadowings.length || authorCanonForeshadowings.length ? <div className="space-y-3">{data.foreshadowings.map((item) => {
         const source = data.chapters.find((chapter) => chapter.id === item.sourceChapterId);
         const payoff = data.chapters.find((chapter) => chapter.id === item.payoffChapterId);
         return <article key={item.id} className="rounded-xl border p-4">
@@ -88,10 +127,17 @@ export default function PlotPage() {
           {item.payoffCondition && <p className="mt-3 text-sm"><span className="text-muted-foreground">回收条件：</span>{item.payoffCondition}</p>}
           {item.payoffNote && <p className="mt-2 text-sm"><span className="text-muted-foreground">回收结果：</span>{item.payoffNote}</p>}
         </article>;
-      })}</div> : <EmptyState title="还没有伏笔" description="把重要悬念单独登记，记录埋设位置、预期回收章节和回收条件。" action={<Button variant="outline" onClick={openNewForeshadowing}>建立第一条伏笔</Button>} />}
+      })}
+        {authorCanonForeshadowings.map((fact) => <article key={`author-foreshadowing-${fact.id}`} className="rounded-xl border border-dashed p-4">
+          <div className="flex flex-wrap items-center gap-2"><h3 className="font-literary text-xl font-semibold">{fact.title}</h3><span className="rounded-full bg-muted px-2 py-1 text-xs">作者正史伏笔</span><span className="text-xs text-muted-foreground">第 {fact.validFrom} 章起生效 · r{fact.revision ?? "—"}</span></div>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">{fact.content}</p>
+          {fact.revisionReason && <p className="mt-2 text-xs text-muted-foreground">修订原因：{fact.revisionReason}</p>}
+          <p className="mt-2 text-xs text-muted-foreground">此条由 Canon 审批管理；如需修订，请前往正史页面创建修订候选。</p>
+        </article>)}
+      </div> : <EmptyState title="还没有伏笔" description="把重要悬念单独登记，记录埋设位置、预期回收章节和回收条件。" action={<Button variant="outline" onClick={openNewForeshadowing}>建立第一条伏笔</Button>} />}
     </section>
     <section><div className="mb-4"><h2 className="font-literary text-2xl font-semibold">事件因果记录</h2><p className="mt-1 text-sm text-muted-foreground">故事时间不代表叙述顺序，可用于插叙、多视角与伏笔回收。</p></div>
-      {data.events.length ? <div className="border-l">{data.events.map((event) => <article key={event.id} className="relative border-b py-5 pl-6"><span className="absolute -left-[4px] top-7 h-2 w-2 rounded-full bg-primary" /><div className="flex flex-wrap items-center gap-3"><h3 className="font-literary text-xl font-semibold">{event.title}</h3><span className="text-xs text-muted-foreground">{event.storyTime}</span>{event.chapterId && <Link className="text-xs text-primary underline-offset-4 hover:underline" to={`/novels/${data.novel.id}/chapters?chapter=${event.chapterId}`}>定位章节</Link>}</div><div className="mt-3 grid gap-3 text-sm leading-6 md:grid-cols-2"><p><span className="text-muted-foreground">前置与触发：</span>{event.cause || "待补充"}</p><p><span className="text-muted-foreground">结果与代价：</span>{event.outcome || "待补充"}</p></div></article>)}</div> : <EmptyState title="还没有剧情事件" description="记录触发条件、角色行动、结果与代价，避免剧情只有“接下来发生了什么”。" action={<Button variant="outline" onClick={() => setOpen(true)}>记录事件</Button>} />}
+      {timelineEvents.length ? <div className="border-l">{timelineEvents.map((event) => <article key={event.id} className="relative border-b py-5 pl-6"><span className="absolute -left-[4px] top-7 h-2 w-2 rounded-full bg-primary" /><div className="flex flex-wrap items-center gap-3"><h3 className="font-literary text-xl font-semibold">{event.title}</h3><span className="text-xs text-muted-foreground">{event.storyTime}</span><span className="rounded-full bg-muted px-2 py-1 text-xs">{event.sourceLabel}</span>{event.chapterId && <Link className="text-xs text-primary underline-offset-4 hover:underline" to={`/novels/${data.novel.id}/chapters?chapter=${event.chapterId}`}>定位章节</Link>}</div><div className="mt-3 grid gap-3 text-sm leading-6 md:grid-cols-2"><p><span className="text-muted-foreground">前置与触发：</span>{event.cause || "待补充"}</p><p><span className="text-muted-foreground">结果与代价：</span>{event.outcome || "待补充"}</p></div>{event.revisionReason && <p className="mt-2 text-xs text-muted-foreground">修订原因：{event.revisionReason}</p>}</article>)}</div> : <EmptyState title="还没有剧情事件" description="记录触发条件、角色行动、结果与代价，避免剧情只有“接下来发生了什么”。" action={<Button variant="outline" onClick={() => setOpen(true)}>记录事件</Button>} />}
     </section>
     <Dialog open={foreshadowingOpen} onOpenChange={setForeshadowingOpen}><DialogContent className="max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle className="font-literary text-2xl">{editing ? "更新伏笔进度" : "建立伏笔"}</DialogTitle></DialogHeader><form onSubmit={submitForeshadowing} className="space-y-4">
       {!editing ? <><div><FieldLabel htmlFor="foreshadowing-title">伏笔名称</FieldLabel><Input id="foreshadowing-title" name="title" required minLength={2} /></div><div><FieldLabel htmlFor="foreshadowing-description">埋设内容与读者当前认知</FieldLabel><Textarea id="foreshadowing-description" name="description" required rows={3} /></div></> : <div className="rounded-lg bg-muted p-3"><p className="font-medium">{editing.title}</p><p className="mt-1 text-sm text-muted-foreground">{editing.description}</p></div>}
