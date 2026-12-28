@@ -56,7 +56,9 @@ export default function PlotPage() {
     ...data.facts.filter((fact) =>
       fact.kind === "event" &&
       (fact.sourceType === "author_entry" || fact.sourceType === "author_revision") &&
+      fact.changeStatus === "approved" &&
       fact.approvedAt != null &&
+      fact.approvedBy != null &&
       fact.validFrom != null &&
       fact.validUntil == null &&
       !data.facts.some((other) => other.supersedesFactId === fact.id)
