@@ -879,3 +879,11 @@
 - CanonPage 新增作者新增表单；按来源区分章节版本 stale 与 Canon 版本 stale。
 - 作者来源 event 类型暂不开放，待上下文事件时间线支持 validFrom。
 - 新增策略/集成测试用例；未执行任何测试、lint、typecheck、build、数据库迁移或业务验收。
+
+
+### 2026-12-28 — NOVEL-002E-4 作者修订入口
+
+- 新增作者修订候选 schema/API/UI，目标事实必须是已批准、仍有效且尚未被替代的当前版本。
+- 服务端继承 factKey、revision+1、kind、characterId、validFrom；修订原因必填；候选 pending，不直接发布或递增 Canon 版本。
+- 创建事务锁顺序与审批保持一致，章节来源目标要求来源章节已批准，作者来源目标校验来源字段组合和审批元数据。
+- 增加输入契约测试与 DB 集成测试源码（字段继承、已替代目标拒绝）；未运行测试、lint、typecheck、build、迁移或业务验收。状态 CODE_IMPLEMENTED / NOT_VERIFIED。
