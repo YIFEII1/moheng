@@ -175,7 +175,7 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
       sourceChangeId: fact.changeId ?? null,
       targetChapterNumber: targetChapterNumber ?? null,
       factKey: fact.factKey ?? null, revision: fact.revision ?? null,
-      sourceType: fact.sourceType ?? null,
+      sourceType: fact.sourceType ?? fact.changeSourceType ?? null,
       supersedesFactId: fact.supersedesFactId ?? null, integrityError,
     });
   };
@@ -201,12 +201,16 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
     ) {
       reason = "fact_approval_metadata_missing";
       integrityError = true;
-    } else if (fact.changeSourceType != null && fact.sourceType != null &&
+    } else if (fact.changeSourceType !== undefined &&
       fact.changeSourceType !== fact.sourceType) {
       reason = "source_type_mismatch";
       integrityError = true;
     } else if (fact.changeValidFrom !== undefined && fact.changeValidFrom !== fact.validFrom) {
       reason = "source_valid_from_mismatch";
+      integrityError = true;
+    } else if (fact.changeBaseCanonVersion !== undefined &&
+      (!Number.isInteger(fact.changeBaseCanonVersion) || (fact.changeBaseCanonVersion ?? -1) < 0)) {
+      reason = "source_canon_baseline_missing";
       integrityError = true;
     } else if (!Number.isInteger(fact.validFrom) || (fact.validFrom ?? 0) < 1 ||
       (fact.validUntil != null && (!Number.isInteger(fact.validUntil) || fact.validUntil <= (fact.validFrom as number)))) {
