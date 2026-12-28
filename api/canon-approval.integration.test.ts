@@ -173,8 +173,8 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
     const [revisionChangeInsert] = await pool.execute<ResultSetHeader>(
       `INSERT INTO canon_changes
         (novelId,chapterId,userId,baseVersion,sourceType,baseCanonVersion,validFrom,targetFactId,revisionReason,kind,title,content,status,createdAt)
-       VALUES (?,?,1,1,'author_revision',1,1,?,'修正原因','fact','修订候选','修订后的内容','pending',UTC_TIMESTAMP())`,
-      [novelId, revisionChapterInsert.insertId, targetFactInsert.insertId],
+       VALUES (?,NULL,1,NULL,'author_revision',1,1,?,'修正原因','fact','修订候选','修订后的内容','pending',UTC_TIMESTAMP())`,
+      [novelId, targetFactInsert.insertId],
     );
 
     await expect(createCaller().reviewCanon({
