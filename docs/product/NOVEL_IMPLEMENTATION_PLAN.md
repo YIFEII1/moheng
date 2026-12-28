@@ -222,3 +222,13 @@ flowchart TD
 - 新增 `db/migrations/0013_canon_author_source_nullable.sql`：DDL 前 fail-closed 检查 novel/owner、chapter/novel/owner、fact/change/novel/owner/sourceType/chapter 关联；章节来源必须保留 chapterId/baseVersion；旧 Schema 下若作者来源记录仍带 chapterId/baseVersion，则拒绝迁移，不自动转换；通过后仅修改列可空性，不回填、不改写历史行。
 - 更新 migration journal，新增 idx=13。作者写入入口仍关闭；002E-2 完成应用层来源组合校验前不得写入作者来源记录。
 - 未运行 drizzle-kit、数据库迁移、测试、TypeScript、lint 或 build。
+
+
+### NOVEL-002E-2 — 审批事务来源分支（2026-12-28）
+
+- 状态：CODE_IMPLEMENTED / NOT_VERIFIED；作者来源候选创建 API/UI 未开放。
+- `api/chapter-contract.ts`：新增 `hasValidCanonSourceShape`，对章节提取、作者新增、作者修订的字段组合实施 fail-closed 校验。
+- `api/chapter-router.ts`：`reviewCanon` 按来源分支锁定章节；作者来源不查询章节、不校验 baseVersion，但仍在 novel 锁内校验 baseCanonVersion。Retcon 目标按目标事实来源分支检查章节批准或作者来源候选批准状态。
+- 事实写入使用显式 validFrom，作者来源不伪造 chapterId，作者事件可写入无章节来源的 plot_events。
+- 章节兄弟候选重基线、章节状态回写和 workflow 完成逻辑保留原有章节/工作流条件分支。
+- 新增策略测试及 router DB 集成测试用例；全部仅编写/静态审阅，未执行。当前不得标记 VERIFIED 或 ACCEPTED。
