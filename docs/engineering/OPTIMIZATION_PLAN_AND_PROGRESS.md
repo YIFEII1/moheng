@@ -793,3 +793,20 @@
 - 追加 Retcon 发布边界加固：`56841eeb`、`2036aa55` — 审批 Retcon 前要求目标事实来源候选和来源章节均已批准，防止对尚未发布事实进行修订。上下文投影修复 `3eceb765`，确保未发布替代事实不会提前隐藏旧事实；测试参数修正 `c21ef459`、`e1bae164`。以上均未执行测试。
 
 - 最后静态类型边界修正：`adf29927` — Retcon 目标人物 ID 从其来源 `canon_changes.characterId` 传入策略函数（`canon_facts` 本身没有 characterId 列），避免错误地把人物绑定当成事实表字段。
+
+
+### NOVEL-002D 第二阶段 — 可解释投影账本与 Retcon 链完整性（2026-12-28）
+
+- 状态：代码和测试用例已提交 / NOT VERIFIED；NOVEL-002D 仍未整体完成。
+- 修改：`api/novel-context.ts`、`api/novel-context.test.ts`、`docs/product/NOVEL_002_CANON_LIFECYCLE_CONTRACT.md`、`docs/product/NOVEL_IMPLEMENTATION_PLAN.md`。
+- 新增纯投影函数 `projectCanonFacts()`：返回纳入事实、逐条投影决策账本和完整性错误。账本包含事实身份/版本/来源、来源章节、目标章节、替代关系、纳入/排除结果与原因。
+- 事实读取不再通过 supersedingFact/supersedingChapter 的多后继 LEFT JOIN 过滤，避免多个后继产生重复行并由未批准分支错误影响旧事实判断。
+- 投影规则：来源章节必须存在、已批准且早于目标章节；validFrom 必须是有效章节锚点且不晚于目标章节；validUntil 为排他边界；Retcon 后继必须 sourceType=author_revision、factKey 一致、revision 精确递增；后继链必须从已发布前序事实连续可达；多后继分叉、自环、循环、目标缺失、版本/事实身份不一致均 fail-closed。
+- A→B→C 不允许 C 越过未发布的 B；多后继分叉时保留最后一个无歧义前序事实，不任意选取后继。
+- 完成投影后才应用 240 条上下文上限，超出项在账本标记 context_fact_limit_reached。
+- 当前诊断 reason：source_chapter_missing、source_chapter_not_approved、source_chapter_after_target、valid_from_after_target、valid_until_reached、invalid_or_missing_temporal_metadata、superseded_by_published_fact、superseded_predecessor_not_published、retcon_chain_integrity_error、retcon_branch_conflict、context_fact_limit_reached。
+- `buildNovelContext()` 返回 `canonProjection`，可供内部诊断查看；`contextText()` 仅注入最终有效事实，避免将诊断账本噪声输入模型。该账本目前仅存在内存，不是持久化审计日志。
+- 新增测试覆盖各类排除原因、多级链发布顺序、分叉、自环/版本异常和 240 条上限。测试仅编写，未执行。
+- 静态审查边界：跨作品/owner 的 supersedes 目标不会进入当前 novel/owner 事实集合，因目标无法解析而被链完整性守卫拒绝；真实 DB 约束和历史脏数据仍待专门验证。
+- 未运行 Vitest、TypeScript、lint、build、CI、数据库迁移或业务验收。不得标记 VERIFIED/ACCEPTED。
+- 剩余：作者来源 Schema/API/UI、账本持久化与可复现快照、真实 MySQL 查询与并发集成测试、多级异常链的数据修复工具。
