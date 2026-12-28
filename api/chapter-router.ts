@@ -805,6 +805,73 @@ export const chapterRouter = createRouter({
       }
     }),
 
+  createCanonEntry: authedQuery
+    .input(authorCanonEntrySchema)
+    .mutation(async ({ ctx, input }) => {
+      return getDb().transaction(async tx => {
+        // Serialize candidate creation with Canon approvals. The candidate
+        // records the exact current novel Canon version as its approval base.
+        const [novel] = await tx
+          .select()
+          .from(novels)
+          .where(and(
+            eq(novels.id, input.novelId),
+            eq(novels.userId, ctx.user.id)
+          ))
+          .for("update");
+        if (!novel)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "作品不存在或无权访问",
+          });
+
+        const requiresCharacter =
+          input.kind === "character_state" || input.kind === "knowledge";
+        if (requiresCharacter) {
+          const [character] = await tx
+            .select({ id: characters.id })
+            .from(characters)
+            .where(and(
+              eq(characters.id, input.characterId!),
+              eq(characters.novelId, novel.id),
+              eq(characters.userId, ctx.user.id),
+              eq(characters.status, "confirmed")
+            ))
+            .for("update");
+          if (!character)
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message: "人物状态/知识必须绑定当前作品中已确认的人物",
+            });
+        }
+
+        const [created] = await tx.insert(canonChanges).values({
+          novelId: novel.id,
+          chapterId: null,
+          characterId: input.characterId,
+          userId: ctx.user.id,
+          baseVersion: null,
+          sourceType: "author_entry",
+          baseCanonVersion: novel.canonVersion,
+          validFrom: input.validFrom,
+          targetFactId: null,
+          revisionReason: null,
+          kind: input.kind,
+          title: input.title,
+          content: input.content,
+          risk: input.risk,
+          status: "pending",
+          workflowRunId: null,
+        }).$returningId();
+
+        return {
+          id: created.id,
+          baseCanonVersion: novel.canonVersion,
+          status: "pending" as const,
+        };
+      });
+    }),
+
   reviewCanon: authedQuery
     .input(
       z.object({
