@@ -15,13 +15,13 @@ function json(status: number, body: Record<string, unknown>) {
   return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 }
 
-function safeName(input: string): string {
+export function safeName(input: string): string {
   const normalized = input.split(/[\\/]/).pop() ?? "source";
   const cleaned = normalized.replace(/[\u0000-\u001f]/g, "").replace(/[^\p{L}\p{N}._ ()-]/gu, "_").slice(0, 180);
   return cleaned && cleaned !== "." && cleaned !== ".." ? cleaned : "source";
 }
 
-function detectSource(fileName: string, bytes: Uint8Array): { kind: SourceKind; contentType: string } | null {
+export function detectSource(fileName: string, bytes: Uint8Array): { kind: SourceKind; contentType: string } | null {
   const ext = fileName.toLowerCase().split(".").pop() ?? "";
   const starts = (...values: number[]) => values.every((value, index) => bytes[index] === value);
   const ascii = (start: number, length: number) => new TextDecoder().decode(bytes.slice(start, start + length));
