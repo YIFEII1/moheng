@@ -48,6 +48,10 @@ export async function buildNovelContext(novelId: number, userId: number, beforeC
       changeBaseVersion: canonChanges.baseVersion,
       changeBaseCanonVersion: canonChanges.baseCanonVersion,
       changeWorkflowRunId: canonChanges.workflowRunId,
+      novelId: canonFacts.novelId,
+      userId: canonFacts.userId,
+      changeNovelId: canonChanges.novelId,
+      changeUserId: canonChanges.userId,
     }).from(canonFacts)
       .leftJoin(canonChanges, eq(canonFacts.changeId, canonChanges.id))
       .where(and(
@@ -112,6 +116,10 @@ export type CanonProjectionFact = {
   changeBaseVersion?: number | null;
   changeBaseCanonVersion?: number | null;
   changeWorkflowRunId?: number | null;
+  changeNovelId?: number | null;
+  changeUserId?: number | null;
+  novelId?: number;
+  userId?: number;
   approvedAt?: unknown | null;
   approvedBy?: number | null;
 };
@@ -181,6 +189,12 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
     if ("changeStatus" in fact && fact.changeStatus !== "approved") {
       reason = fact.changeStatus == null ? "source_change_missing" : "source_change_not_approved";
       integrityError = fact.changeStatus == null;
+    } else if (
+      (fact.changeNovelId !== undefined && fact.changeNovelId !== fact.novelId) ||
+      (fact.changeUserId !== undefined && fact.changeUserId !== fact.userId)
+    ) {
+      reason = "source_change_owner_or_novel_mismatch";
+      integrityError = true;
     } else if (fact.changeSourceType != null && fact.sourceType != null &&
       fact.changeSourceType !== fact.sourceType) {
       reason = "source_type_mismatch";
