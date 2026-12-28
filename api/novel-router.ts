@@ -169,13 +169,17 @@ export const novelRouter = createRouter({
               )
             ),
         ]);
+        const authorEventCount = context.canonProjection.facts.filter((fact) =>
+          fact.kind === "event" &&
+          (fact.sourceType === "author_entry" || fact.sourceType === "author_revision")
+        ).length;
         return {
           id: existing.id,
           existing: true,
           characterCount: context.people.length,
           ruleCount: context.rules.length,
           chapterCount: context.chapters.length,
-          eventCount: events.length,
+          eventCount: events.length + authorEventCount,
         };
       }
       const brief = await getDb().query.learningBriefs.findFirst({
@@ -292,6 +296,20 @@ export const novelRouter = createRouter({
     .input(z.object({ novelId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
       const context = await buildNovelContext(input.novelId, ctx.user.id);
+      const authorEvents = context.canonProjection.facts
+        .filter((fact) =>
+          fact.kind === "event" &&
+          (fact.sourceType === "author_entry" || fact.sourceType === "author_revision")
+        )
+        .map((fact) => ({
+          source: "author_canon",
+          storyChapter: fact.validFrom,
+          title: fact.title,
+          cause: "作者维护的正式事件",
+          outcome: fact.content,
+          revision: fact.revision,
+          revisionReason: fact.revisionReason,
+        }));
       if (context.chapters.length) {
         if (context.chapters.every(chapter => chapter.plan.trim())) {
           const events = await getDb()
@@ -309,7 +327,7 @@ export const novelRouter = createRouter({
             characterCount: context.people.length,
             ruleCount: context.rules.length,
             chapterCount: context.chapters.length,
-            eventCount: events.length,
+            eventCount: events.length + authorEvents.length,
           };
         }
         throw new TRPCError({
@@ -327,7 +345,11 @@ export const novelRouter = createRouter({
           )
         )
         .orderBy(asc(plotEvents.id));
-      if (!context.people.length || !context.rules.length || !events.length) {
+      const eventTimeline = [
+        ...events,
+        ...authorEvents,
+      ];
+      if (!context.people.length || !context.rules.length || !eventTimeline.length) {
         throw new TRPCError({
           code: "PRECONDITION_FAILED",
           message: "基础档案不完整，请从研究详情页恢复完整建档",
@@ -344,7 +366,7 @@ export const novelRouter = createRouter({
       try {
         const result = await structured(
           "你是长篇小说开篇主编。只生成六章章节规划，不写正文，不修改已有总档、人物、马甲、世界规则或事件。每章 plan 必须依次包含【场景节拍】【情绪弧线】【尝试—失败—选择—代价】【伏笔种植或回收】【POV禁止信息】，各章不能重复同一种胜利流程。六章形成连续升级的开篇小弧线，并在末章留下推动下一弧线的钩子。尊重马甲公开身份、知识边界与曝光风险；不得复制现有作品专名、表达、独特设定或桥段组合。",
-          `请基于以下已保存候选生成恰好六章完整合同。每章摘要 80—160 字，plan 260—450 字，hook 30—100 字，POV 不超过 120 字，目标字数 1800—5000。保持事件因果与身份知识边界，不得引入需要作者另行补表的关键设定。\n\n${JSON.stringify({ 创作总档: context.novel, 研究原则: context.brief ? { principles: context.brief.principles, avoidances: context.brief.avoidances } : null, 人物与马甲: context.people, 世界规则: context.rules, 剧情事件: events }, null, 2)}`,
+          `请基于以下已保存候选生成恰好六章完整合同。每章摘要 80—160 字，plan 260—450 字，hook 30—100 字，POV 不超过 120 字，目标字数 1800—5000。保持事件因果与身份知识边界，不得引入需要作者另行补表的关键设定。\n\n${JSON.stringify({ 创作总档: context.novel, 研究原则: context.brief ? { principles: context.brief.principles, avoidances: context.brief.avoidances } : null, 人物与马甲: context.people, 世界规则: context.rules, 剧情事件: eventTimeline }, null, 2)}`,
           chapterBlueprintSchema
         );
         await getDb().transaction(async tx => {
