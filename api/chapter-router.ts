@@ -26,7 +26,8 @@ import { buildNovelContext, contextText } from "./novel-context";
 import {
   canonExtractionSchema,
   canApproveCanonRetcon,
-  hasCurrentCanonApprovalBase,\n  hasValidCanonSourceShape,
+  hasCurrentCanonApprovalBase,
+  hasValidCanonSourceShape,
   hasValidCanonCharacterBindings,
   chapterContractLimits,
   chapterPlanLengthPrompt,
