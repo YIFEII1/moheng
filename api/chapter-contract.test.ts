@@ -4,7 +4,8 @@ import {
   canonExtractionSchema,
   chapterContractLimits,
   chapterPlanSchema,
-  hasCurrentCanonApprovalBase,\n  hasValidCanonSourceShape,
+  hasCurrentCanonApprovalBase,
+  hasValidCanonSourceShape,
   hasValidCanonCharacterBindings,
 } from "./chapter-contract";
 
@@ -102,6 +103,7 @@ describe("Canon approval concurrency contract", () => {
     sourceType: "author_revision",
     targetFactId: 91,
     revisionReason: "修正此前误记的受伤部位",
+    validFrom: 8,
     kind: "character_state",
     characterId: 17,
   };
@@ -123,6 +125,7 @@ describe("Canon approval concurrency contract", () => {
     ["missing story time", candidate, { ...target, validFrom: null }, "approved", true, false],
     ["different fact kind", candidate, { ...target, kind: "world_rule" }, "approved", true, false],
     ["different character", candidate, { ...target, characterId: 18 }, "approved", true, false],
+    ["changed story-time anchor", { ...candidate, validFrom: 9 }, target, "approved", true, false],
     ["already superseded", candidate, target, "approved", true, true],
   ] as const)(
     "rejects Retcon with %s",
