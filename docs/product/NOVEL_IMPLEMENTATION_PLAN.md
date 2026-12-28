@@ -150,7 +150,7 @@ flowchart TD
 | ID | 任务 | 状态 | 说明 |
 |---|---|---|---|
 | NOVEL-001 | 人物档案/动态状态边界 | IN_PROGRESS | 001A 已实现未验证；001B ID 绑定修复已提交未验证；001C 契约完成，完整迁移依赖 NOVEL-002 |
-| NOVEL-002 | Canon 版本/Retcon | IN_PROGRESS | 002A 契约完成；002B Schema/回填代码已提交、未执行迁移；002C 审批事务、策略测试及 DB 集成测试代码已实现、未验证；002D 章节来源投影与运行时账本已实现、未验证；002E 首轮静态审计完成；002E-1 nullable Schema/0013 迁移代码已实现未验证；002E-2 审批事务来源分支及策略/集成测试用例已实现未验证。作者来源候选创建 API/UI 与上下文投影仍待 002E-3~002E-5。 |
+| NOVEL-002 | Canon 版本/Retcon | IN_PROGRESS | 002A 契约完成；002B Schema/回填代码已提交、未执行迁移；002C 审批事务、策略测试及 DB 集成测试代码已实现、未验证；002D 章节来源投影与运行时账本已实现、未验证；002E 首轮静态审计完成；002E-1 nullable Schema/0013 迁移代码已实现未验证；002E-2 审批事务来源分支及策略/集成测试用例已实现未验证。作者来源候选创建 API/UI、作者修订 API/UI 与 002E-5 来源分支上下文投影/作者事件时间线已实现，均未验证。 |
 | NOVEL-003 | 故事结构模型 | PENDING | 待领域设计 |
 | NOVEL-004 | 角色知识/故事时间 | PENDING | 等待 NOVEL-001/002 |
 | NOVEL-005 | 上下文检索/快照 | PENDING | 等待知识模型 |
@@ -253,3 +253,14 @@ flowchart TD
 - 新增单元与 DB 集成测试源码，未执行。不得将代码实现标记为 VERIFIED/ACCEPTED。
 
 - 追加防重：同一目标事实已有 pending author_revision 时，服务端在作品锁内拒绝重复创建；单元/DB 用例源码已补齐，未执行。
+
+
+### NOVEL-002E-5 — 作者来源上下文投影与事件时间线（2026-12-28）
+
+- 状态：CODE_IMPLEMENTED / NOT_VERIFIED；自动化验证与迁移均未执行。
+- buildNovelContext 扩展读取 CanonChange 的 status/sourceType/chapterId/validFrom/baseVersion/baseCanonVersion/workflowRunId/novelId/userId，并与 CanonFact 的来源和审批元数据交叉核验。
+- projectCanonFacts 支持 author_entry/author_revision 的 chapterId=NULL 分支：必须有 approved 来源候选、无章节/正文版本/workflow 伪关联、来源 owner/novel/type/validFrom 一致、事实审批元数据完整；故事时间统一采用 validFrom inclusive、validUntil exclusive。
+- 章节来源继续要求来源章节 approved 和来源字段一致；账本 sourceChapterId nullable，并记录 sourceChangeId。Retcon 链的前序发布、factKey/revision、分叉、循环和悬空目标保护保留。
+- 作者 event 现在可创建/审批；它以 CanonFact 的 validFrom 进入“作者维护的正史事件”提示词片段，不创建 chapterId 伪造的 plot_events 记录。
+- 更新人物知识边界提示，避免将作者来源的已批准人物状态/知识排除在规则之外。
+- 增加作者来源投影、时间边界、Retcon、事件上下文测试源码；未执行测试、类型检查、lint、build 或数据库迁移。
