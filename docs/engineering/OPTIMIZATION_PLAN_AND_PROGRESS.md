@@ -897,3 +897,5 @@
 - ledger 支持空 sourceChapterId 和 sourceChangeId；validFrom/validUntil 故事时间边界及 Retcon 链门控统一处理。
 - 作者事件通过 Canon 事实进入独立事件提示词片段，不写入虚假的 chapter-scoped plot_events。
 - 补充投影与集成测试源码，未运行自动化验证、类型检查、lint、build 或迁移。状态 CODE_IMPLEMENTED / NOT_VERIFIED。
+
+- 增加作者知识的 storyChapter 与作者来源伏笔提示词投影，避免 chapterId=NULL 的作者事实在知识/伏笔专用上下文中丢失时间锚点。
