@@ -1102,11 +1102,11 @@ export const chapterRouter = createRouter({
           if (change.kind === "event" && chapter)
             await tx.insert(plotEvents).values({
               novelId: change.novelId,
-              chapterId: chapter?.id ?? null,
+              chapterId: chapter.id,
               userId: ctx.user.id,
               title: change.title,
-              storyTime: `第 ${chapter?.number ?? change.validFrom} 章`,
-              cause: chapter ? "见正式正文" : "作者正史补充",
+              storyTime: `第 ${chapter.number} 章`,
+              cause: "见正式正文",
               outcome: change.content,
             });
         }
