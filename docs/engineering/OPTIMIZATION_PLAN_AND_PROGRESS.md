@@ -858,3 +858,15 @@
 - 更新 Drizzle migration journal，登记 idx=13。
 - 002E-2 尚未实现来源分支应用校验。作者来源入口必须继续关闭，不能仅凭 nullable schema 就写入 author_entry/author_revision。
 - 本轮没有运行 drizzle-kit、迁移、Vitest、TypeScript、lint、build、CI 或业务验收。
+
+
+### NOVEL-002E-2 — Canon 审批事务来源分支（2026-12-28）
+
+- 状态：CODE_IMPLEMENTED / NOT_VERIFIED。
+- 修改：`api/chapter-contract.ts`、`api/chapter-contract.test.ts`、`api/chapter-router.ts`、`api/canon-approval.integration.test.ts` 及 NOVEL-002 文档。
+- 审批策略拒绝来源字段矛盾：chapter_extraction 要求 chapterId/baseVersion；author_entry/author_revision 要求二者及 workflowRunId 均 NULL，且 baseCanonVersion/validFrom 有效；author_entry 禁止 Retcon 元数据，author_revision 必须有目标和修订原因；migration 不作为新候选审批来源。
+- 审批仍锁 novel/change；仅章节来源锁 chapter 并校验正文版本。两类来源均在同一事务校验 Canon 基线、审批候选、写入事实并递增 canonVersion。
+- Retcon 目标按来源分支校验：章节来源要求章节 approved；作者来源要求来源候选 approved、事实/候选/作品/owner/sourceType 关联一致且审批元数据完整。其他 Retcon 完整性守卫继续生效。
+- 作者来源事实不伪造 chapterId，validFrom 使用作者明确锚点；作者来源 event 可在 plot_events.chapterId=NULL 时记录。
+- 作者新增/修订候选创建 API/UI 仍未开放；本批不代表端到端作者编辑功能交付。
+- 未运行 Vitest、TypeScript、lint、build、CI、数据库迁移或业务验收。
