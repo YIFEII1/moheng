@@ -205,7 +205,7 @@ flowchart TD
   - 审批事务按来源分支校验：章节来源锁章节并校验 baseVersion；作者来源不锁章节、不检查章节版本，但仍锁 novel/change、校验 baseCanonVersion、人物归属、候选状态并在同一事务写事实/递增 canonVersion。
   - Retcon 目标若来自章节来源，仍要求目标来源章节 approved；若来自作者来源，则要求目标来源候选已 approved、来源类型合法且事实/候选/作品/owner 关联完整。两类来源都必须满足 factKey/revision/人物一致、无已发布后继等现有约束。
   - 上下文投影按来源类型分支：章节来源保留来源章节 approved 和章节顺序门控；作者来源要求无 chapterId、来源候选 approved、审批元数据完整，并仅按 validFrom/validUntil 对目标故事时间过滤。账本的 sourceChapterId 改为 nullable，并增加明确来源标识/来源候选 ID。
-  - 作者来源事实不伪造章节号、不通过章节 approved gating；作者来源的 event 若要派生到 plot_events，chapterId 可保持 null，storyTime 使用显式 validFrom 锚点。
+  - 作者来源事实不伪造章节号、不通过章节 approved gating；作者来源 event 的 plot_events 派生暂缓到 002E-5；在上下文查询按 validFrom 过滤之前，不写入会被章节 ID 查询遗漏的事件投影。
   - Canon UI 按 sourceType 展示“章节提取/作者新增/作者修订”，仅章节来源展示正文版本 stale 和章节跳转；作者来源展示 validFrom、修订原因及 Canon 基线状态。事实列表显示来源类型，不再把 null chapterId 显示成章节 ID。
 - 分批实施顺序：
   1. 002E-1：Schema 类型 + 0013 nullable 兼容迁移 + migration journal；先做旧数据 fail-closed 预检，不新增作者写入口。
