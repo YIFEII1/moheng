@@ -540,11 +540,17 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
        VALUES (?,NULL,?,1,'fact','旧事实','旧内容','author-revision-replaced-key',1,'author_entry',2,?,UTC_TIMESTAMP(),UTC_TIMESTAMP(),1,UTC_TIMESTAMP())`,
       [novelId, targetChange.insertId, `author:change:${targetChange.insertId}`],
     );
+    const [replacementChange] = await pool.execute<ResultSetHeader>(
+      `INSERT INTO canon_changes
+        (novelId,chapterId,userId,baseVersion,sourceType,baseCanonVersion,validFrom,targetFactId,revisionReason,kind,title,content,status,createdAt,reviewedAt,workflowRunId)
+       VALUES (?,NULL,1,NULL,'author_revision',1,2,?,'已替代','fact','后继事实','后继内容','approved',UTC_TIMESTAMP(),UTC_TIMESTAMP(),NULL)`,
+      [novelId, targetFact.insertId],
+    );
     await pool.execute(
       `INSERT INTO canon_facts
         (novelId,chapterId,changeId,userId,kind,title,content,factKey,revision,sourceType,validFrom,sourceAnchor,supersedesFactId,revisionReason,recordedAt,approvedAt,approvedBy,createdAt)
-       VALUES (?,NULL,?,1,'fact','后继事实','后继内容','author-revision-replaced-key',2,'author_revision',2,'author:change:next',?,'已替代',UTC_TIMESTAMP(),UTC_TIMESTAMP(),1,UTC_TIMESTAMP())`,
-      [novelId, targetChange.insertId, targetFact.insertId],
+       VALUES (?,NULL,?,1,'fact','后继事实','后继内容','author-revision-replaced-key',2,'author_revision',2,?,?,'已替代',UTC_TIMESTAMP(),UTC_TIMESTAMP(),1,UTC_TIMESTAMP())`,
+      [novelId, replacementChange.insertId, `author:change:${replacementChange.insertId}`, targetFact.insertId],
     );
 
     await expect(createCaller().createCanonRevision({
