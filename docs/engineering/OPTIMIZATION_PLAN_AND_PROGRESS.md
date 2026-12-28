@@ -899,3 +899,5 @@
 - 补充投影与集成测试源码，未运行自动化验证、类型检查、lint、build 或迁移。状态 CODE_IMPLEMENTED / NOT_VERIFIED。
 
 - 增加作者知识的 storyChapter 与作者来源伏笔提示词投影，避免 chapterId=NULL 的作者事实在知识/伏笔专用上下文中丢失时间锚点。
+
+- PlotPage 已显示作者正史事件和作者正史伏笔；作者来源不再只存在于模型提示词，页面也不将其伪造为 plot_events 章节记录。
