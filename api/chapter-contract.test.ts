@@ -4,7 +4,7 @@ import {
   canonExtractionSchema,
   chapterContractLimits,
   chapterPlanSchema,
-  hasCurrentCanonApprovalBase,
+  hasCurrentCanonApprovalBase,\n  hasValidCanonSourceShape,
   hasValidCanonCharacterBindings,
 } from "./chapter-contract";
 
@@ -138,4 +138,61 @@ describe("Canon approval concurrency contract", () => {
       ).toBe(false);
     },
   );
+});
+
+
+describe("Canon source branch contract", () => {
+  const base = {
+    sourceType: "chapter_extraction",
+    chapterId: 12,
+    baseVersion: 4,
+    baseCanonVersion: 3,
+    validFrom: 12,
+    workflowRunId: 77,
+    targetFactId: null,
+    revisionReason: null,
+  };
+
+  it("accepts chapter extraction only with chapter and manuscript version provenance", () => {
+    expect(hasValidCanonSourceShape(base)).toBe(true);
+    expect(hasValidCanonSourceShape({ ...base, chapterId: null })).toBe(false);
+    expect(hasValidCanonSourceShape({ ...base, baseVersion: null })).toBe(false);
+  });
+
+  it("accepts author entry only without fabricated chapter, version, workflow or Retcon fields", () => {
+    const authorEntry = {
+      ...base,
+      sourceType: "author_entry",
+      chapterId: null,
+      baseVersion: null,
+      workflowRunId: null,
+    };
+    expect(hasValidCanonSourceShape(authorEntry)).toBe(true);
+    expect(hasValidCanonSourceShape({ ...authorEntry, chapterId: 12 })).toBe(false);
+    expect(hasValidCanonSourceShape({ ...authorEntry, baseVersion: 1 })).toBe(false);
+    expect(hasValidCanonSourceShape({ ...authorEntry, workflowRunId: 77 })).toBe(false);
+    expect(hasValidCanonSourceShape({ ...authorEntry, targetFactId: 91 })).toBe(false);
+  });
+
+  it("accepts author revision only with a target and non-empty reason", () => {
+    const revision = {
+      ...base,
+      sourceType: "author_revision",
+      chapterId: null,
+      baseVersion: null,
+      workflowRunId: null,
+      targetFactId: 91,
+      revisionReason: "纠正旧事实",
+    };
+    expect(hasValidCanonSourceShape(revision)).toBe(true);
+    expect(hasValidCanonSourceShape({ ...revision, targetFactId: null })).toBe(false);
+    expect(hasValidCanonSourceShape({ ...revision, revisionReason: " " })).toBe(false);
+    expect(hasValidCanonSourceShape({ ...revision, validFrom: 11 })).toBe(true);
+  });
+
+  it("rejects unknown sources and missing Canon/time baselines", () => {
+    expect(hasValidCanonSourceShape({ ...base, sourceType: "migration" })).toBe(false);
+    expect(hasValidCanonSourceShape({ ...base, baseCanonVersion: null })).toBe(false);
+    expect(hasValidCanonSourceShape({ ...base, validFrom: null })).toBe(false);
+  });
 });
