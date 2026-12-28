@@ -386,3 +386,5 @@ NOVEL-002A 领域契约与 NOVEL-002B Schema/回填代码已提交；NOVEL-002C 
 - 候选创建必须锁定作品 Canon 版本，确认目标来源候选/章节已批准、目标未被替代、时间/版本元数据完整；作者来源不伪造章节或 workflow 记录。
 - 修订候选先 pending，审批后以新 fact revision + 1 和 supersedesFactId 形成版本链，不原地覆盖旧事实。
 - 状态 CODE_IMPLEMENTED / NOT_VERIFIED；测试用例已补充但未执行。002E-5 继续处理作者来源上下文投影与事件时间线。
+
+- 同一目标事实最多保留一个 pending 作者修订候选；创建时在 novel 锁内检查并拒绝重复待审批修订，避免并行候选造成审批队列歧义。
