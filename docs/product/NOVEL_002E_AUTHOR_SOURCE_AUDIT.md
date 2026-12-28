@@ -1,0 +1,120 @@
+# NOVEL-002E 作者来源 Canon 静态审计报告
+
+> 日期：2026-12-28  
+> 分支：`fix/canon-approval-concurrency`  
+> 审计基线：`4e541cf7c1f480a2569d98faa1038023ddc7eb6f`  
+> 状态：STATIC_AUDIT_COMPLETED / DESIGN_DECISION_RECORDED / IMPLEMENTATION_NOT_STARTED
+
+## 1. 审计范围
+
+- `db/schema.ts` 与 `db/migrations/0012_canon_lifecycle_metadata.sql`
+- `api/chapter-router.ts` 的 Canon 提取和 `reviewCanon`
+- `api/novel-router.ts` 的作品详情数据读取
+- `api/novel-context.ts` 的事实查询、投影和上下文注入
+- `src/pages/studio/CanonPage.tsx` 与 `novel-types.ts`
+- `NOVEL_002_CANON_LIFECYCLE_CONTRACT.md` 与实施计划
+
+本报告是静态源码审计，不代表数据库、运行时或业务验收。
+
+## 2. 结论摘要
+
+当前 Schema 虽已声明 `author_entry`、`author_revision` 两种 sourceType，但它们尚不构成可运行的作者来源流程。阻断发生在四层：
+
+1. **数据模型**：`canon_changes.chapterId`、`canon_facts.chapterId` 和 `canon_changes.baseVersion` 均为 NOT NULL。
+2. **审批事务**：`reviewCanon` 无条件锁定来源章节并校验章节版本；来源白名单排除 `author_entry`；Retcon 目标无条件要求来源章节已批准。
+3. **上下文投影**：`CanonProjectionFact.chapterId` 与 ledger 的 `sourceChapterId` 是必填 number；投影无条件要求来源章节存在且 approved。
+4. **作者 UI**：所有候选都按章节版本判断 stale，并无条件显示章节跳转；作者来源候选会被误判或呈现无效导航。
+
+因此不能只新增页面按钮，也不能仅把 chapterId 改 nullable 后就宣称完成。
+
+## 3. 逐层审计结果
+
+### 3.1 Schema 与迁移
+
+| 对象 | 当前事实 | 作者来源影响 |
+|---|---|---|
+| canon_changes.chapterId | 必填 | 无法表达无章节来源候选 |
+| canon_changes.baseVersion | 必填 | 无法表达不依赖章节正文版本的候选 |
+| canon_facts.chapterId | 必填 | 无法表达作者来源事实 |
+| canon_changes.baseCanonVersion | nullable | 应用审批时已要求有效基线；作者候选需强制提供 |
+| canon_facts.changeId | 必填且唯一 | 可继续作为事实到不可变候选的来源关联 |
+| workflowRunId | nullable | 手工作者操作可保持 NULL，不需要伪造 workflow |
+| sourceType | 已包含四种来源 | 只是枚举，不会自动改变事务/投影语义 |
+| sourceAnchor | varchar(255) nullable | 可存可选作者来源说明，不应充当来源身份主键 |
+
+0012 的历史回填已按章节来源建立事实身份和时间锚点。0013 不应重写历史来源，只需预检既有章节关系后放宽列可空性。
+
+### 3.2 写入与审批
+
+- 当前章节提取在 `chapter-router.ts` 写入 `canon_changes`，明确设置 chapterId、baseVersion、sourceType=chapter_extraction、baseCanonVersion 和 validFrom。
+- 当前事实仅由 `reviewCanon` 写入 `canon_facts`。
+- `reviewCanon` 先读取候选路由键，再锁 novel、change、chapter；chapter 锁定是无条件的。
+- 审批仅接受 chapter_extraction 和 author_revision；author_entry 会被拒绝。
+- 所有批准都比较章节 baseVersion；作者来源没有章节版本可供比较。
+- Retcon 目标来源章节查询无条件执行，因此作者来源事实无法成为合法目标。
+- 章节候选的 chapter 状态更新、兄弟候选重基线和 workflow 完成逻辑均依赖 chapterId/workflowRunId；作者来源必须跳过章节专属分支，不能以 NULL 参与普通等值查询。
+
+### 3.3 读取与投影
+
+- `novel.detail` 按 novelId/userId 查询完整 changes，不依赖 chapterIds。
+- `buildNovelContext` 按 novelId/userId 读取 facts，并 LEFT JOIN canon_changes 取 characterId；这一读取结构可承载作者来源。
+- `projectCanonFacts` 仍把 chapterId 当必填，并先做 chapterById 查找；作者来源会得到 source_chapter_missing。
+- 对章节来源，source chapter approved 和章节顺序边界必须保留。
+- 对作者来源，必须改为验证 sourceType、chapterId=NULL、changeId 来源候选 approved、owner/novel 关联和审批元数据，再只按 validFrom/validUntil 判断故事时间。
+- ledger 的 sourceChapterId 应 nullable，并显式增加 sourceChangeId，不能用虚构 chapterId 补齐。
+
+### 3.4 UI
+
+- CanonPage 当前 pending 候选通过 change.chapterId 找章节，并以 chapter.version !== change.baseVersion 判断 stale。
+- 作者来源候选应按 baseCanonVersion 冲突状态判断，不使用章节版本 stale。
+- 章节来源保留“对照正文”链接；作者来源不显示章节跳转。
+- 事实列表应按 sourceType 显示“章节提取/作者新增/作者修订”，不能把 null chapterId 渲染成章节编号。
+- 作者候选需要展示 validFrom、修订原因、来源说明和 Canon 基线，审批动作仍由作者确认。
+
+## 4. 最小兼容模型决策
+
+采用**来源分支模型 + nullable chapterId**，不引入通用来源平台或额外作者来源表。
+
+| 字段 | 章节来源 | 作者来源 |
+|---|---|---|
+| changes.chapterId / facts.chapterId | 必填 | NULL |
+| changes.baseVersion | 必填 | NULL |
+| baseCanonVersion | 必填 | 必填 |
+| validFrom | 章节号/兼容锚点 | 作者明确指定正整数章节锚点 |
+| workflowRunId | 可空 | NULL |
+| provenance | chapterId + 正文版本 + changeId | userId + createdAt + sourceType + changeId + approvedAt/approvedBy |
+
+当前产品是单作者 owner 模型，候选 userId/createdAt 与事实 approvedAt/approvedBy 足以追溯作者提交和批准。sourceAnchor 只作为可选说明/定位，不作为主身份。多协作者身份模型不在本批次扩展。
+
+### 时间规则
+
+- author_entry 必须明确提供 validFrom，禁止默认当前章节或系统时间。
+- 当前 validFrom 仍按章节序号解释；N 表示从第 N 章开始生效。
+- author_revision 必须继承目标事实 validFrom；Retcon 不得改写原始生效时间。
+- 角色获知时间和 POV 可见性仍由 NOVEL-004 处理。
+
+## 5. 分批实施建议
+
+1. **002E-1 Schema/迁移**：changes.chapterId、facts.chapterId、changes.baseVersion 改 nullable；新增 0013 迁移。迁移先校验现存 change/fact 的 chapter/novel/owner/change 关联，历史行保持原样。
+2. **002E-2 审批事务**：来源分支校验；章节来源保留章节锁和 baseVersion，作者来源只依赖 novel Canon 基线；更新 Retcon 目标来源批准判断。
+3. **002E-3 作者新增**：author_entry 候选 API/UI，作者明确选择 validFrom，批准后产生新 factKey/revision=1。
+4. **002E-4 作者修订**：author_revision 候选 API/UI，必须选目标事实并填写原因，继承 factKey/revision+1/validFrom。
+5. **002E-5 投影/UI/测试**：作者来源纳入投影账本；补来源缺失、未批准候选、时间边界、Retcon 多级链和章节来源回归测试用例。
+
+每一批先静态审查并补测试用例；按现有约束不执行测试、迁移或业务验收。
+
+## 6. 必须保持的安全不变量
+
+- 作者候选在批准前绝不进入正式上下文。
+- 作者来源不得伪造 chapterId、chapter version 或 workflowRunId。
+- 所有来源类型必须与 chapterId/baseVersion 的空值组合严格匹配；矛盾组合 fail-closed。
+- 所有批准仍锁 novel 并校验 baseCanonVersion，事实写入、候选状态和 canonVersion 原子提交。
+- 作者来源 Retcon 仍必须指向同一作品已批准事实；不能因目标无章节来源而跳过候选批准检查。
+- Retcon 不原地覆盖旧事实；factKey/revision/supersedesFactId/revisionReason 规则不变。
+- 章节来源既有审批、上下文发布和 Retcon 行为不得回退。
+
+## 7. 本轮状态与未完成事项
+
+本轮只完成静态审计、最小模型决策和文档同步；未修改 Schema/API/UI，未新增迁移。未运行 Vitest、TypeScript、lint、build、CI、数据库迁移、真实模型调用或业务验收。
+
+下一批建议从 002E-1 开始。0013 迁移和应用层来源组合约束完成前，不应开放作者候选写入入口。
