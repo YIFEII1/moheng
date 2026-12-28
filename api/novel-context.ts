@@ -226,6 +226,10 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
     if (!fact || !baseEligible.has(factId) || branchConflicts.has(factId)) return false;
     chainVisiting.add(factId);
     let valid = true;
+    if (fact.supersedesFactId == null && fact.revision != null && fact.revision !== 1) {
+      chainErrors.add(factId);
+      valid = false;
+    }
     if (typeof fact.supersedesFactId === "number") {
       const parent = factById.get(fact.supersedesFactId);
       if (!parent) {
@@ -267,7 +271,6 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
 
   const included: T[] = [];
   for (const fact of facts) {
-    const sourceChapter = chapterById.get(fact.chapterId);
     const children = successors.get(fact.id) ?? [];
     let outcome: "included" | "excluded" = "excluded";
     let reason = decisions.get(fact.id)?.reason ?? "approved_source_and_valid_time";
@@ -283,9 +286,6 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
         outcome = "included";
         reason = "retcon_branch_conflict_preserved_predecessor";
       }
-    } else if (branchConflicts.has(fact.id)) {
-      reason = "retcon_branch_conflict";
-      integrityError = true;
     } else if (blockedByUnpublishedAncestor.has(fact.id)) {
       reason = "superseded_predecessor_not_published";
     } else if (chainErrors.has(fact.id) || !chainEligible.has(fact.id)) {
@@ -317,18 +317,6 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
       revision: fact.revision ?? null, sourceType: fact.sourceType ?? null,
       supersedesFactId: fact.supersedesFactId ?? null, integrityError,
     });
-  }
-
-  // A Retcon whose predecessor is not published must not leapfrog that
-  // predecessor, even if the descendant's own chapter is approved.
-  for (const fact of facts) {
-    if (fact.supersedesFactId == null || !baseEligible.has(fact.id)) continue;
-    if (!chainEligible.has(fact.id)) {
-      const prior = decisions.get(fact.id);
-      if (prior && prior.reason === "retcon_chain_integrity_error" && !chainErrors.has(fact.id)) {
-        prior.reason = "superseded_predecessor_not_published";
-      }
-    }
   }
 
   const selectedFacts = included.slice(-240);
