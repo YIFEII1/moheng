@@ -48,60 +48,6 @@ export async function buildNovelContext(novelId: number, userId: number, beforeC
         eq(canonFacts.userId, userId)
       ))
       .orderBy(desc(canonFacts.createdAt), desc(canonFacts.id)),
-
-    priorApprovedChapterIds.length
-      ? getDb().select({
-          id: canonFacts.id,
-          chapterId: canonFacts.chapterId,
-          changeId: canonFacts.changeId,
-          kind: canonFacts.kind,
-          title: canonFacts.title,
-          content: canonFacts.content,
-          factKey: canonFacts.factKey,
-          revision: canonFacts.revision,
-          sourceType: canonFacts.sourceType,
-          validFrom: canonFacts.validFrom,
-          validUntil: canonFacts.validUntil,
-          sourceAnchor: canonFacts.sourceAnchor,
-          supersedesFactId: canonFacts.supersedesFactId,
-          recordedAt: canonFacts.recordedAt,
-          approvedAt: canonFacts.approvedAt,
-          approvedBy: canonFacts.approvedBy,
-          createdAt: canonFacts.createdAt,
-          characterId: canonChanges.characterId,
-        }).from(canonFacts)
-          .leftJoin(canonChanges, eq(canonFacts.changeId, canonChanges.id))
-          .leftJoin(supersedingFact, and(
-            eq(supersedingFact.supersedesFactId, canonFacts.id),
-            eq(supersedingFact.novelId, novelId),
-            eq(supersedingFact.userId, userId)
-          ))
-          .leftJoin(supersedingChapter, and(
-            eq(supersedingChapter.id, supersedingFact.chapterId),
-            eq(supersedingChapter.novelId, novelId),
-            eq(supersedingChapter.userId, userId)
-          ))
-          .where(and(
-            eq(canonFacts.novelId, novelId),
-            eq(canonFacts.userId, userId),
-            inArray(canonFacts.chapterId, priorApprovedChapterIds),
-            // A Retcon only retires its target from context after the
-            // replacement's source chapter itself becomes approved.
-            or(
-              isNull(supersedingFact.id),
-              isNull(supersedingChapter.id),
-              ne(supersedingChapter.status, "approved")
-            ),
-            ...(beforeChapterNumber == null ? [] : [
-              lte(canonFacts.validFrom, beforeChapterNumber),
-              or(
-                isNull(canonFacts.validUntil),
-                gt(canonFacts.validUntil, beforeChapterNumber)
-              )
-            ])
-          ))
-          .orderBy(desc(canonFacts.createdAt), desc(canonFacts.id)).limit(240)
-      : Promise.resolve([]),
     beforeChapterNumber == null
       ? getDb().select().from(plotEvents)
           .where(and(eq(plotEvents.novelId, novelId), eq(plotEvents.userId, userId)))
