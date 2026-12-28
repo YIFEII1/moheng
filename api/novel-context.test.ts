@@ -125,7 +125,7 @@ describe("Canon fact temporal and Retcon projection", () => {
     chapters: [
       { id: 1, number: 1, title: "第一章", summary: "一", content: "一", status: "approved" },
       { id: 2, number: 2, title: "第二章", summary: "二", content: "二", status: "approved" },
-      { id: 3, number: 3, title: "第三章", summary: "三", content: "三", status: "approved" },
+      { id: 3, number: 3, title: "第三章", summary: "三", content: "三", status: "draft" },
       { id: 4, number: 4, title: "第四章", summary: "当前", content: "", status: "draft" },
     ],
   };
