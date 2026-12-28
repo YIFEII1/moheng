@@ -53,6 +53,58 @@ export function hasCurrentCanonApprovalBase(
     candidateBaseCanonVersion === currentCanonVersion;
 }
 
+export type CanonSourceType = "chapter_extraction" | "author_entry" | "author_revision";
+
+export interface CanonSourceShape {
+  sourceType: string | null;
+  chapterId: number | null;
+  baseVersion: number | null;
+  baseCanonVersion: number | null;
+  validFrom: number | null;
+  workflowRunId: number | null;
+  targetFactId: number | null;
+  revisionReason: string | null;
+}
+
+/** Fail-closed validation for the two supported Canon provenance branches. */
+export function hasValidCanonSourceShape(candidate: CanonSourceShape): boolean {
+  if (
+    candidate.baseCanonVersion === null ||
+    !Number.isInteger(candidate.baseCanonVersion) ||
+    candidate.baseCanonVersion < 1 ||
+    candidate.validFrom === null ||
+    !Number.isInteger(candidate.validFrom) ||
+    candidate.validFrom < 1
+  ) return false;
+
+  if (candidate.sourceType === "chapter_extraction") {
+    return candidate.chapterId !== null &&
+      Number.isInteger(candidate.chapterId) && candidate.chapterId > 0 &&
+      candidate.baseVersion !== null &&
+      Number.isInteger(candidate.baseVersion) && candidate.baseVersion > 0;
+  }
+
+  if (candidate.sourceType === "author_entry") {
+    return candidate.chapterId === null &&
+      candidate.baseVersion === null &&
+      candidate.workflowRunId === null &&
+      candidate.targetFactId === null &&
+      (candidate.revisionReason === null || candidate.revisionReason.trim().length === 0);
+  }
+
+  if (candidate.sourceType === "author_revision") {
+    return candidate.chapterId === null &&
+      candidate.baseVersion === null &&
+      candidate.workflowRunId === null &&
+      candidate.targetFactId !== null &&
+      Number.isInteger(candidate.targetFactId) &&
+      candidate.targetFactId > 0 &&
+      Boolean(candidate.revisionReason?.trim());
+  }
+
+  return false;
+}
+
 export interface CanonRetconCandidate {
   sourceType: string | null;
   targetFactId: number | null;
@@ -76,14 +128,14 @@ export function canApproveCanonRetcon(
   candidate: CanonRetconCandidate,
   target: CanonRetconTarget,
   targetSourceStatus: string | null,
-  targetChapterApproved: boolean,
+  targetSourcePublished: boolean,
   hasReplacement: boolean,
 ): boolean {
   return candidate.sourceType === "author_revision" &&
     candidate.targetFactId === target.id &&
     Boolean(candidate.revisionReason?.trim()) &&
     targetSourceStatus === "approved" &&
-    targetChapterApproved &&
+    targetSourcePublished &&
     target.factKey !== null &&
     target.factKey.trim().length > 0 &&
     target.revision !== null &&
