@@ -1,4 +1,5 @@
 import { authRouter } from "./auth-router";
+import { animeRouter } from "./anime-router";
 import { chapterRouter } from "./chapter-router";
 import { createRouter, publicQuery } from "./middleware";
 import { novelRouter } from "./novel-router";
@@ -13,6 +14,7 @@ export const appRouter = createRouter({
   novel: novelRouter,
   chapter: chapterRouter,
   visual: visualRouter,
+  anime: animeRouter,
   system: systemRouter,
 });
 
