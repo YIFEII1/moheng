@@ -225,8 +225,8 @@ describe("Canon projection decision ledger and Retcon chain integrity", () => {
     );
     const result = projectCanonFacts([
       { id: 10, chapterId: 1, validFrom: 1, factKey: "chain", revision: 1, title: "A" },
-      { id: 11, chapterId: 3, validFrom: 1, factKey: "chain", revision: 2, supersedesFactId: 10, title: "B" },
-      { id: 12, chapterId: 4, validFrom: 1, factKey: "chain", revision: 3, supersedesFactId: 11, title: "C" },
+      { id: 11, chapterId: 3, validFrom: 1, factKey: "chain", revision: 2, sourceType: "author_revision", supersedesFactId: 10, title: "B" },
+      { id: 12, chapterId: 4, validFrom: 1, factKey: "chain", revision: 3, sourceType: "author_revision", supersedesFactId: 11, title: "C" },
     ], approvedChapters, 5);
 
     expect(result.facts.map((fact) => fact.id)).toEqual([12]);
