@@ -232,3 +232,11 @@ flowchart TD
 - 事实写入使用显式 validFrom，作者来源不伪造 chapterId，作者事件可写入无章节来源的 plot_events。
 - 章节兄弟候选重基线、章节状态回写和 workflow 完成逻辑保留原有章节/工作流条件分支。
 - 新增策略测试及 router DB 集成测试用例；全部仅编写/静态审阅，未执行。当前不得标记 VERIFIED 或 ACCEPTED。
+
+
+### NOVEL-002E-3 — 作者新增事实 API/UI（2026-12-28）
+
+- 状态：CODE_IMPLEMENTED / NOT_VERIFIED；数据库迁移仍未执行。
+- 新增作者新增候选 API 与 Canon 页面表单。候选在 novel 锁内获取 Canon 基线，明确 validFrom，人物状态/知识校验已确认人物；候选只进入 pending，不直接发布。
+- 作者来源候选以 Canon 版本判断 stale；事件类型暂不开放，待 002E-5。
+- 新增 schema 单元测试和路由 DB 集成测试用例，未执行。
