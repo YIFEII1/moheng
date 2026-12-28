@@ -150,3 +150,17 @@
 - 暂不开放 event 类型，避免作者来源事件在 002E-5 前无法进入按 validFrom 过滤的剧情事件上下文。候选风险字段默认 medium，仅为作者声明，不代表自动风险评估。
 - CanonPage 新增作者新增表单；作者来源候选以 Canon 版本而非章节正文版本判断 stale，且不显示章节跳转。
 - 作者来源候选仍须通过既有 reviewCanon 审批事务后才生成 canon_facts。新增策略和 DB 集成测试源码已补充，未运行。
+
+
+## 11. NOVEL-002E-4 作者修订正式事实入口（2026-12-28）
+
+- 状态：CODE_IMPLEMENTED / NOT_VERIFIED；未执行自动化验证。
+- 新增 `authorCanonRevisionSchema` 与 `chapter.createCanonRevision`。请求仅允许提供 novelId、targetFactId、修订后标题/内容和必填修订原因；不接受客户端指定 factKey、revision、kind、characterId 或 validFrom。
+- 创建事务以 novel 行作为 Canon 串行化点，按 novel → source change → source chapter（章节来源时）→ target fact 的顺序加锁，与审批事务保持一致。
+- 目标必须属于当前 owner/novel，来源候选已批准，事实具有 approvedAt/approvedBy、factKey、正整数 revision/validFrom，且来源类型与候选一致。章节来源要求来源章节已批准；作者来源要求 chapterId/baseVersion/workflowRunId 均为空且来源形状有效。
+- 只允许修订当前未被后继替代、validUntil 仍为空的事实。人物状态/知识从目标 change 继承人物绑定，并重新校验人物仍属于当前作品且为 confirmed。
+- 新候选写入 author_revision，chapterId/baseVersion/workflowRunId 为 NULL；baseCanonVersion 使用锁内作品版本；validFrom、kind、characterId 从目标继承；审批时沿用 reviewCanon 创建 factKey 相同、revision+1、supersedesFactId 指向目标的正式事实。
+- CanonPage 增加“修订正式事实”表单。作者选择当前事实，填写新标题、内容和修订原因；类型、人物、生效章节及版本身份由服务端继承。修订提交后只出现在待审批列表，批准前旧事实仍保持正式状态。
+- 新增 schema 单元测试用例，以及 DB 集成用例：作者来源目标的候选创建与字段继承、目标已被替代时拒绝。此前已有的 reviewCanon Retcon 审批集成用例继续覆盖正式发布链路。
+- 验证边界：未运行 Vitest、TypeScript、lint、build、CI、数据库迁移或业务验收。实现状态为 CODE_IMPLEMENTED / NOT_VERIFIED。
+- 遗留：需要后续静态复核 UI facts 数据投影字段与页面类型推断；002E-5 仍负责作者来源上下文投影、事件时间线与投影账本统一。
