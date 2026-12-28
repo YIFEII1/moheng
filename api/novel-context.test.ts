@@ -437,3 +437,60 @@ describe("author Canon event prompt projection", () => {
     expect(prompt).not.toContain("密信被发现");
   });
 });
+
+describe("author-source knowledge and foreshadowing context", () => {
+  const source = {
+    chapterId: null,
+    changeId: 990,
+    sourceType: "author_entry",
+    changeStatus: "approved",
+    changeSourceType: "author_entry",
+    changeChapterId: null,
+    changeValidFrom: 2,
+    changeBaseVersion: null,
+    changeBaseCanonVersion: 1,
+    changeWorkflowRunId: null,
+    approvedAt: new Date("2026-12-28T00:00:00Z"),
+    approvedBy: 1,
+    novelId: 9,
+    userId: 1,
+    changeNovelId: 9,
+    changeUserId: 1,
+    validFrom: 2,
+    validUntil: null,
+    factKey: "author-knowledge",
+    revision: 1,
+    characterId: 8,
+  };
+  const chapters = [
+    { id: 1, number: 1, title: "第一章", summary: "一", content: "一", status: "approved" },
+    { id: 2, number: 2, title: "第二章", summary: "二", content: "二", status: "approved" },
+    { id: 3, number: 3, title: "第三章", summary: "三", content: "", status: "draft" },
+  ];
+
+  it("includes story-time anchors for author-sourced character knowledge", () => {
+    const context = {
+      novel: { title: "知识边界" }, brief: null,
+      people: [{ id: 8, name: "林", role: "主角", goal: "", fear: "", personality: "", appearance: "", secret: "", status: "confirmed" }],
+      rules: [],
+      facts: [{ ...source, id: 991, kind: "knowledge", title: "林知道密信密码", content: "密码是月光。" }],
+      events: [], foreshadowings: [], chapters,
+    } as unknown as Parameters<typeof contextText>[0];
+    const prompt = contextText(context, 3);
+    expect(prompt).toContain("人物知识变更记录");
+    expect(prompt).toContain('"storyChapter": 2');
+    expect(prompt).toContain("林知道密信密码");
+  });
+
+  it("exposes author-sourced foreshadowings in the active foreshadowing context", () => {
+    const context = {
+      novel: { title: "伏笔边界" }, brief: null, people: [], rules: [],
+      facts: [{ ...source, id: 992, kind: "foreshadowing", title: "门后的敲击声", content: "每到午夜，旧门后都会传来三声敲击。" }],
+      events: [], foreshadowings: [], chapters,
+    } as unknown as Parameters<typeof contextText>[0];
+    const prompt = contextText(context, 3);
+    expect(prompt).toContain("作者维护的正史伏笔");
+    expect(prompt).toContain("门后的敲击声");
+    expect(prompt).toContain('"storyChapter": 2');
+  });
+});
