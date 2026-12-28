@@ -151,8 +151,8 @@ describe("Canon fact temporal and Retcon projection", () => {
         chapter.id === 3 ? { ...chapter, status: "approved" } : chapter
       ),
       facts: [
-        { id: 10, chapterId: 1, validFrom: 1, title: "旧事实", content: "旧内容" },
-        { id: 11, chapterId: 3, validFrom: 1, supersedesFactId: 10, title: "修订事实", content: "新内容" },
+        { id: 10, chapterId: 1, validFrom: 1, factKey: "fact-a", revision: 1, title: "旧事实", content: "旧内容" },
+        { id: 11, chapterId: 3, validFrom: 1, factKey: "fact-a", revision: 2, sourceType: "author_revision", supersedesFactId: 10, title: "修订事实", content: "新内容" },
       ],
     } as unknown as Parameters<typeof contextText>[0];
 
@@ -238,7 +238,7 @@ describe("Canon projection decision ledger and Retcon chain integrity", () => {
     const result = projectCanonFacts([
       { id: 20, chapterId: 1, validFrom: 1, factKey: "branch", revision: 1, title: "原事实" },
       { id: 21, chapterId: 2, validFrom: 1, factKey: "branch", revision: 2, sourceType: "author_revision", supersedesFactId: 20, title: "后继一" },
-      { id: 22, chapterId: 4, validFrom: 1, factKey: "branch", revision: 2, supersedesFactId: 20, title: "后继二" },
+      { id: 22, chapterId: 4, validFrom: 1, factKey: "branch", revision: 2, sourceType: "author_revision", supersedesFactId: 20, title: "后继二" },
     ], chapters, 5);
 
     expect(result.facts.map((fact) => fact.id)).toEqual([20]);
