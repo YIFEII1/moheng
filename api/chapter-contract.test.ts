@@ -202,3 +202,32 @@ describe("Canon source branch contract", () => {
     expect(hasValidCanonSourceShape({ ...base, validFrom: null })).toBe(false);
   });
 });
+
+
+describe("authorCanonEntrySchema", () => {
+  const base = {
+    novelId: 7,
+    title: "作者补充事实",
+    content: "这条事实从指定章节开始生效。",
+    kind: "fact" as const,
+    validFrom: 4,
+  };
+
+  it("requires an explicit positive story-time anchor and non-empty text", () => {
+    expect(authorCanonEntrySchema.safeParse(base).success).toBe(true);
+    expect(authorCanonEntrySchema.safeParse({ ...base, validFrom: 0 }).success).toBe(false);
+    expect(authorCanonEntrySchema.safeParse({ ...base, title: "  " }).success).toBe(false);
+    expect(authorCanonEntrySchema.safeParse({ ...base, content: "  " }).success).toBe(false);
+  });
+
+  it("requires a character binding only for character state and knowledge", () => {
+    expect(authorCanonEntrySchema.safeParse({ ...base, kind: "character_state" }).success).toBe(false);
+    expect(authorCanonEntrySchema.safeParse({ ...base, kind: "character_state", characterId: 17 }).success).toBe(true);
+    expect(authorCanonEntrySchema.safeParse({ ...base, kind: "knowledge", characterId: 17 }).success).toBe(true);
+    expect(authorCanonEntrySchema.safeParse({ ...base, characterId: 17 }).success).toBe(false);
+  });
+
+  it("does not expose event entry before event timeline projection is supported", () => {
+    expect(authorCanonEntrySchema.safeParse({ ...base, kind: "event" }).success).toBe(false);
+  });
+});
