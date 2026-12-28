@@ -4,6 +4,7 @@ import type { HttpBindings } from "@hono/node-server";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { appRouter } from "./router";
 import { handleAnimeSourceUpload } from "./anime-upload";
+import { handleAnimeSourceAnalysis } from "./anime-analysis";
 import { createContext } from "./context";
 import { env } from "./lib/env";
 import { log } from "./lib/logger";
@@ -77,6 +78,7 @@ app.post(
   handleClientLog
 );
 app.post("/api/anime/sources", bodyLimit({ maxSize: 100 * 1024 * 1024 }), async c => handleAnimeSourceUpload(c.req.raw));
+app.post("/api/anime/sources/:id/analyze", async c => handleAnimeSourceAnalysis(c.req.raw, c.req.param("id")));
 app.all("/api/*", c => c.json({ error: "Not Found" }, 404));
 
 // Unhandled request errors must reach /tmp/kimi-logs/app.log, not just stdout:
