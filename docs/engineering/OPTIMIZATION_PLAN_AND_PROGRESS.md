@@ -867,6 +867,6 @@
 - 审批策略拒绝来源字段矛盾：chapter_extraction 要求 chapterId/baseVersion；author_entry/author_revision 要求二者及 workflowRunId 均 NULL，且 baseCanonVersion/validFrom 有效；author_entry 禁止 Retcon 元数据，author_revision 必须有目标和修订原因；migration 不作为新候选审批来源。
 - 审批仍锁 novel/change；仅章节来源锁 chapter 并校验正文版本。两类来源均在同一事务校验 Canon 基线、审批候选、写入事实并递增 canonVersion。
 - Retcon 目标按来源分支校验：章节来源要求章节 approved；作者来源要求来源候选 approved、事实/候选/作品/owner/sourceType 关联一致且审批元数据完整。其他 Retcon 完整性守卫继续生效。
-- 作者来源事实不伪造 chapterId，validFrom 使用作者明确锚点；作者来源 event 可在 plot_events.chapterId=NULL 时记录。
+- 作者来源事实不伪造 chapterId，validFrom 使用作者明确锚点；作者来源 event 的 plot_events 派生暂缓到 002E-5，待上下文查询按 validFrom 过滤后再接入。
 - 作者新增/修订候选创建 API/UI 仍未开放；本批不代表端到端作者编辑功能交付。
 - 未运行 Vitest、TypeScript、lint、build、CI、数据库迁移或业务验收。
