@@ -188,7 +188,7 @@
 
 ### ANIME-001 — 领域边界与数据契约
 
-状态：PLANNED
+状态：IMPLEMENTED（初版领域 Schema / 输入契约 / 数据库迁移已提交；待运行环境验证）
 
 - 冻结输入/输出范围、实体关系、来源和授权契约。
 - 定义漫画页/漫画格/视频片段/关键帧/镜头/资产/生产包 Schema。
@@ -199,7 +199,7 @@
 
 ### ANIME-002 — 动漫项目骨架
 
-状态：PLANNED
+状态：IN_PROGRESS（项目 CRUD API 已提交；前端工作区与端到端权限测试未完成）
 
 - 项目创建/列表/详情。
 - 项目工作区路由与导航。
@@ -350,8 +350,8 @@
 
 | ID | 任务 | 状态 |
 |---|---|---|
-| ANIME-001 | 领域边界与数据契约 | DESIGN_BASELINE_CREATED |
-| ANIME-002 | 动漫项目骨架 | PLANNED |
+| ANIME-001 | 领域边界与数据契约 | IMPLEMENTED_SCHEMA_AND_CONTRACT（待环境验证） |
+| ANIME-002 | 动漫项目骨架 | IN_PROGRESS_API_ONLY |
 | ANIME-003 | 漫画导入与页面解析 | PLANNED |
 | ANIME-004 | 视频参考导入与解析 | PLANNED |
 | ANIME-005 | Anime Bible 与资产中心 | PLANNED |
@@ -360,10 +360,15 @@
 | ANIME-008 | 质量检查与增量修订 | PLANNED |
 | ANIME-009 | 生产包导出与未来视频执行器契约 | PLANNED |
 
-### 本次基线审计结论
+### 本轮源码复核与实现记录（2026-12-28）
 
-- 已确认现有视觉资产仅支持 Brief、外部图片上传和审核，不是实际生图或动漫生产流水线。
-- 已确认当前任务系统和存储可以复用，但动漫领域数据不能直接复用小说章节/人物/视觉资产语义。
-- 已确认当前 AI Provider 以文本结构化输出为主；视频理解、视觉多模态和模型执行能力需要单独验证/扩展。
-- 尚未修改业务 Schema/API/UI；尚未执行自动化测试；尚未调用真实模型；尚未导入真实素材。
+- 复核基线：分支 `feat/anime-production-workflow`，实现前 HEAD 为 `1f21f5e16f19b3145970aa10b314f2d3d6b26a22`。
+- 新增独立 `db/anime-schema.ts`，并由 `db/schema.ts` 导出；动漫域没有复用小说 `characters` / `visual_assets`。
+- 新增 7 张独立领域表：`anime_projects`、`anime_sources`、`comic_pages`、`comic_panels`、`anime_characters`、`video_segments`、`anime_shots`。
+- 新增迁移 `db/migrations/0014_anime_production_domain.sql` 并登记到 Drizzle migration journal。迁移尚未在数据库执行。
+- 新增 `api/anime-contract.ts`、`api/anime-router.ts`，并注册 `appRouter.anime`。目前提供 `listProjects`、`getProject`、`createProject`、`updateProject`，查询和更新均带当前用户 owner 条件。
+- 新增项目输入契约测试 `api/anime-contract.test.ts`。
+- 当前实现仅覆盖数据模型与项目 API 骨架；前端工作区、素材上传、漫画/PDF/CBZ 解析、视频抽帧、任务编排、生产包导出均未实现。
+- 本轮通过 GitHub Contents API 完成提交；当前执行环境没有本地检出仓库，因此尚未实际运行 `npm run check`、`npm test`、`npm run lint` 或 `npm run build`。不得将测试标记为通过。
+- 尚未执行数据库迁移，未上传素材，未调用任何 AI/视频模型，也未触碰生产数据。
 
