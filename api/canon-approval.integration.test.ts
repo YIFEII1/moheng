@@ -29,7 +29,7 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
     const context = {
       req: new Request("http://localhost"),
       resHeaders: new Headers(),
-      user: { id: 1 } as NonNullable<TrpcContext["user"]>,
+      user: { id: 1 } as unknown as NonNullable<TrpcContext["user"]>,
     } satisfies TrpcContext;
     return chapterRouter.createCaller(context);
   }
