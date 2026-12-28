@@ -75,24 +75,30 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
 
   async function createCandidate(input: {
     novelId: number;
-    chapterId: number;
+    chapterId?: number | null;
+    baseVersion?: number | null;
+    validFrom?: number;
     title: string;
     kind?: "fact" | "event";
     workflowRunId?: number | null;
     baseCanonVersion?: number;
-    sourceType?: "chapter_extraction" | "author_revision";
+    sourceType?: "chapter_extraction" | "author_entry" | "author_revision";
     targetFactId?: number | null;
     revisionReason?: string | null;
   }) {
     const [result] = await pool.execute<ResultSetHeader>(
       `INSERT INTO canon_changes
         (novelId,chapterId,userId,baseVersion,sourceType,baseCanonVersion,validFrom,targetFactId,revisionReason,kind,title,content,status,createdAt,workflowRunId)
-       VALUES (?,?,1,1,?,?,1,?,?,?,?,'集成测试事实内容','pending',UTC_TIMESTAMP(),?)`,
+       VALUES (?,?,1,?,?,?, ?,?,?,?,?,'集成测试事实内容','pending',UTC_TIMESTAMP(),?)`,
       [
         input.novelId,
-        input.chapterId,
+        input.chapterId ?? null,
+        input.baseVersion !== undefined
+          ? input.baseVersion
+          : (input.sourceType === "author_revision" || input.sourceType === "author_entry" ? null : 1),
         input.sourceType ?? "chapter_extraction",
         input.baseCanonVersion ?? 1,
+        input.validFrom ?? 1,
         input.targetFactId ?? null,
         input.revisionReason ?? null,
         input.kind ?? "fact",
@@ -314,7 +320,8 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
     );
     const firstId = await createCandidate({
       novelId,
-      chapterId: firstRevisionChapterId,
+      chapterId: null,
+      baseVersion: null,
       title: "修订候选一",
       sourceType: "author_revision",
       targetFactId: targetFact.insertId,
@@ -322,7 +329,8 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
     });
     const secondId = await createCandidate({
       novelId,
-      chapterId: secondRevisionChapterId,
+      chapterId: null,
+      baseVersion: null,
       title: "修订候选二",
       sourceType: "author_revision",
       targetFactId: targetFact.insertId,
@@ -416,7 +424,8 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
     expect(Number(facts[1].revision)).toBe(2);
     expect(Number(facts[1].supersedesFactId)).toBe(Number(targetFact.insertId));
   });
-\n  it("allows only one concurrent approval against the same novel Canon version", async () => {
+
+  it("allows only one concurrent approval against the same novel Canon version", async () => {
     const { novelId, candidates } = await createNovelWithCandidates();
     const caller = createCaller();
 
