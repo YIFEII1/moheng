@@ -25,6 +25,7 @@ import { prose, structured } from "./ai/provider";
 import { buildNovelContext, contextText } from "./novel-context";
 import {
   authorCanonEntrySchema,
+  authorCanonRevisionSchema,
   canonExtractionSchema,
   canApproveCanonRetcon,
   hasCurrentCanonApprovalBase,
@@ -805,6 +806,157 @@ export const chapterRouter = createRouter({
         if (error instanceof TRPCError) throw error;
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
       }
+    }),
+
+  createCanonRevision: authedQuery
+    .input(authorCanonRevisionSchema)
+    .mutation(async ({ ctx, input }) => {
+      return getDb().transaction(async tx => {
+        // Read the immutable novel routing key before taking locks. All writes
+        // then follow the approval order: novel -> source change -> target fact.
+        const [factHint] = await tx
+          .select({ id: canonFacts.id, novelId: canonFacts.novelId, changeId: canonFacts.changeId })
+          .from(canonFacts)
+          .where(and(
+            eq(canonFacts.id, input.targetFactId),
+            eq(canonFacts.userId, ctx.user.id),
+            eq(canonFacts.novelId, input.novelId)
+          ));
+        if (!factHint)
+          throw new TRPCError({ code: "NOT_FOUND", message: "目标正史事实不存在或无权访问" });
+
+        const [novel] = await tx
+          .select()
+          .from(novels)
+          .where(and(
+            eq(novels.id, factHint.novelId),
+            eq(novels.userId, ctx.user.id)
+          ))
+          .for("update");
+        if (!novel)
+          throw new TRPCError({ code: "NOT_FOUND", message: "作品不存在或无权访问" });
+
+        const [targetChange] = await tx
+          .select()
+          .from(canonChanges)
+          .where(and(
+            eq(canonChanges.id, factHint.changeId),
+            eq(canonChanges.novelId, novel.id),
+            eq(canonChanges.userId, ctx.user.id)
+          ))
+          .for("update");
+        const [target] = await tx
+          .select()
+          .from(canonFacts)
+          .where(and(
+            eq(canonFacts.id, factHint.id),
+            eq(canonFacts.novelId, novel.id),
+            eq(canonFacts.userId, ctx.user.id),
+            eq(canonFacts.changeId, factHint.changeId)
+          ))
+          .for("update");
+        if (!target || !targetChange || targetChange.status !== "approved" ||
+            target.approvedAt === null || target.approvedBy !== ctx.user.id ||
+            target.factKey === null || target.factKey.trim() === "" ||
+            target.revision === null || !Number.isInteger(target.revision) || target.revision < 1 ||
+            target.validFrom === null || !Number.isInteger(target.validFrom) || target.validFrom < 1 ||
+            target.sourceType === null || target.sourceType !== targetChange.sourceType) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "目标事实来源或审批元数据不完整，不能创建修订",
+          });
+        }
+
+        const targetIsChapterSource =
+          target.sourceType === "chapter_extraction" || target.sourceType === "migration";
+        const targetIsAuthorSource =
+          target.sourceType === "author_entry" || target.sourceType === "author_revision";
+        if (targetIsChapterSource) {
+          if (target.chapterId === null || targetChange.chapterId !== target.chapterId ||
+              targetChange.baseVersion === null) {
+            throw new TRPCError({ code: "PRECONDITION_FAILED", message: "章节来源目标缺少有效章节来源" });
+          }
+          const [sourceChapter] = await tx
+            .select({ id: chapters.id })
+            .from(chapters)
+            .where(and(
+              eq(chapters.id, target.chapterId),
+              eq(chapters.novelId, novel.id),
+              eq(chapters.userId, ctx.user.id),
+              eq(chapters.status, "approved")
+            ))
+            .for("update");
+          if (!sourceChapter)
+            throw new TRPCError({ code: "PRECONDITION_FAILED", message: "目标事实来源章节尚未批准" });
+        } else if (targetIsAuthorSource) {
+          if (target.chapterId !== null || targetChange.chapterId !== null ||
+              targetChange.baseVersion !== null || targetChange.workflowRunId !== null ||
+              !hasValidCanonSourceShape(targetChange)) {
+            throw new TRPCError({ code: "PRECONDITION_FAILED", message: "作者来源目标字段组合无效" });
+          }
+        } else {
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "当前不支持修订该来源类型的事实" });
+        }
+
+        const [replacement] = await tx
+          .select({ id: canonFacts.id })
+          .from(canonFacts)
+          .where(and(
+            eq(canonFacts.novelId, novel.id),
+            eq(canonFacts.supersedesFactId, target.id)
+          ))
+          .limit(1);
+        if (replacement)
+          throw new TRPCError({ code: "CONFLICT", message: "目标事实已被后续版本替代，请选择当前版本" });
+
+        const requiresCharacter =
+          target.kind === "character_state" || target.kind === "knowledge";
+        if (requiresCharacter !== (targetChange.characterId !== null))
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "目标事实人物绑定不完整" });
+        if (targetChange.characterId !== null) {
+          const [character] = await tx
+            .select({ id: characters.id })
+            .from(characters)
+            .where(and(
+              eq(characters.id, targetChange.characterId),
+              eq(characters.novelId, novel.id),
+              eq(characters.userId, ctx.user.id),
+              eq(characters.status, "confirmed")
+            ))
+            .for("update");
+          if (!character)
+            throw new TRPCError({ code: "PRECONDITION_FAILED", message: "目标人物不存在、未确认或不属于当前作品" });
+        }
+
+        const [created] = await tx.insert(canonChanges).values({
+          novelId: novel.id,
+          chapterId: null,
+          characterId: targetChange.characterId,
+          userId: ctx.user.id,
+          baseVersion: null,
+          sourceType: "author_revision",
+          baseCanonVersion: novel.canonVersion,
+          validFrom: target.validFrom,
+          targetFactId: target.id,
+          revisionReason: input.revisionReason,
+          kind: target.kind as typeof canonChanges.$inferInsert.kind,
+          title: input.title,
+          content: input.content,
+          risk: "medium",
+          status: "pending",
+          workflowRunId: null,
+        }).$returningId();
+
+        return {
+          id: created.id,
+          targetFactId: target.id,
+          factKey: target.factKey,
+          revision: target.revision + 1,
+          validFrom: target.validFrom,
+          baseCanonVersion: novel.canonVersion,
+          status: "pending" as const,
+        };
+      });
     }),
 
   createCanonEntry: authedQuery
