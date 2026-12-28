@@ -9,8 +9,6 @@ const enabled = process.env.RUN_DB_INTEGRATION_TESTS === "1" && Boolean(process.
 describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => {
   let pool: Pool;
   const novelIds: number[] = [];
-  const chapterIds: number[] = [];
-  const changeIds: number[] = [];
 
   beforeAll(() => {
     pool = createPool(process.env.DATABASE_URL!);
@@ -55,7 +53,6 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
         [novelId, number, `并发审批章节 ${number}`],
       );
       const chapterId = chapterInsert.insertId;
-      chapterIds.push(chapterId);
 
       const [changeInsert] = await pool.execute<ResultSetHeader>(
         `INSERT INTO canon_changes
@@ -64,7 +61,6 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
         [novelId, chapterId, number, `候选事实 ${number}`],
       );
       const id = changeInsert.insertId;
-      changeIds.push(id);
       candidates.push({ id, chapterId });
     }
     return { novelId, candidates };
