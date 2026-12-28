@@ -126,12 +126,15 @@ export async function buildNovelContext(novelId: number, userId: number, beforeC
       .orderBy(desc(foreshadowings.updatedAt), desc(foreshadowings.id))
       .limit(120),
   ]);
+  const orderedFacts = facts.reverse();
+  const canonProjection = projectCanonFacts(orderedFacts, chapterRows, beforeChapterNumber);
   return {
     novel,
     brief: briefRows[0] ?? null,
     people,
     rules,
-    facts: facts.reverse(),
+    facts: orderedFacts,
+    canonProjection,
     events: events.reverse(),
     foreshadowings: foreshadowingRows,
     chapters: chapterRows,
@@ -354,11 +357,13 @@ export function contextText(context: Awaited<ReturnType<typeof buildNovelContext
       .filter((chapter) => chapter.status === "approved" && (!target || chapter.number < target.number))
       .map((chapter) => chapter.id)
   );
-  const projection = projectCanonFacts(
-    context.facts as CanonProjectionFact[],
-    context.chapters,
-    target?.number,
-  );
+  const projection = context.canonProjection?.targetChapterNumber === (target?.number ?? null)
+    ? context.canonProjection
+    : projectCanonFacts(
+        context.facts as CanonProjectionFact[],
+        context.chapters,
+        target?.number,
+      );
   // Context payload receives only the effective facts. The full include/exclude
   // ledger remains available to diagnostics without leaking filtering noise
   // into the model prompt.
