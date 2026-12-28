@@ -154,3 +154,30 @@ export function canApproveCanonRetcon(
     target.characterId === candidate.characterId &&
     !hasReplacement;
 }
+
+
+export const authorCanonEntrySchema = z.object({
+  novelId: z.number().int().positive(),
+  title: z.string().trim().min(1).max(255),
+  content: z.string().trim().min(1).max(10_000),
+  kind: z.enum(["fact", "character_state", "knowledge", "foreshadowing", "world_rule"]),
+  risk: z.enum(["low", "medium", "high"]).default("low"),
+  characterId: z.number().int().positive().nullable().default(null),
+  validFrom: z.number().int().positive(),
+}).superRefine((entry, ctx) => {
+  const requiresCharacter = entry.kind === "character_state" || entry.kind === "knowledge";
+  if (requiresCharacter && entry.characterId === null) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["characterId"],
+      message: "人物状态与人物知识必须绑定已确认人物",
+    });
+  }
+  if (!requiresCharacter && entry.characterId !== null) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["characterId"],
+      message: "非人物类正史不得绑定人物",
+    });
+  }
+});
