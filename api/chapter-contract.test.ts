@@ -107,30 +107,32 @@ describe("Canon approval concurrency contract", () => {
   };
 
   it("accepts a Retcon only when its target is the approved current fact", () => {
-    expect(canApproveCanonRetcon(candidate, target, "approved", false)).toBe(true);
+    expect(canApproveCanonRetcon(candidate, target, "approved", true, false)).toBe(true);
   });
 
   it.each([
     ["wrong source", { ...candidate, sourceType: "chapter_extraction" }, target, "approved", false],
     ["wrong target ID", { ...candidate, targetFactId: 92 }, target, "approved", false],
     ["missing reason", { ...candidate, revisionReason: "  " }, target, "approved", false],
-    ["unapproved source", candidate, target, "pending", false],
-    ["missing source", candidate, target, null, false],
-    ["missing fact key", candidate, { ...target, factKey: null }, "approved", false],
-    ["missing revision", candidate, { ...target, revision: null }, "approved", false],
-    ["missing source type", candidate, { ...target, sourceType: null }, "approved", false],
-    ["missing story time", candidate, { ...target, validFrom: null }, "approved", false],
-    ["different fact kind", candidate, { ...target, kind: "world_rule" }, "approved", false],
-    ["different character", candidate, { ...target, characterId: 18 }, "approved", false],
-    ["already superseded", candidate, target, "approved", true],
+    ["unapproved source", candidate, target, "pending", true, false],
+    ["unpublished target chapter", candidate, target, "approved", false, false],
+    ["missing source", candidate, target, null, true, false],
+    ["missing fact key", candidate, { ...target, factKey: null }, "approved", true, false],
+    ["missing revision", candidate, { ...target, revision: null }, "approved", true, false],
+    ["missing source type", candidate, { ...target, sourceType: null }, "approved", true, false],
+    ["missing story time", candidate, { ...target, validFrom: null }, "approved", true, false],
+    ["different fact kind", candidate, { ...target, kind: "world_rule" }, "approved", true, false],
+    ["different character", candidate, { ...target, characterId: 18 }, "approved", true, false],
+    ["already superseded", candidate, target, "approved", true, true],
   ] as const)(
     "rejects Retcon with %s",
-    (_case, invalidCandidate, invalidTarget, sourceStatus, hasReplacement) => {
+    (_case, invalidCandidate, invalidTarget, sourceStatus, targetChapterApproved, hasReplacement) => {
       expect(
         canApproveCanonRetcon(
           invalidCandidate,
           invalidTarget,
           sourceStatus,
+          targetChapterApproved,
           hasReplacement,
         ),
       ).toBe(false);
