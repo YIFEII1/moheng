@@ -887,3 +887,5 @@
 - 服务端继承 factKey、revision+1、kind、characterId、validFrom；修订原因必填；候选 pending，不直接发布或递增 Canon 版本。
 - 创建事务锁顺序与审批保持一致，章节来源目标要求来源章节已批准，作者来源目标校验来源字段组合和审批元数据。
 - 增加输入契约测试与 DB 集成测试源码（字段继承、已替代目标拒绝）；未运行测试、lint、typecheck、build、迁移或业务验收。状态 CODE_IMPLEMENTED / NOT_VERIFIED。
+
+- 补充同一目标事实的 pending 修订去重守卫：作品级锁内检查待审批候选，重复提交返回 CONFLICT；集成测试仅补源码，未执行。
