@@ -378,3 +378,11 @@ NOVEL-002A 领域契约与 NOVEL-002B Schema/回填代码已提交；NOVEL-002C 
 - event 暂不允许作者新增，等待 002E-5 事件上下文 validFrom 投影；本阶段支持 fact、character_state、knowledge、foreshadowing、world_rule。
 - CanonPage 提供作者新增表单，显示候选 Canon 基线；作者来源 stale 以 novel.canonVersion 判断。审批仍由作者显式触发。
 - 状态：代码与测试用例已提交，未运行测试、类型检查、lint、build、迁移或业务验收。
+
+
+### NOVEL-002E-4 — 作者修订候选入口（2026-12-28）
+
+- 作者修订 API/UI 已实现：仅接收目标事实、新标题、新内容、修订原因；身份、版本、类型、人物绑定和故事生效时间全部由目标正式事实继承。
+- 候选创建必须锁定作品 Canon 版本，确认目标来源候选/章节已批准、目标未被替代、时间/版本元数据完整；作者来源不伪造章节或 workflow 记录。
+- 修订候选先 pending，审批后以新 fact revision + 1 和 supersedesFactId 形成版本链，不原地覆盖旧事实。
+- 状态 CODE_IMPLEMENTED / NOT_VERIFIED；测试用例已补充但未执行。002E-5 继续处理作者来源上下文投影与事件时间线。
