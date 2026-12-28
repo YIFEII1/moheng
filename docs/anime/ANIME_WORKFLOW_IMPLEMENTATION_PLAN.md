@@ -210,7 +210,7 @@
 
 ### ANIME-003 — 漫画导入与页面解析
 
-状态：PLANNED
+状态：IN_PROGRESS（首期素材文件上传与元数据入库已实现；PDF/CBZ 解包、页面渲染、漫画页/分格解析未实现）
 
 - 图片/PDF/CBZ 导入。
 - MIME/扩展名/文件大小/解压路径校验。
@@ -223,7 +223,7 @@
 
 ### ANIME-004 — 视频参考导入与解析
 
-状态：PLANNED
+状态：IN_PROGRESS（视频文件上传入口已实现；FFmpeg 元数据、代理文件和抽帧任务未实现）
 
 - 视频上传、元数据提取、时长/分辨率/帧率/音轨识别。
 - FFmpeg 生成低码率代理和关键帧。
@@ -352,8 +352,8 @@
 |---|---|---|
 | ANIME-001 | 领域边界与数据契约 | IMPLEMENTED_SCHEMA_AND_CONTRACT（待环境验证） |
 | ANIME-002 | 动漫项目骨架 | IMPLEMENTED_BASELINE（待 CI 验证） |
-| ANIME-003 | 漫画导入与页面解析 | PLANNED |
-| ANIME-004 | 视频参考导入与解析 | PLANNED |
+| ANIME-003 | 漫画导入与页面解析 | IN_PROGRESS_UPLOAD_AND_METADATA |
+| ANIME-004 | 视频参考导入与解析 | IN_PROGRESS_UPLOAD_ONLY |
 | ANIME-005 | Anime Bible 与资产中心 | PLANNED |
 | ANIME-006 | 动画剧本与分镜规划 | PLANNED |
 | ANIME-007 | 镜头生成输入包 | PLANNED |
@@ -383,3 +383,15 @@
 - CI 工作流已增加 `feat/anime-production-workflow` push / pull_request 触发分支。
 - 尚未在本地执行 typecheck / lint / tests / build；CI 结果需以 GitHub Actions 实际运行结果为准。
 - 素材上传尚未开始。本轮前端没有伪造上传入口，避免出现看似可用但没有后端持久化能力的控件。
+
+
+### 本轮增量记录（2026-12-28，ANIME-003 / ANIME-004）
+
+- 新增 `POST /api/anime/sources` multipart 上传端点，复用本项目认证、私有对象存储和上传补偿机制；未将存储凭据暴露给浏览器。
+- 上传端点强制校验登录态、项目所有权、归档状态、单文件 90 MB 上限、扩展名与文件签名匹配；当前接受 PNG/JPG/WebP、PDF、CBZ/ZIP、MP4/MOV/WebM。
+- 上传时计算 SHA-256，记录 `anime_sources` 与 `stored_files` 元数据，并保留授权状态/说明；存储对象上传成功但数据库持久化失败时走补偿清理。
+- 新增素材列表和 owner-scoped presigned URL 查询；素材列表不向前端暴露对象存储 key。
+- 项目详情页已增加素材上传区、多文件顺序上传、授权声明和素材清单。
+- 新增源文件签名识别与文件名规范化单元测试。
+- 安全边界：本轮只做文件入库，尚未解压 ZIP/CBZ，也未解析 PDF 或执行 FFmpeg。压缩包路径穿越/解压炸弹防护必须在真正解包器实现时完成；不能把“已上传”误标为“已解析”。
+- CI 已配置分支触发，但截至本次检查该 HEAD 没有可见 workflow run 或 commit status；本轮没有可证明的自动化执行结果。
