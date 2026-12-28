@@ -898,12 +898,13 @@ export const chapterRouter = createRouter({
           chapter = sourceChapter;
         }
 
+        if (!hasValidCanonSourceShape(change))
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "Canon 来源字段组合无效，拒绝处理",
+          });
+
         if (input.decision === "approved") {
-          if (!hasValidCanonSourceShape(change))
-            throw new TRPCError({
-              code: "PRECONDITION_FAILED",
-              message: "Canon 来源字段组合无效，拒绝审批",
-            });
           if (isChapterSource && chapter!.version !== change.baseVersion)
             throw new TRPCError({
               code: "CONFLICT",
