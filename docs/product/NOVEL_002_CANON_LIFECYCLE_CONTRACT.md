@@ -340,9 +340,9 @@ NOVEL-002A 领域契约与 NOVEL-002B Schema/回填代码已提交；NOVEL-002C 
 - 先实现 Schema/迁移，再改审批事务，再提供 author_entry，最后提供 author_revision 和 UI/投影。作者新增与 Retcon 分开交付。
 - 回滚时先关闭作者来源入口；nullable 列不影响既有章节来源记录。若应用回滚到不支持 nullable 的旧版本，必须先确认数据库中不存在作者来源行，不能直接部署旧代码。
 
-### 18.6 本轮状态
+### 18.6 审计阶段状态
 
-本轮只完成静态源码审计和设计决策；未修改 Schema/API/UI，未新增迁移，未运行任何测试或验证。当前作者来源仍不可用，002E 仍处于实施前阶段。
+本节记录 002E 首轮审计完成时的状态：当时只完成静态源码审计和设计决策，尚未修改 Schema/API/UI。后续 002E-1 的 Schema 与迁移实现状态见第 19 节。
 
 ## 19. NOVEL-002E-1 Schema 与兼容迁移实现记录（2026-12-28）
 
@@ -351,3 +351,8 @@ NOVEL-002A 领域契约与 NOVEL-002B Schema/回填代码已提交；NOVEL-002C 
 - 事实—候选关联使用 NULL-safe chapterId 相等比较，并要求 sourceType 一致。预检通过后只放宽三列可空性，不更新历史行、不补造来源、不新增 FK/CHECK。
 - migration journal 新增 idx=13，tag 为 `0013_canon_author_source_nullable`。
 - 状态：迁移代码已提交但未执行；应用层来源组合校验与作者写入入口尚未实现，须先完成 002E-2。
+
+
+### 19.1 002E-1 静态复核补充
+
+静态复核确认 Drizzle Schema 只将两个 chapterId 与 canon_changes.baseVersion 改为 nullable；既有索引未改。0013 的事实—候选关联使用 NULL-safe chapterId 比较，并要求 novelId、userId、sourceType 一致。此复核仅基于源码文本，未执行 SQL 或数据库迁移。
