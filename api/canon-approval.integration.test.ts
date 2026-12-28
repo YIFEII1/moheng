@@ -487,6 +487,13 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
       content: "修订后的正式事实内容。",
       revisionReason: "纠正此前事实中的时间矛盾。",
     });
+    await expect(createCaller().createCanonRevision({
+      novelId,
+      targetFactId: targetFact.insertId,
+      title: "重复修订",
+      content: "不应生成第二个并行候选。",
+      revisionReason: "重复提交",
+    })).rejects.toMatchObject({ code: "CONFLICT" });
 
     const [changes] = await pool.execute<RowDataPacket[]>(
       "SELECT chapterId,baseVersion,sourceType,baseCanonVersion,validFrom,targetFactId,revisionReason,kind,characterId,workflowRunId,status,risk FROM canon_changes WHERE id = ?",
