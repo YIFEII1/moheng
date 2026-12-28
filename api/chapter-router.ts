@@ -25,6 +25,8 @@ import { prose, structured } from "./ai/provider";
 import { buildNovelContext, contextText } from "./novel-context";
 import {
   canonExtractionSchema,
+  canApproveCanonRetcon,
+  hasCurrentCanonApprovalBase,
   hasValidCanonCharacterBindings,
   chapterContractLimits,
   chapterPlanLengthPrompt,
@@ -881,10 +883,7 @@ export const chapterRouter = createRouter({
               code: "CONFLICT",
               message: "正文版本已变化，不能审批旧变更；请拒绝旧记录并重新提取",
             });
-          if (
-            change.baseCanonVersion === null ||
-            change.baseCanonVersion !== novel.canonVersion
-          )
+          if (!hasCurrentCanonApprovalBase(change.baseCanonVersion, novel.canonVersion))
             throw new TRPCError({
               code: "CONFLICT",
               message: "作品正史已被其他操作更新；请刷新正史并重新提取或确认该候选",
@@ -937,17 +936,10 @@ export const chapterRouter = createRouter({
               eq(canonFacts.userId, ctx.user.id)
             ))
             .for("update");
-          if (
-            !target ||
-            target.factKey === null ||
-            target.revision === null ||
-            target.sourceType === null ||
-            target.validFrom === null ||
-            target.kind !== change.kind
-          )
+          if (!target)
             throw new TRPCError({
               code: "CONFLICT",
-              message: "Retcon 目标事实不存在、归属/类型不匹配或缺少版本元数据",
+              message: "Retcon 目标事实不存在或不属于当前作品",
             });
 
           const [targetChange] = await tx
@@ -958,16 +950,6 @@ export const chapterRouter = createRouter({
               eq(canonChanges.novelId, novel.id),
               eq(canonChanges.userId, ctx.user.id)
             ));
-          if (
-            !targetChange ||
-            targetChange.status !== "approved" ||
-            targetChange.characterId !== change.characterId
-          )
-            throw new TRPCError({
-              code: "CONFLICT",
-              message: "Retcon 目标来源未获批或人物归属不一致",
-            });
-
           const [replacement] = await tx
             .select({ id: canonFacts.id })
             .from(canonFacts)
@@ -976,23 +958,15 @@ export const chapterRouter = createRouter({
               eq(canonFacts.supersedesFactId, target.id)
             ))
             .limit(1);
-          if (replacement)
-            throw new TRPCError({
-              code: "CONFLICT",
-              message: "目标事实已被其他版本替代，不能重复执行 Retcon",
-            });
-          if (!change.revisionReason?.trim())
-            throw new TRPCError({
-              code: "PRECONDITION_FAILED",
-              message: "Retcon 必须填写明确的修订原因",
-            });
-          if (
-            change.sourceType !== "author_revision" ||
-            change.targetFactId === null
-          )
+          if (!canApproveCanonRetcon(
+            change,
+            target,
+            targetChange?.status ?? null,
+            Boolean(replacement)
+          ))
             throw new TRPCError({
               code: "PRECONDITION_FAILED",
-              message: "只有明确指向旧事实的作者修订候选才能执行 Retcon",
+              message: "Retcon 候选或目标事实不满足版本、来源、人物、修订原因及未被替代约束",
             });
           targetFact = target;
         } else if (
