@@ -147,6 +147,6 @@
 - 状态：CODE_IMPLEMENTED / NOT_VERIFIED。
 - `chapter.createCanonEntry` 仅接受 author_entry；事务先锁定当前 owner 的 novel 行，以锁内 `canonVersion` 写入 `baseCanonVersion`，候选创建不写 canon_facts、不递增 Canon 版本。
 - 请求必须显式提供正整数 `validFrom`、非空 title/content 和受控 kind。人物状态/知识必须绑定同作品已确认人物；非人物类型禁止 characterId。
-- 暂不开放 event 类型，避免作者来源事件在 002E-5 前无法进入按 validFrom 过滤的剧情事件上下文。候选风险字段仅为作者声明，不代表自动风险评估。
+- 暂不开放 event 类型，避免作者来源事件在 002E-5 前无法进入按 validFrom 过滤的剧情事件上下文。候选风险字段默认 medium，仅为作者声明，不代表自动风险评估。
 - CanonPage 新增作者新增表单；作者来源候选以 Canon 版本而非章节正文版本判断 stale，且不显示章节跳转。
 - 作者来源候选仍须通过既有 reviewCanon 审批事务后才生成 canon_facts。新增策略和 DB 集成测试源码已补充，未运行。
