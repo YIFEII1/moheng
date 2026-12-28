@@ -81,7 +81,11 @@ export function hasValidCanonSourceShape(candidate: CanonSourceShape): boolean {
     return candidate.chapterId !== null &&
       Number.isInteger(candidate.chapterId) && candidate.chapterId > 0 &&
       candidate.baseVersion !== null &&
-      Number.isInteger(candidate.baseVersion) && candidate.baseVersion > 0;
+      Number.isInteger(candidate.baseVersion) && candidate.baseVersion > 0 &&
+      (candidate.workflowRunId === null ||
+        (Number.isInteger(candidate.workflowRunId) && candidate.workflowRunId > 0)) &&
+      candidate.targetFactId === null &&
+      (candidate.revisionReason === null || candidate.revisionReason.trim().length === 0);
   }
 
   if (candidate.sourceType === "author_entry") {
