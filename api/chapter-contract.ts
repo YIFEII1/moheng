@@ -76,12 +76,14 @@ export function canApproveCanonRetcon(
   candidate: CanonRetconCandidate,
   target: CanonRetconTarget,
   targetSourceStatus: string | null,
+  targetChapterApproved: boolean,
   hasReplacement: boolean,
 ): boolean {
   return candidate.sourceType === "author_revision" &&
     candidate.targetFactId === target.id &&
     Boolean(candidate.revisionReason?.trim()) &&
     targetSourceStatus === "approved" &&
+    targetChapterApproved &&
     target.factKey !== null &&
     target.factKey.trim().length > 0 &&
     target.revision !== null &&
