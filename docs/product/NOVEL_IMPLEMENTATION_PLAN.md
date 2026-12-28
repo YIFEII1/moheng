@@ -270,3 +270,11 @@ flowchart TD
 - PlotPage 增加作者正史事件与作者正史伏笔的可见投影：仅展示来源候选已批准、事实审批元数据完整且未被后继替代的当前版本；作者事件不伪造章节定位。
 
 - 下游接入：PlotPage 显示作者事件/伏笔；completeFullProject 在事件存在性检查、蓝图生成输入和 eventCount 中纳入当前已批准作者 Canon 事件。
+
+
+### 2026-12-28 — NOVEL-002E-6 作者事件消费者审计
+
+- 创作定位概览事件计数改为合并已批准、当前有效的作者 Canon event；不再只统计 plot_events。
+- PlotPage/NovelOverviewPage 改为消费 `canonProjection.facts`，统一复用来源归属、审批元数据、时间边界与 Retcon 完整性过滤，避免 UI 自行重复实现审批判断。
+- completeFullProject 与 contextText 已使用统一 Canon 投影；传统 plot_events 与作者 Canon 事实仍分表存储、在消费者层组合。
+- 状态 CODE_IMPLEMENTED / NOT VERIFIED，未运行任何实际测试或构建。
