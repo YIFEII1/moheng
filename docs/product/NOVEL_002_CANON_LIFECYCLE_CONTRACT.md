@@ -255,3 +255,13 @@ NOVEL-002A 领域契约与 NOVEL-002B Schema/回填代码已提交；NOVEL-002C 
 - 新增策略测试覆盖：当前/过期/未来/null Canon 基线；Retcon 正确目标、错误来源、错误目标 ID、空修订原因、来源未批准、缺失 factKey/revision/sourceType/validFrom、事实类型不一致、人物不一致、目标已有替代版本。
 - 这些测试只编写未执行；它们验证纯策略，不替代真实 MySQL 并发事务集成测试。
 - NOVEL-002C 仍非完整交付：缺少通过实际 router/DB 验证的双事务并发审批、事务回滚和兄弟候选重基线集成覆盖；作者修订候选创建入口也未完成。
+
+## 16. NOVEL-002D 第一阶段上下文投影（2026-12-28）
+
+- `buildNovelContext()` 事实读取增加生命周期元数据：factKey/revision/sourceType/validFrom/validUntil/sourceAnchor/supersedesFactId/recordedAt/approvedAt/approvedBy，保留 changeId -> characterId 的兼容关联。
+- 对目标章节 N，故事时间窗口采用章节锚点兼容语义：`validFrom <= N` 且 `validUntil` 为空或 `validUntil > N`（validUntil 按排他边界解释）；同时仍要求来源章节已 approved 且章节号早于/等于目标时间。
+- Retcon 旧版本只在替代版本来源章节已 approved 后退出上下文。若替代事实所在章节尚未批准，旧事实继续有效；新事实本身也不会进入上下文。
+- `contextText()` 增加第二道内存投影防线，排除已载入替代链指向的旧事实和目标时间窗口外事实；人物知识记录继续从有效事实集派生。
+- 新增上下文测试用例：替代章节未批准时保留旧事实；替代章节批准后切换到新事实；按 validFrom/validUntil 过滤时间窗口。
+- **仍未完成**：当前 Schema 的 chapterId 仍必填，作者来源事实不能进入本阶段查询；尚未输出完整的纳入/排除原因账本；多级/异常 Retcon 链的迁移校验和真实数据库查询验证待后续完成。
+- 验证边界：新增测试未执行；未运行 TypeScript、lint、build、数据库迁移或业务验收。
