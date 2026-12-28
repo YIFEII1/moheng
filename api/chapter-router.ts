@@ -845,6 +845,39 @@ export const chapterRouter = createRouter({
             eq(canonChanges.userId, ctx.user.id)
           ))
           .for("update");
+        if (!targetChange || targetChange.status !== "approved")
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "目标事实来源候选尚未批准" });
+
+        const targetIsChapterSource =
+          targetChange.sourceType === "chapter_extraction" || targetChange.sourceType === "migration";
+        const targetIsAuthorSource =
+          targetChange.sourceType === "author_entry" || targetChange.sourceType === "author_revision";
+        if (targetIsChapterSource) {
+          if (targetChange.chapterId === null || targetChange.baseVersion === null)
+            throw new TRPCError({ code: "PRECONDITION_FAILED", message: "章节来源目标缺少有效章节来源" });
+          const [sourceChapter] = await tx
+            .select({ id: chapters.id })
+            .from(chapters)
+            .where(and(
+              eq(chapters.id, targetChange.chapterId),
+              eq(chapters.novelId, novel.id),
+              eq(chapters.userId, ctx.user.id),
+              eq(chapters.status, "approved")
+            ))
+            .for("update");
+          if (!sourceChapter)
+            throw new TRPCError({ code: "PRECONDITION_FAILED", message: "目标事实来源章节尚未批准" });
+        } else if (targetIsAuthorSource) {
+          if (targetChange.chapterId !== null || targetChange.baseVersion !== null ||
+              targetChange.workflowRunId !== null || !hasValidCanonSourceShape(targetChange)) {
+            throw new TRPCError({ code: "PRECONDITION_FAILED", message: "作者来源目标字段组合无效" });
+          }
+        } else {
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "当前不支持修订该来源类型的事实" });
+        }
+
+        // Keep the global approval lock order: novel -> source change ->
+        // source chapter (when applicable) -> target fact.
         const [target] = await tx
           .select()
           .from(canonFacts)
@@ -855,47 +888,17 @@ export const chapterRouter = createRouter({
             eq(canonFacts.changeId, factHint.changeId)
           ))
           .for("update");
-        if (!target || !targetChange || targetChange.status !== "approved" ||
+        if (!target || target.chapterId !== targetChange.chapterId ||
             target.approvedAt === null || target.approvedBy !== ctx.user.id ||
             target.factKey === null || target.factKey.trim() === "" ||
             target.revision === null || !Number.isInteger(target.revision) || target.revision < 1 ||
             target.validFrom === null || !Number.isInteger(target.validFrom) || target.validFrom < 1 ||
-            target.sourceType === null || target.sourceType !== targetChange.sourceType) {
+            target.sourceType === null || target.sourceType !== targetChange.sourceType ||
+            target.validUntil !== null) {
           throw new TRPCError({
             code: "PRECONDITION_FAILED",
-            message: "目标事实来源或审批元数据不完整，不能创建修订",
+            message: "目标事实来源或审批元数据不完整，或目标已不再有效，不能创建修订",
           });
-        }
-
-        const targetIsChapterSource =
-          target.sourceType === "chapter_extraction" || target.sourceType === "migration";
-        const targetIsAuthorSource =
-          target.sourceType === "author_entry" || target.sourceType === "author_revision";
-        if (targetIsChapterSource) {
-          if (target.chapterId === null || targetChange.chapterId !== target.chapterId ||
-              targetChange.baseVersion === null) {
-            throw new TRPCError({ code: "PRECONDITION_FAILED", message: "章节来源目标缺少有效章节来源" });
-          }
-          const [sourceChapter] = await tx
-            .select({ id: chapters.id })
-            .from(chapters)
-            .where(and(
-              eq(chapters.id, target.chapterId),
-              eq(chapters.novelId, novel.id),
-              eq(chapters.userId, ctx.user.id),
-              eq(chapters.status, "approved")
-            ))
-            .for("update");
-          if (!sourceChapter)
-            throw new TRPCError({ code: "PRECONDITION_FAILED", message: "目标事实来源章节尚未批准" });
-        } else if (targetIsAuthorSource) {
-          if (target.chapterId !== null || targetChange.chapterId !== null ||
-              targetChange.baseVersion !== null || targetChange.workflowRunId !== null ||
-              !hasValidCanonSourceShape(targetChange)) {
-            throw new TRPCError({ code: "PRECONDITION_FAILED", message: "作者来源目标字段组合无效" });
-          }
-        } else {
-          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "当前不支持修订该来源类型的事实" });
         }
 
         const [replacement] = await tx
