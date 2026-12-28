@@ -63,7 +63,7 @@
 ### NOVEL-002 — Canon 事实生命周期与 Retcon
 
 依赖：NOVEL-001  
-状态：002A 领域契约完成；002B Schema 与兼容回填代码已实现 / NOT VERIFIED；002C 审批事务、策略测试及 DB 集成测试代码已实现 / NOT VERIFIED（集成测试未执行）；002D 章节来源事实投影与运行时账本代码已实现 / NOT VERIFIED；002E 静态审计完成；002E-1 Schema nullable 与 0013 迁移代码已提交 / NOT VERIFIED，迁移未执行；002E-2 审批事务分支待实施。
+状态：002A 领域契约完成；002B Schema 与兼容回填代码已实现 / NOT VERIFIED；002C 审批事务、策略测试及 DB 集成测试代码已实现 / NOT VERIFIED（集成测试未执行）；002D 章节来源事实投影与运行时账本代码已实现 / NOT VERIFIED；002E 静态审计完成；002E-1 Schema nullable 与 0013 迁移代码已提交 / NOT VERIFIED，迁移未执行；002E-2 审批事务来源分支已实现 / NOT VERIFIED，作者候选创建 API/UI 仍关闭。
 交付：事实身份、版本、故事有效时间、系统记录时间、来源、替代关系、撤销/修订原因、审批状态和派生数据重建契约。  
 验收：任意故事时间点能确定有效事实；旧事实可追溯；Retcon 有作者审批和影响清单。  
 设计契约：`docs/product/NOVEL_002_CANON_LIFECYCLE_CONTRACT.md`。
@@ -150,7 +150,7 @@ flowchart TD
 | ID | 任务 | 状态 | 说明 |
 |---|---|---|---|
 | NOVEL-001 | 人物档案/动态状态边界 | IN_PROGRESS | 001A 已实现未验证；001B ID 绑定修复已提交未验证；001C 契约完成，完整迁移依赖 NOVEL-002 |
-| NOVEL-002 | Canon 版本/Retcon | IN_PROGRESS | 002A 契约完成；002B Schema/回填代码已提交、未执行迁移；002C 审批事务、策略测试及 DB 集成测试代码已实现、未验证；002D 章节来源投影与运行时账本已实现、未验证；002E 首轮静态审计完成，确认作者来源目前被必填 chapterId、baseVersion、章节审批锁和上下文章节门控共同阻断；最小兼容方案已形成，尚未实施 Schema/API/UI。 |
+| NOVEL-002 | Canon 版本/Retcon | IN_PROGRESS | 002A 契约完成；002B Schema/回填代码已提交、未执行迁移；002C 审批事务、策略测试及 DB 集成测试代码已实现、未验证；002D 章节来源投影与运行时账本已实现、未验证；002E 首轮静态审计完成；002E-1 nullable Schema/0013 迁移代码已实现未验证；002E-2 审批事务来源分支及策略/集成测试用例已实现未验证。作者来源候选创建 API/UI 与上下文投影仍待 002E-3~002E-5。 |
 | NOVEL-003 | 故事结构模型 | PENDING | 待领域设计 |
 | NOVEL-004 | 角色知识/故事时间 | PENDING | 等待 NOVEL-001/002 |
 | NOVEL-005 | 上下文检索/快照 | PENDING | 等待知识模型 |
