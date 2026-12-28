@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/canon-approval-concurrency
+      - feat/anime-production-workflow
   pull_request:
     branches:
       - fix/canon-approval-concurrency
