@@ -889,6 +889,8 @@ export const chapterRouter = createRouter({
           ))
           .for("update");
         if (!target || target.chapterId !== targetChange.chapterId ||
+            target.kind !== targetChange.kind ||
+            target.validFrom !== targetChange.validFrom ||
             target.approvedAt === null || target.approvedBy !== ctx.user.id ||
             target.factKey === null || target.factKey.trim() === "" ||
             target.revision === null || !Number.isInteger(target.revision) || target.revision < 1 ||
