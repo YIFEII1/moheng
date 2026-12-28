@@ -9,8 +9,8 @@ describe("contextText chapter timeline", () => {
       people: [],
       rules: [],
       facts: [
-        { id: 1, chapterId: 1, title: "第一章事实", content: "已发生" },
-        { id: 2, chapterId: 4, title: "第四章事实", content: "未来事实" },
+        { id: 1, chapterId: 1, validFrom: 1, title: "第一章事实", content: "已发生" },
+        { id: 2, chapterId: 4, validFrom: 4, title: "第四章事实", content: "未来事实" },
       ],
       events: [
         { id: 1, chapterId: 1, title: "第一章事件", storyTime: "第一日" },
@@ -43,7 +43,7 @@ describe("contextText chapter timeline", () => {
       brief: null,
       people: [],
       rules: [],
-      facts: [{ id: 1, chapterId: 3, title: "未来事实", content: "不可提前知道" }],
+      facts: [{ id: 1, chapterId: 3, validFrom: 3, title: "未来事实", content: "不可提前知道" }],
       events: [{ id: 1, chapterId: 3, title: "未来事件", storyTime: "未来" }],
       foreshadowings: [],
       chapters: [
@@ -74,9 +74,9 @@ describe("contextText chapter timeline", () => {
         { id: 2, title: "未来规则", category: "正史补充", content: "第九章才出现的规则", status: "confirmed" },
       ],
       facts: [
-        { id: 1, chapterId: 1, kind: "character_state", characterId: 7, title: "第一章人物变化", content: "林获得一把钥匙" },
-        { id: 3, chapterId: 1, kind: "knowledge", characterId: 7, title: "林已知情报", content: "林知道钥匙可以开启旧门" },
-        { id: 2, chapterId: 9, title: "未来人物变化", content: "林失去左臂" },
+        { id: 1, chapterId: 1, validFrom: 1, kind: "character_state", characterId: 7, title: "第一章人物变化", content: "林获得一把钥匙" },
+        { id: 3, chapterId: 1, validFrom: 1, kind: "knowledge", characterId: 7, title: "林已知情报", content: "林知道钥匙可以开启旧门" },
+        { id: 2, chapterId: 9, validFrom: 9, title: "未来人物变化", content: "林失去左臂" },
       ],
       events: [],
       foreshadowings: [
@@ -110,5 +110,70 @@ describe("contextText chapter timeline", () => {
     expect(promptContext).not.toContain("第八章才知道真相");
     expect(promptContext).not.toContain("未来人物变化");
     expect(promptContext).not.toContain("第九章才出现的规则");
+  });
+});
+
+
+describe("Canon fact temporal and Retcon projection", () => {
+  const baseContext = {
+    novel: { title: "时间线测试" },
+    brief: null,
+    people: [],
+    rules: [],
+    events: [],
+    foreshadowings: [],
+    chapters: [
+      { id: 1, number: 1, title: "第一章", summary: "一", content: "一", status: "approved" },
+      { id: 2, number: 2, title: "第二章", summary: "二", content: "二", status: "approved" },
+      { id: 3, number: 3, title: "第三章", summary: "三", content: "三", status: "approved" },
+      { id: 4, number: 4, title: "第四章", summary: "当前", content: "", status: "draft" },
+    ],
+  };
+
+  it("keeps the old fact until the Retcon replacement source chapter is approved", () => {
+    const context = {
+      ...baseContext,
+      facts: [
+        { id: 10, chapterId: 1, validFrom: 1, title: "旧事实", content: "旧内容" },
+        { id: 11, chapterId: 3, validFrom: 1, supersedesFactId: 10, title: "修订事实", content: "新内容" },
+      ],
+    } as unknown as Parameters<typeof contextText>[0];
+
+    const promptContext = contextText(context, 4);
+    expect(promptContext).toContain("旧事实");
+    expect(promptContext).not.toContain("修订事实");
+  });
+
+  it("retires the old fact only after the replacement source chapter is approved", () => {
+    const context = {
+      ...baseContext,
+      chapters: baseContext.chapters.map((chapter) =>
+        chapter.id === 3 ? { ...chapter, status: "approved" } : chapter
+      ),
+      facts: [
+        { id: 10, chapterId: 1, validFrom: 1, title: "旧事实", content: "旧内容" },
+        { id: 11, chapterId: 3, validFrom: 1, supersedesFactId: 10, title: "修订事实", content: "新内容" },
+      ],
+    } as unknown as Parameters<typeof contextText>[0];
+
+    const promptContext = contextText(context, 4);
+    expect(promptContext).not.toContain("旧事实");
+    expect(promptContext).toContain("修订事实");
+  });
+
+  it("filters facts outside their story-validity interval", () => {
+    const context = {
+      ...baseContext,
+      facts: [
+        { id: 20, chapterId: 1, validFrom: 1, validUntil: 3, title: "已失效事实", content: "不再有效" },
+        { id: 21, chapterId: 2, validFrom: 2, validUntil: null, title: "持续有效事实", content: "仍然有效" },
+        { id: 22, chapterId: 3, validFrom: 4, validUntil: null, title: "尚未生效事实", content: "未来生效" },
+      ],
+    } as unknown as Parameters<typeof contextText>[0];
+
+    const promptContext = contextText(context, 4);
+    expect(promptContext).not.toContain("已失效事实");
+    expect(promptContext).toContain("持续有效事实");
+    expect(promptContext).not.toContain("尚未生效事实");
   });
 });
