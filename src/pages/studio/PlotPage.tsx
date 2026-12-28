@@ -31,7 +31,7 @@ export default function PlotPage() {
   const [payoffChapterId, setPayoffChapterId] = useState("none");
   const [foreshadowingStatus, setForeshadowingStatus] = useState("planted");
   const latestApprovedChapterNumber = Math.max(0, ...data.chapters.filter((chapter) => chapter.status === "approved").map((chapter) => chapter.number));
-  const authorCanonForeshadowings = data.facts.filter((fact) =>
+  const authorCanonForeshadowings = data.canonProjection.facts.filter((fact) =>
     fact.kind === "foreshadowing" &&
     (fact.sourceType === "author_entry" || fact.sourceType === "author_revision") &&
     fact.changeStatus === "approved" &&
@@ -53,15 +53,10 @@ export default function PlotPage() {
       sourceLabel: "章节事件",
       revisionReason: null as string | null,
     })),
-    ...data.facts.filter((fact) =>
+    ...data.canonProjection.facts.filter((fact) =>
       fact.kind === "event" &&
       (fact.sourceType === "author_entry" || fact.sourceType === "author_revision") &&
-      fact.changeStatus === "approved" &&
-      fact.approvedAt != null &&
-      fact.approvedBy != null &&
-      fact.validFrom != null &&
-      fact.validUntil == null &&
-      !data.facts.some((other) => other.supersedesFactId === fact.id)
+      fact.validUntil == null
     ).map((fact) => ({
       id: `canon-${fact.id}`,
       title: fact.title,
