@@ -870,3 +870,12 @@
 - 作者来源事实不伪造 chapterId，validFrom 使用作者明确锚点；作者来源 event 的 plot_events 派生暂缓到 002E-5，待上下文查询按 validFrom 过滤后再接入。
 - 作者新增/修订候选创建 API/UI 仍未开放；本批不代表端到端作者编辑功能交付。
 - 未运行 Vitest、TypeScript、lint、build、CI、数据库迁移或业务验收。
+
+
+### NOVEL-002E-3 — 作者新增事实 API/UI（2026-12-28）
+
+- 状态：CODE_IMPLEMENTED / NOT_VERIFIED。
+- 新增 `authorCanonEntrySchema` 与 `chapter.createCanonEntry`；作品锁保护 Canon 基线，候选不自动写入事实或递增版本。
+- CanonPage 新增作者新增表单；按来源区分章节版本 stale 与 Canon 版本 stale。
+- 作者来源 event 类型暂不开放，待上下文事件时间线支持 validFrom。
+- 新增策略/集成测试用例；未执行任何测试、lint、typecheck、build、数据库迁移或业务验收。
