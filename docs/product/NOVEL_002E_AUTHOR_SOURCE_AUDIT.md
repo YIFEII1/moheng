@@ -127,3 +127,16 @@
 - 静态复核确认 Schema 仅修改目标三列，迁移包含 NULL-safe chapterId 关联和 sourceType 一致性检查。
 - 状态：代码已提交，迁移未执行；未运行 drizzle-kit、数据库、测试、类型检查、lint 或 build。
 - 002E-2 的应用层来源组合校验尚未实现，作者来源 API/UI 仍未开放。
+
+
+## 9. NOVEL-002E-2 审批事务来源分支实现（2026-12-28）
+
+- 状态：代码与策略测试用例已实现 / NOT VERIFIED；作者来源候选创建 API/UI 仍未开放。
+- `reviewCanon` 仍按 novel → change 的全局顺序加锁；章节来源随后锁 chapter 并校验 baseVersion，作者来源不查询/锁定 chapter。
+- 统一来源策略 `hasValidCanonSourceShape`：章节提取要求 chapterId/baseVersion/baseCanonVersion/validFrom 合法；作者新增/修订要求 chapterId、baseVersion、workflowRunId 均为 NULL，Canon 基线和 validFrom 为正整数；新增禁止 Retcon 字段，修订必须有 targetFactId 与非空 revisionReason；migration 不作为新审批候选来源。
+- 所有批准仍校验当前 novel.canonVersion；作者来源不会绕过作品级锁和 Canon 版本竞争保护。
+- Retcon 目标来源分支：章节提取/历史迁移目标要求同作品、同 owner 的来源章节 approved；作者来源目标要求事实与 change 的来源类型/章节空值一致、change 已 approved、无章节/正文版本/workflow 伪来源，且事实具备审批元数据。两类目标继续执行 factKey/revision/人物/类型/未被替代校验。
+- 作者来源事实使用显式 validFrom；sourceAnchor 记录 `author:change:<id>`，不构造 chapterId。作者来源 event 可写入 chapterId=NULL 的 plot_events，并用 validFrom 表达故事时间。
+- 章节候选的 pending 计数、章节状态回写与 workflow 完成/兄弟候选重基线仍只在各自原有章节/工作流分支执行；作者来源不会触发章节状态或 workflow 更新。
+- 尚未提供候选创建 API/UI，因此现阶段只有具备正确数据形状的候选可通过审批；不能将本批理解为作者手工新增功能已交付。
+- 测试用例覆盖来源字段组合与 Retcon 作者目标策略；另补实际 router 集成用例源码，均未运行。
