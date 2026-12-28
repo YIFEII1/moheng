@@ -147,6 +147,8 @@ export function canApproveCanonRetcon(
     target.revision > 0 &&
     target.sourceType !== null &&
     target.validFrom !== null &&
+    Number.isInteger(target.validFrom) &&
+    target.validFrom > 0 &&
     candidate.validFrom === target.validFrom &&
     target.kind === candidate.kind &&
     target.characterId === candidate.characterId &&
