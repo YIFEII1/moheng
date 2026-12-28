@@ -849,3 +849,12 @@
 - 实施批次：002E-1 nullable Schema + 0013 迁移；002E-2 来源分支审批与 Retcon 守卫；002E-3 author_entry API/UI；002E-4 author_revision API/UI；002E-5 上下文投影与测试用例。每批独立静态审查、补用例、更新台账。
 - 本轮只写入审计与设计文档，没有修改业务 Schema/API/UI，也未新增迁移。未运行 Vitest、TypeScript、lint、build、数据库迁移、CI、真实模型调用或业务验收。
 - 遗留风险：0013 迁移尚未编写/执行；应用层来源组合校验尚未实现；现有纯策略函数与集成测试需扩展作者来源分支；作者来源上下文与 UI 尚未实现。
+
+### NOVEL-002E-1 — Schema nullable 与 0013 迁移代码（2026-12-28）
+
+- 状态：CODE_IMPLEMENTED / NOT_VERIFIED；未运行数据库迁移。
+- 修改 `db/schema.ts`：Canon changes/facts 的 chapterId 改 nullable，Canon changes 的 baseVersion 改 nullable。
+- 新增 `db/migrations/0013_canon_author_source_nullable.sql`：先做 fail-closed 数据关系预检，再 ALTER 三列；不修改历史数据。预检验证章节来源真实 chapter/novel/owner 关系、baseVersion 非空，作者来源不带伪章节/baseVersion，事实与 change 的 novel/owner/chapter/sourceType 关系一致。
+- 更新 Drizzle migration journal，登记 idx=13。
+- 002E-2 尚未实现来源分支应用校验。作者来源入口必须继续关闭，不能仅凭 nullable schema 就写入 author_entry/author_revision。
+- 本轮没有运行 drizzle-kit、迁移、Vitest、TypeScript、lint、build、CI 或业务验收。
