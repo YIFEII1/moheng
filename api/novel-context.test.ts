@@ -135,7 +135,7 @@ describe("Canon fact temporal and Retcon projection", () => {
       ...baseContext,
       facts: [
         { id: 10, chapterId: 1, validFrom: 1, factKey: "fact-a", revision: 1, title: "旧事实", content: "旧内容" },
-        { id: 11, chapterId: 3, validFrom: 1, factKey: "fact-a", revision: 2, supersedesFactId: 10, title: "修订事实", content: "新内容" },
+        { id: 11, chapterId: 3, validFrom: 1, factKey: "fact-a", revision: 2, sourceType: "author_revision", supersedesFactId: 10, title: "修订事实", content: "新内容" },
       ],
     } as unknown as Parameters<typeof contextText>[0];
 
@@ -210,8 +210,8 @@ describe("Canon projection decision ledger and Retcon chain integrity", () => {
   it("does not let an approved descendant leapfrog an unpublished predecessor", () => {
     const result = projectCanonFacts([
       { id: 10, chapterId: 1, validFrom: 1, factKey: "chain", revision: 1, title: "A" },
-      { id: 11, chapterId: 3, validFrom: 1, factKey: "chain", revision: 2, supersedesFactId: 10, title: "B" },
-      { id: 12, chapterId: 4, validFrom: 1, factKey: "chain", revision: 3, supersedesFactId: 11, title: "C" },
+      { id: 11, chapterId: 3, validFrom: 1, factKey: "chain", revision: 2, sourceType: "author_revision", supersedesFactId: 10, title: "B" },
+      { id: 12, chapterId: 4, validFrom: 1, factKey: "chain", revision: 3, sourceType: "author_revision", supersedesFactId: 11, title: "C" },
     ], chapters, 5);
 
     expect(result.facts.map((fact) => fact.id)).toEqual([10]);
@@ -237,7 +237,7 @@ describe("Canon projection decision ledger and Retcon chain integrity", () => {
   it("preserves the last unambiguous predecessor and flags multiple successors", () => {
     const result = projectCanonFacts([
       { id: 20, chapterId: 1, validFrom: 1, factKey: "branch", revision: 1, title: "原事实" },
-      { id: 21, chapterId: 2, validFrom: 1, factKey: "branch", revision: 2, supersedesFactId: 20, title: "后继一" },
+      { id: 21, chapterId: 2, validFrom: 1, factKey: "branch", revision: 2, sourceType: "author_revision", supersedesFactId: 20, title: "后继一" },
       { id: 22, chapterId: 4, validFrom: 1, factKey: "branch", revision: 2, supersedesFactId: 20, title: "后继二" },
     ], chapters, 5);
 
@@ -248,9 +248,9 @@ describe("Canon projection decision ledger and Retcon chain integrity", () => {
 
   it("rejects a Retcon with a self-cycle or inconsistent fact revision", () => {
     const result = projectCanonFacts([
-      { id: 30, chapterId: 1, validFrom: 1, factKey: "cycle", revision: 1, supersedesFactId: 30 },
+      { id: 30, chapterId: 1, validFrom: 1, factKey: "cycle", revision: 1, sourceType: "author_revision", supersedesFactId: 30 },
       { id: 31, chapterId: 1, validFrom: 1, factKey: "revision", revision: 3, title: "父版本" },
-      { id: 32, chapterId: 2, validFrom: 1, factKey: "revision", revision: 4, supersedesFactId: 31, title: "错误后继" },
+      { id: 32, chapterId: 2, validFrom: 1, factKey: "revision", revision: 4, sourceType: "author_revision", supersedesFactId: 31, title: "错误后继" },
     ], chapters, 5);
 
     expect(result.facts.map((fact) => fact.id)).toEqual([31]);
