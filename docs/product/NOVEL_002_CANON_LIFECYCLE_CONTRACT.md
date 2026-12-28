@@ -280,5 +280,7 @@ NOVEL-002A 领域契约与 NOVEL-002B Schema/回填代码已提交；NOVEL-002C 
 - 同一事实存在多个后继时不任意选择分支：保留最后一个无歧义前序事实，将所有冲突分支排除，并输出 integrity error。自环、循环、目标缺失、跨作品/作者目标（在当前作品/owner 查询集合中不可解析）、factKey/revision 不一致均 fail-closed。
 - `buildNovelContext()` 暴露 `canonProjection`，供内部诊断读取完整账本；`contextText()` 只将最终纳入的事实发送给模型，不把排除诊断噪声注入创作提示词。
 - 新增测试用例覆盖逐项排除原因、多级 Retcon 发布顺序、多后继冲突、自环/版本异常和投影后 240 条上限。用例已编写但按当前要求未执行。
-- 新增 `api/canon-approval.integration.test.ts`：通过 `chapterRouter.reviewCanon` 调用真实审批事务，使用 MySQL 验证同一 Canon 基线的两个并发候选只有一个成功、另一个返回 CONFLICT，且 canonVersion 只递增一次、只生成一条事实；另覆盖 Retcon 目标事实来源章节未批准时拒绝审批并保持候选/版本/事实状态不变。测试由 `RUN_DB_INTEGRATION_TESTS=1` 与 `DATABASE_URL` 双重门控；当前只编写，未执行。
-- 边界：作者来源事实仍受 `chapterId` 必填限制；ledger 目前仅为内存诊断，不具备持久化、跨请求复现或历史审计能力；DB 并发测试仍未执行，兄弟候选重基线、事务回滚、重复 Retcon 竞争和异常数据修复测试仍待补齐。
+- 新增 `api/canon-approval.integration.test.ts`：通过 `chapterRouter.reviewCanon` 调用真实审批事务，覆盖五类场景：同 Canon 基线的两个候选并发审批仅一个成功；同 workflowRunId 的兄弟候选在首条批准后重基线且可继续审批；不同 workflowRunId 的候选保持旧基线、不被误重基线；审批后续事件投影写入失败时事实、Canon 版本和候选状态整体回滚；两个 Retcon 并发指向同一已发布事实时仅一个成功。此外覆盖 Retcon 目标事实来源章节未批准时拒绝审批并保持候选/版本/事实状态不变。
+- 回滚场景使用严格 MySQL SQL mode：Canon 表标题字段允许 255 字符，而事件投影标题字段仅允许 200 字符；以 220 字符事件标题触发事实写入及版本更新之后的投影写入错误，验证事务原子性。测试会先检查全局 SQL mode 是否包含 STRICT。
+- 测试由 `RUN_DB_INTEGRATION_TESTS=1` 与 `DATABASE_URL` 双重门控；当前只编写，未执行。新增数据在 afterAll 中清理。
+- 边界：作者来源事实仍受 `chapterId` 必填限制；ledger 目前仅为内存诊断，不具备持久化、跨请求复现或历史审计能力；真实 MySQL 并发测试、历史异常数据修复和业务验收仍未完成。
