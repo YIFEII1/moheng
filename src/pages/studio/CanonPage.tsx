@@ -42,7 +42,7 @@ export default function CanonPage() {
   return <div className="panel-enter space-y-7">
     <PageHeader eyebrow="CANON COMMIT" title="正史审批与长期记忆" description="AI 提取与作者补充都先形成候选；只有作者批准后才会写入正史。作者新增必须指定故事生效章节，不能用当前章节或系统时间代替。" actions={<Button onClick={() => { setEntryOpen(value => !value); setTab("pending"); }}><Plus />作者新增事实</Button>} />
     {entryOpen && <section className="rounded-xl border p-5">
-      <div className="mb-4"><h2 className="font-literary text-xl font-semibold">新增作者正史候选</h2><p className="mt-1 text-sm text-muted-foreground">提交后进入待审批列表；此操作不会直接修改正式正史或递增 Canon 版本。</p></div>
+      <div className="mb-4"><h2 className="font-literary text-xl font-semibold">新增作者正史候选</h2><p className="mt-1 text-sm text-muted-foreground">提交后进入待审批列表；此操作不会直接修改正式正史或递增 Canon 版本。作者来源事实的写作上下文接入将在 002E-5 完成，在此之前请勿将已批准作者事实视为已自动注入 AI 写作上下文。</p></div>
       <form onSubmit={submitEntry} className="grid gap-4 md:grid-cols-2">
         <div><FieldLabel htmlFor="canon-entry-title">事实标题</FieldLabel><Input id="canon-entry-title" name="title" required maxLength={255} /></div>
         <div><FieldLabel htmlFor="canon-entry-kind">事实类型</FieldLabel><select id="canon-entry-kind" value={entryKind} onChange={event => { setEntryKind(event.target.value as typeof entryKind); setCharacterId("none"); }} className="h-9 w-full rounded-md border bg-background px-3 text-sm">
