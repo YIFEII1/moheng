@@ -166,3 +166,17 @@
 - 遗留：需要后续静态复核 UI facts 数据投影字段与页面类型推断；002E-5 仍负责作者来源上下文投影、事件时间线与投影账本统一。
 
 - 并发/重复提交补充：作品级 Canon 锁内检查同一 targetFactId 是否已有 pending author_revision；已有待审批修订时拒绝新建，避免同一事实出现多个并行修订候选。集成测试源码覆盖该冲突，未执行。
+
+
+## 12. NOVEL-002E-5 作者来源上下文投影与事件时间线（2026-12-28）
+
+- 状态：CODE_IMPLEMENTED / NOT_VERIFIED；自动化验证未运行。
+- buildNovelContext 的 Canon 查询现在同时读取事实和来源候选的状态、来源类型、章节/时间/版本字段、工作流 ID、作品与 owner 归属字段；投影不会仅凭 canon_facts 行存在就认定来源有效。
+- projectCanonFacts 已将来源分为章节来源（chapter_extraction/migration）和作者来源（author_entry/author_revision）。章节来源仍要求来源章节存在且 approved，并校验 change/fact 章节、正文版本来源字段一致；作者来源要求 chapterId/baseVersion/workflowRunId 均为空、来源候选 approved、来源类型/validFrom/作品/owner 一致，以及事实 approvedAt/approvedBy 完整。
+- 统一账本的 sourceChapterId 改为 nullable，并新增 sourceChangeId；作者来源记录明确标记来源候选，不再以虚构章节 ID 进入账本。
+- 所有来源统一按 validFrom <= 目标章节、validUntil == null 或 validUntil > 目标章节投影；validUntil 为排他边界。作者来源不经过 chapter approved gating。Retcon 链校验仍执行 factKey/revision 连续性、前序发布门控、分叉/循环/悬空目标 fail-closed，并在投影完成后应用 240 条上限。
+- 作者 event 已开放新增入口。审批只生成无 chapterId 的 Canon 事实，不伪造 plot_events.chapterId；上下文从已投影作者 event 事实生成独立“作者维护的正史事件”时间线片段，按 validFrom/Retcon 发布状态过滤。
+- 提示词的人物知识边界说明已修正为“已批准 Canon 事实 + 来源与故事时间约束”，不再错误限定为必须来自章节。
+- 新增纯投影测试：作者来源正常纳入、未审批/字段伪造/跨 owner 排除、validFrom/validUntil 边界、作者 Retcon 发布，以及作者事件在目标章节之前不可见/之后可见；DB 集成测试覆盖作者 event 创建和审批时不产生伪章节 plot_event。
+- 验证边界：未运行 Vitest、TypeScript、lint、build、数据库迁移或真实模型调用。状态仍为 CODE_IMPLEMENTED / NOT_VERIFIED。
+- 剩余风险：完整 novel 事实集合仍在内存投影，规模增长后的分页/索引优化尚未完成；作者事件以 Canon 事实独立提供给提示词，不回写传统 plot_events 表，依赖下游消费者读取 Canon 上下文而非只读取 plot_events。
