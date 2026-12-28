@@ -950,6 +950,15 @@ export const chapterRouter = createRouter({
               eq(canonChanges.novelId, novel.id),
               eq(canonChanges.userId, ctx.user.id)
             ));
+          const [targetChapter] = await tx
+            .select({ id: chapters.id })
+            .from(chapters)
+            .where(and(
+              eq(chapters.id, target.chapterId),
+              eq(chapters.novelId, novel.id),
+              eq(chapters.userId, ctx.user.id),
+              eq(chapters.status, "approved")
+            ));
           const [replacement] = await tx
             .select({ id: canonFacts.id })
             .from(canonFacts)
@@ -962,6 +971,7 @@ export const chapterRouter = createRouter({
             change,
             target,
             targetChange?.status ?? null,
+            Boolean(targetChapter),
             Boolean(replacement)
           ))
             throw new TRPCError({
