@@ -17,7 +17,11 @@ function json(status: number, body: Record<string, unknown>) {
 
 export function safeName(input: string): string {
   const normalized = input.split(/[\\/]/).pop() ?? "source";
-  const cleaned = normalized.replace(/[\u0000-\u001f]/g, "").replace(/[^\p{L}\p{N}._ ()-]/gu, "_").slice(0, 180);
+  const withoutControls = Array.from(normalized).filter(character => {
+    const code = character.codePointAt(0) ?? 0;
+    return code >= 0x20 && code !== 0x7f;
+  }).join("");
+  const cleaned = withoutControls.replace(/[^\p{L}\p{N}._ ()-]/gu, "_").slice(0, 180);
   return cleaned && cleaned !== "." && cleaned !== ".." ? cleaned : "source";
 }
 
