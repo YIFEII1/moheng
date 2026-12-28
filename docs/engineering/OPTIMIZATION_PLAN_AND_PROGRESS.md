@@ -889,3 +889,11 @@
 - 增加输入契约测试与 DB 集成测试源码（字段继承、已替代目标拒绝）；未运行测试、lint、typecheck、build、迁移或业务验收。状态 CODE_IMPLEMENTED / NOT_VERIFIED。
 
 - 补充同一目标事实的 pending 修订去重守卫：作品级锁内检查待审批候选，重复提交返回 CONFLICT；集成测试仅补源码，未执行。
+
+
+### 2026-12-28 — NOVEL-002E-5 作者来源投影
+
+- 上下文投影已按章节来源/作者来源分支；作者来源校验候选批准、来源字段、owner/novel、validFrom 与事实审批元数据。
+- ledger 支持空 sourceChapterId 和 sourceChangeId；validFrom/validUntil 故事时间边界及 Retcon 链门控统一处理。
+- 作者事件通过 Canon 事实进入独立事件提示词片段，不写入虚假的 chapter-scoped plot_events。
+- 补充投影与集成测试源码，未运行自动化验证、类型检查、lint、build 或迁移。状态 CODE_IMPLEMENTED / NOT_VERIFIED。
