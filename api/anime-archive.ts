@@ -209,6 +209,9 @@ export function readComicArchive(input: Uint8Array): ComicArchiveResult {
     }
     const dataOffset = entry.localOffset + 30 + localNameLength + localExtraLength;
     assertRange(bytes, dataOffset, entry.compressedSize, "压缩数据");
+    if (dataOffset + entry.compressedSize > centralOffset) {
+      throw new ComicArchiveError("ZIP 本地文件数据与中央目录重叠");
+    }
     const compressed = bytes.subarray(dataOffset, dataOffset + entry.compressedSize);
     let payload: Uint8Array;
     try {

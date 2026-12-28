@@ -103,7 +103,7 @@ describe("readComicArchive", () => {
     expect(result.pages).toHaveLength(1);
     expect(result.duplicatePages).toBe(1);
     const corrupted = makeZip([{ name: "1.png", data: png(1) }]);
-    corrupted[corrupted.length - 23] ^= 0xff;
+    corrupted[30 + new TextEncoder().encode("1.png").length + 8] ^= 0xff;
     expect(() => readComicArchive(corrupted)).toThrow(ComicArchiveError);
   });
 
