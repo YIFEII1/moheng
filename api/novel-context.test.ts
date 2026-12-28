@@ -167,7 +167,7 @@ describe("Canon fact temporal and Retcon projection", () => {
       facts: [
         { id: 20, chapterId: 1, validFrom: 1, validUntil: 3, title: "已失效事实", content: "不再有效" },
         { id: 21, chapterId: 2, validFrom: 2, validUntil: null, title: "持续有效事实", content: "仍然有效" },
-        { id: 22, chapterId: 3, validFrom: 4, validUntil: null, title: "尚未生效事实", content: "未来生效" },
+        { id: 22, chapterId: 3, validFrom: 5, validUntil: null, title: "尚未生效事实", content: "未来生效" },
       ],
     } as unknown as Parameters<typeof contextText>[0];
 
