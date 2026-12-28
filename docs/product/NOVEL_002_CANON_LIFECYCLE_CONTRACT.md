@@ -364,7 +364,7 @@ NOVEL-002A 领域契约与 NOVEL-002B Schema/回填代码已提交；NOVEL-002C 
 - 审批策略统一校验来源形状。章节来源必须有 chapterId/baseVersion；author_entry 与 author_revision 必须 chapterId/baseVersion/workflowRunId 全空；二者都要求有效 baseCanonVersion 与 validFrom。author_entry 不得携带 Retcon 目标/原因；author_revision 必须携带目标和非空原因。未知来源（包括 migration 新候选）拒绝审批。
 - 两种来源都在 novel 行锁内校验 baseCanonVersion，事实写入、Canon 版本递增、候选状态更新仍处于同一事务。
 - Retcon 目标若是章节来源，继续要求其来源章节 approved；若是作者来源，要求来源 change 已 approved、fact/change 的 novel/owner/sourceType/chapter 关联一致且 chapterId/baseVersion/workflowRunId 均为空，并验证 approvedAt/approvedBy。目标事实的 factKey、revision、validFrom、kind、人物绑定及无替代后继约束不变。
-- 作者来源事实写入 chapterId=NULL、baseVersion 不进入事实表；validFrom 取候选显式值，Retcon 仍继承目标 validFrom；sourceAnchor 使用 `author:change:<id>` 作为可读来源定位。作者来源事件允许 plot_events.chapterId=NULL，故事时间按 validFrom 锚点记录。
+- 作者来源事实写入 chapterId=NULL、baseVersion 不进入事实表；validFrom 取候选显式值，Retcon 仍继承目标 validFrom；sourceAnchor 使用 `author:change:<id>` 作为可读来源定位。作者来源 event 的 plot_events 派生暂缓到 002E-5，待上下文按 validFrom 过滤后再接入，避免当前章节事件查询遗漏作者来源事件。
 - 章节来源的兄弟候选重基线、章节状态恢复与 workflow 完成逻辑仅在 chapter/workflow 非空时执行，不改变现有章节提取路径。
 - 本批不创建 author_entry/author_revision 候选 API 或 UI，写入口继续关闭；只完成审批层对合法来源形状的处理能力。
 - 策略/集成测试用例已添加，未执行；未运行 Vitest、TypeScript、lint、build、CI 或数据库迁移。
