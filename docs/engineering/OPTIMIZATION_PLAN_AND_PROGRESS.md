@@ -774,3 +774,5 @@
 - 后续边界加固提交：`c1641e6eaf1c7244bc9ff48621e5d91e8a150add` — Retcon 继承目标事实原始 `validFrom`，目标缺失故事时间锚点时拒绝审批，避免修订悄然改写事实发生时间。
 
 - 追加人物归属加固提交：`fc2df17b233e8df1651a3bf32e2b58f5e1b5cc92` — 审批时重新校验人物仍属于当前作品且状态为 confirmed；人物状态/知识必须绑定角色 ID，其他事实类型禁止绑定；锁定人物行防止并发状态变更。
+
+- 2026-12-28 追加策略测试：`api/chapter-contract.ts` 新增 `hasCurrentCanonApprovalBase` 与 `canApproveCanonRetcon`，审批事务复用；`api/chapter-contract.test.ts` 新增基线和 Retcon 资格矩阵。提交 `c5485f1d`、`12ac3031`、`97714cef`。测试未执行。纯策略测试不等同真实 DB 并发集成验收，后续必须补充双事务审批/回滚/同批候选场景。
