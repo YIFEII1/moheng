@@ -160,7 +160,7 @@ export const authorCanonEntrySchema = z.object({
   novelId: z.number().int().positive(),
   title: z.string().trim().min(1).max(255),
   content: z.string().trim().min(1).max(10_000),
-  kind: z.enum(["fact", "character_state", "knowledge", "foreshadowing", "world_rule"]),
+  kind: z.enum(["fact", "character_state", "knowledge", "event", "foreshadowing", "world_rule"]),
   risk: z.enum(["low", "medium", "high"]).default("medium"),
   characterId: z.number().int().positive().nullable().default(null),
   validFrom: z.number().int().positive(),
