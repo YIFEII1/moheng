@@ -333,3 +333,7 @@ export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Novel = typeof novels.$inferSelect;
 export type Chapter = typeof chapters.$inferSelect;
+
+
+// 独立动漫制作域；不与小说 characters / visual_assets 混用。
+export { animeProjects, animeSources, comicPages, comicPanels, animeCharacters, videoSegments, animeShots } from "./anime-schema";
