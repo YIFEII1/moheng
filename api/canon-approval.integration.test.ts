@@ -158,13 +158,6 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
        VALUES (?,1,1,'旧事实来源','','','','','','review',1,UTC_TIMESTAMP(),UTC_TIMESTAMP())`,
       [novelId],
     );
-    const [revisionChapterInsert] = await pool.execute<ResultSetHeader>(
-      `INSERT INTO chapters
-        (novelId,userId,number,title,summary,plan,content,pov,hook,status,version,createdAt,updatedAt)
-       VALUES (?,1,2,'修订候选来源','','','','','','review',1,UTC_TIMESTAMP(),UTC_TIMESTAMP())`,
-      [novelId],
-    );
-
     const [targetChangeInsert] = await pool.execute<ResultSetHeader>(
       `INSERT INTO canon_changes
         (novelId,chapterId,userId,baseVersion,sourceType,baseCanonVersion,validFrom,kind,title,content,status,createdAt,reviewedAt)
@@ -304,8 +297,6 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
   it("allows only one of two concurrent Retcons targeting the same published fact", async () => {
     const novelId = await createNovel("canon-retcon-race");
     const targetChapterId = await createChapter(novelId, 1, "approved");
-    const firstRevisionChapterId = await createChapter(novelId, 2);
-    const secondRevisionChapterId = await createChapter(novelId, 3);
     const [targetChange] = await pool.execute<ResultSetHeader>(
       `INSERT INTO canon_changes
         (novelId,chapterId,userId,baseVersion,sourceType,baseCanonVersion,validFrom,kind,title,content,status,createdAt,reviewedAt)
