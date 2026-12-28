@@ -390,15 +390,38 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
     expect(Number(novelsRows[0].canonVersion)).toBe(4);
   });
 
-  it("rejects author-entry events until timeline projection supports chapter-free events", async () => {
-    const novelId = await createNovel("canon-author-event-disabled");
-    await expect(createCaller().createCanonEntry({
+  it("creates and approves an author event without fabricating a plot-event chapter", async () => {
+    const novelId = await createNovel("canon-author-event");
+    const candidate = await createCaller().createCanonEntry({
       novelId,
-      title: "作者事件",
-      content: "一个尚未进入事件时间线的事件。",
-      kind: "event" as never,
+      title: "作者时间线事件",
+      content: "主角在第二章发现了密信。",
+      kind: "event",
       validFrom: 2,
-    })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    });
+    const [pendingFacts] = await pool.execute<RowDataPacket[]>(
+      "SELECT id FROM canon_facts WHERE novelId = ?",
+      [novelId],
+    );
+    expect(pendingFacts).toHaveLength(0);
+
+    await createCaller().reviewCanon({ id: candidate.id, decision: "approved" });
+    const [facts] = await pool.execute<RowDataPacket[]>(
+      "SELECT chapterId,kind,sourceType,validFrom,approvedAt,approvedBy FROM canon_facts WHERE novelId = ?",
+      [novelId],
+    );
+    const [events] = await pool.execute<RowDataPacket[]>(
+      "SELECT id FROM plot_events WHERE novelId = ?",
+      [novelId],
+    );
+    expect(facts).toHaveLength(1);
+    expect(facts[0].chapterId).toBeNull();
+    expect(facts[0].kind).toBe("event");
+    expect(facts[0].sourceType).toBe("author_entry");
+    expect(Number(facts[0].validFrom)).toBe(2);
+    expect(facts[0].approvedAt).not.toBeNull();
+    expect(Number(facts[0].approvedBy)).toBe(1);
+    expect(events).toHaveLength(0);
   });
 
   it("approves an author-entry candidate without a fabricated chapter or workflow", async () => {
