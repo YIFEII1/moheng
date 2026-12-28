@@ -43,3 +43,52 @@ export function hasValidCanonCharacterBindings(
       : change.characterId === null;
   });
 }
+
+
+export function hasCurrentCanonApprovalBase(
+  candidateBaseCanonVersion: number | null,
+  currentCanonVersion: number,
+): boolean {
+  return candidateBaseCanonVersion !== null &&
+    candidateBaseCanonVersion === currentCanonVersion;
+}
+
+export interface CanonRetconCandidate {
+  sourceType: string | null;
+  targetFactId: number | null;
+  revisionReason: string | null;
+  kind: string;
+  characterId: number | null;
+}
+
+export interface CanonRetconTarget {
+  id: number;
+  factKey: string | null;
+  revision: number | null;
+  sourceType: string | null;
+  validFrom: number | null;
+  kind: string;
+  characterId: number | null;
+}
+
+/** Pure approval policy shared by the transaction handler and contract tests. */
+export function canApproveCanonRetcon(
+  candidate: CanonRetconCandidate,
+  target: CanonRetconTarget,
+  targetSourceStatus: string | null,
+  hasReplacement: boolean,
+): boolean {
+  return candidate.sourceType === "author_revision" &&
+    candidate.targetFactId === target.id &&
+    Boolean(candidate.revisionReason?.trim()) &&
+    targetSourceStatus === "approved" &&
+    target.factKey !== null &&
+    target.factKey.trim().length > 0 &&
+    target.revision !== null &&
+    target.revision > 0 &&
+    target.sourceType !== null &&
+    target.validFrom !== null &&
+    target.kind === candidate.kind &&
+    target.characterId === candidate.characterId &&
+    !hasReplacement;
+}
