@@ -231,3 +231,41 @@ describe("authorCanonEntrySchema", () => {
     expect(authorCanonEntrySchema.safeParse({ ...base, kind: "event" }).success).toBe(false);
   });
 });
+
+
+describe("authorCanonRevisionSchema", () => {
+  const base = {
+    novelId: 7,
+    targetFactId: 91,
+    title: "修订后的事实",
+    content: "修订后的正式事实内容。",
+    revisionReason: "纠正此前设定中的时间矛盾。",
+  };
+
+  it("requires a positive target and non-empty revision reason", () => {
+    expect(authorCanonRevisionSchema.safeParse(base).success).toBe(true);
+    expect(authorCanonRevisionSchema.safeParse({ ...base, targetFactId: 0 }).success).toBe(false);
+    expect(authorCanonRevisionSchema.safeParse({ ...base, revisionReason: "  " }).success).toBe(false);
+    expect(authorCanonRevisionSchema.safeParse({ ...base, title: " " }).success).toBe(false);
+    expect(authorCanonRevisionSchema.safeParse({ ...base, content: " " }).success).toBe(false);
+  });
+
+  it("does not accept client-supplied fact identity or inherited fields", () => {
+    const result = authorCanonRevisionSchema.safeParse({
+      ...base,
+      factKey: "forged-key",
+      revision: 99,
+      validFrom: 1,
+      kind: "world_rule",
+      characterId: 17,
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data).not.toHaveProperty("factKey");
+      expect(result.data).not.toHaveProperty("revision");
+      expect(result.data).not.toHaveProperty("validFrom");
+      expect(result.data).not.toHaveProperty("kind");
+      expect(result.data).not.toHaveProperty("characterId");
+    }
+  });
+});
