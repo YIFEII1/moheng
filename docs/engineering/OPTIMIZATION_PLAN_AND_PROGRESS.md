@@ -819,3 +819,17 @@
 - 场景：同一 novel 的两个候选使用相同 baseCanonVersion，并发批准；预期仅一个成功，另一个收到 CONFLICT；最终 novel.canonVersion 仅增加 1，候选状态为一条 approved/一条 pending，canon_facts 仅新增一条且关联成功候选；另覆盖 Retcon 目标事实来源章节未批准时通过实际 router 拒绝，并确认 Canon 版本、候选状态和事实数量不变。
 - 测试代码已提交但未执行。没有启动 MySQL、没有运行 Vitest、没有验证数据库连接或迁移状态。
 - 后续测试缺口：同 workflowRunId 兄弟候选重基线、事实插入/版本递增/候选状态的事务回滚、两个 Retcon 同时指向同一目标事实、目标章节未批准拒绝、人物状态并发变化等。
+
+### NOVEL-002C — 审批事务边界与竞争场景补充（2026-12-28）
+
+- 扩展 `api/canon-approval.integration.test.ts`，通过实际 `chapterRouter.reviewCanon()` 覆盖：
+  1. 同一 Canon 基线的两个候选并发审批，仅一个成功；
+  2. 同一 `workflowRunId` 的兄弟候选首条审批后重基线，第二条可继续审批；
+  3. 不同 `workflowRunId` 的候选不被错误重基线，仍保持旧版本；
+  4. 两个 Retcon 并发指向同一已发布事实，仅一个成功，最多生成一个后继版本；
+  5. Retcon 目标事实来源章节未批准时拒绝审批，候选/Canon 版本/事实状态保持不变；
+  6. 事务后续事件投影写入失败时，事实插入、Canon 版本递增和候选状态整体回滚。
+- 回滚场景依赖严格 MySQL SQL mode：`canon_changes.title` / `canon_facts.title` 长度上限 255，`plot_events.title` 上限 200；使用 220 字符事件标题，在事实插入和版本更新之后触发事件投影字段长度错误。测试先检查 `@@GLOBAL.sql_mode` 包含 STRICT，避免在非严格模式下静默截断导致假阳性。
+- 测试文件纳入现有 `api/**/*.test.ts` Vitest include 范围，并继续受 `RUN_DB_INTEGRATION_TESTS=1` + `DATABASE_URL` 双重门控。仅静态编写/审阅，未运行；未启动 MySQL。
+- 清理逻辑覆盖本测试创建的 Canon 事实、变更、事件、workflow_runs、章节和作品数据。
+- 本轮仍未运行 TypeScript、lint、build、Vitest、CI、迁移或业务验收。测试代码状态为 IMPLEMENTED / NOT VERIFIED。
