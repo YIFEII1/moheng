@@ -205,11 +205,15 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
     const novelId = await createNovel("canon-sibling-rebase");
     const chapterId = await createChapter(novelId, 1);
     const workflowRunId = await createWorkflowRun(novelId);
+    const otherWorkflowRunId = await createWorkflowRun(novelId);
     const firstId = await createCandidate({
       novelId, chapterId, title: "同批候选一", workflowRunId,
     });
     const secondId = await createCandidate({
       novelId, chapterId, title: "同批候选二", workflowRunId,
+    });
+    const unrelatedId = await createCandidate({
+      novelId, chapterId, title: "其他批次候选", workflowRunId: otherWorkflowRunId,
     });
     const caller = createCaller();
 
@@ -220,6 +224,12 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
     );
     expect(Number(rebasedRows[0].baseCanonVersion)).toBe(2);
     expect(rebasedRows[0].status).toBe("pending");
+    const [unrelatedRows] = await pool.execute<RowDataPacket[]>(
+      "SELECT baseCanonVersion,status FROM canon_changes WHERE id = ?",
+      [unrelatedId],
+    );
+    expect(Number(unrelatedRows[0].baseCanonVersion)).toBe(1);
+    expect(unrelatedRows[0].status).toBe("pending");
 
     await caller.reviewCanon({ id: secondId, decision: "approved" });
     const [novelRows] = await pool.execute<RowDataPacket[]>(
@@ -237,6 +247,7 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
     expect(Number(novelRows[0].canonVersion)).toBe(3);
     expect(factRows.map((row) => Number(row.changeId))).toEqual([firstId, secondId]);
     expect(runRows[0].status).toBe("succeeded");
+    await caller.reviewCanon({ id: unrelatedId, decision: "rejected" });
   });
 
   it("rolls back the fact and Canon version when a later event projection write fails", async () => {
@@ -253,7 +264,7 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
       kind: "event",
     });
     const [modeRows] = await pool.query<RowDataPacket[]>(
-      "SELECT @@SESSION.sql_mode AS sqlMode",
+      "SELECT @@GLOBAL.sql_mode AS sqlMode",
     );
     expect(String(modeRows[0].sqlMode)).toMatch(/STRICT/);
 
