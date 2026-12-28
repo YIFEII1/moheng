@@ -140,3 +140,13 @@
 - 章节候选的 pending 计数、章节状态回写与 workflow 完成/兄弟候选重基线仍只在各自原有章节/工作流分支执行；作者来源不会触发章节状态或 workflow 更新。
 - 尚未提供候选创建 API/UI，因此现阶段只有具备正确数据形状的候选可通过审批；不能将本批理解为作者手工新增功能已交付。
 - 测试用例覆盖来源字段组合与 Retcon 作者目标策略；另补实际 router 集成用例源码，均未运行。
+
+
+## 10. NOVEL-002E-3 作者新增事实入口（2026-12-28）
+
+- 状态：CODE_IMPLEMENTED / NOT_VERIFIED。
+- `chapter.createCanonEntry` 仅接受 author_entry；事务先锁定当前 owner 的 novel 行，以锁内 `canonVersion` 写入 `baseCanonVersion`，候选创建不写 canon_facts、不递增 Canon 版本。
+- 请求必须显式提供正整数 `validFrom`、非空 title/content 和受控 kind。人物状态/知识必须绑定同作品已确认人物；非人物类型禁止 characterId。
+- 暂不开放 event 类型，避免作者来源事件在 002E-5 前无法进入按 validFrom 过滤的剧情事件上下文。候选风险字段仅为作者声明，不代表自动风险评估。
+- CanonPage 新增作者新增表单；作者来源候选以 Canon 版本而非章节正文版本判断 stale，且不显示章节跳转。
+- 作者来源候选仍须通过既有 reviewCanon 审批事务后才生成 canon_facts。新增策略和 DB 集成测试源码已补充，未运行。
