@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { canonExtractionSchema, chapterContractLimits, chapterPlanSchema, hasValidCanonCharacterBindings } from "./chapter-contract";
+import {
+  canApproveCanonRetcon,
+  canonExtractionSchema,
+  chapterContractLimits,
+  chapterPlanSchema,
+  hasCurrentCanonApprovalBase,
+  hasValidCanonCharacterBindings,
+} from "./chapter-contract";
 
 const valid = {
   summary: "值班员在雨夜核对一张来自未来的登记单。",
@@ -71,4 +78,62 @@ describe("canonExtractionSchema", () => {
     expect(hasValidCanonCharacterBindings([{ ...baseChange, characterId: null }], [17])).toBe(false);
     expect(hasValidCanonCharacterBindings([{ ...baseChange, kind: "fact" as const }], [17])).toBe(false);
   });
+});
+
+
+describe("Canon approval concurrency contract", () => {
+  it("accepts only candidates based on the exact current Canon version", () => {
+    expect(hasCurrentCanonApprovalBase(4, 4)).toBe(true);
+    expect(hasCurrentCanonApprovalBase(3, 4)).toBe(false);
+    expect(hasCurrentCanonApprovalBase(5, 4)).toBe(false);
+    expect(hasCurrentCanonApprovalBase(null, 0)).toBe(false);
+  });
+
+  const target = {
+    id: 91,
+    factKey: "character:17:state",
+    revision: 2,
+    sourceType: "author_revision",
+    validFrom: 8,
+    kind: "character_state",
+    characterId: 17,
+  };
+  const candidate = {
+    sourceType: "author_revision",
+    targetFactId: 91,
+    revisionReason: "修正此前误记的受伤部位",
+    kind: "character_state",
+    characterId: 17,
+  };
+
+  it("accepts a Retcon only when its target is the approved current fact", () => {
+    expect(canApproveCanonRetcon(candidate, target, "approved", false)).toBe(true);
+  });
+
+  it.each([
+    ["wrong source", { ...candidate, sourceType: "chapter_extraction" }, target, "approved", false],
+    ["wrong target ID", { ...candidate, targetFactId: 92 }, target, "approved", false],
+    ["missing reason", { ...candidate, revisionReason: "  " }, target, "approved", false],
+    ["unapproved source", candidate, target, "pending", false],
+    ["missing source", candidate, target, null, false],
+    ["missing fact key", candidate, { ...target, factKey: null }, "approved", false],
+    ["missing revision", candidate, { ...target, revision: null }, "approved", false],
+    ["missing source type", candidate, { ...target, sourceType: null }, "approved", false],
+    ["missing story time", candidate, { ...target, validFrom: null }, "approved", false],
+    ["different fact kind", candidate, { ...target, kind: "world_rule" }, "approved", false],
+    ["different character", candidate, { ...target, characterId: 18 }, "approved", false],
+    ["already superseded", candidate, target, "approved", true],
+  ] as const)(
+    "rejects Retcon with %s",
+    (_case, invalidCandidate, invalidTarget, sourceStatus, hasReplacement) => {
+      expect(
+        canApproveCanonRetcon(
+          invalidCandidate,
+          invalidTarget,
+          sourceStatus,
+          hasReplacement,
+        ),
+      ).toBe(false);
+    },
+  );
 });
