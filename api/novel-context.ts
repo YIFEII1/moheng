@@ -89,7 +89,11 @@ export async function buildNovelContext(novelId: number, userId: number, beforeC
 
 export type CanonProjectionFact = {
   id: number;
-  chapterId: number;
+  chapterId: number | null;
+  kind?: string;
+  title?: string;
+  content?: string;
+  characterId?: number | null;
   validFrom?: number | null;
   validUntil?: number | null;
   factKey?: string | null;
@@ -102,7 +106,7 @@ export type CanonProjectionDecision = {
   factId: number;
   outcome: "included" | "excluded";
   reason: string;
-  sourceChapterId: number;
+  sourceChapterId: number | null;
   targetChapterNumber: number | null;
   factKey: string | null;
   revision: number | null;
@@ -143,7 +147,7 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
   }
 
   for (const fact of facts) {
-    const sourceChapter = chapterById.get(fact.chapterId);
+    const sourceChapter = fact.chapterId == null ? undefined : chapterById.get(fact.chapterId);
     let reason: string | null = null;
     if (!sourceChapter) reason = "source_chapter_missing";
     else if (sourceChapter.status !== "approved") reason = "source_chapter_not_approved";
