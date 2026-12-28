@@ -328,7 +328,12 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
     decision.reason = "context_fact_limit_reached";
   }
   const ledger = facts.map((fact) => decisions.get(fact.id)!).filter(Boolean);
-  return { facts: selectedFacts, ledger, integrityErrors: ledger.filter((entry) => entry.integrityError) };
+  return {
+    targetChapterNumber: targetChapterNumber ?? null,
+    facts: selectedFacts,
+    ledger,
+    integrityErrors: ledger.filter((entry) => entry.integrityError),
+  };
 }
 
 export function contextText(context: Awaited<ReturnType<typeof buildNovelContext>>, chapterId?: number) {
