@@ -26,7 +26,7 @@ import { buildNovelContext, contextText } from "./novel-context";
 import {
   canonExtractionSchema,
   canApproveCanonRetcon,
-  hasCurrentCanonApprovalBase,
+  hasCurrentCanonApprovalBase,\n  hasValidCanonSourceShape,
   hasValidCanonCharacterBindings,
   chapterContractLimits,
   chapterPlanLengthPrompt,
@@ -862,23 +862,49 @@ export const chapterRouter = createRouter({
             message: "变更不存在、已处理或已被其他审批请求处理",
           });
 
-        const [chapter] = await tx
-          .select()
-          .from(chapters)
-          .where(and(
-            eq(chapters.id, change.chapterId),
-            eq(chapters.novelId, novel.id),
-            eq(chapters.userId, ctx.user.id)
-          ))
-          .for("update");
-        if (!chapter)
+        const isChapterSource = change.sourceType === "chapter_extraction";
+        const isAuthorSource =
+          change.sourceType === "author_entry" || change.sourceType === "author_revision";
+        if (!isChapterSource && !isAuthorSource)
           throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "章节不存在或无权访问",
+            code: "PRECONDITION_FAILED",
+            message: "当前审批入口不支持该 Canon 来源类型",
           });
 
+        // Chapter candidates retain the manuscript lock/version fence. Author
+        // candidates have no chapter identity and must never issue a NULL
+        // chapter lookup or inherit a fabricated chapter version.
+        let chapter: typeof chapters.$inferSelect | null = null;
+        if (isChapterSource) {
+          if (change.chapterId === null)
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message: "章节来源候选缺少 chapterId",
+            });
+          const [sourceChapter] = await tx
+            .select()
+            .from(chapters)
+            .where(and(
+              eq(chapters.id, change.chapterId),
+              eq(chapters.novelId, novel.id),
+              eq(chapters.userId, ctx.user.id)
+            ))
+            .for("update");
+          if (!sourceChapter)
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "章节不存在或无权访问",
+            });
+          chapter = sourceChapter;
+        }
+
         if (input.decision === "approved") {
-          if (chapter.version !== change.baseVersion)
+          if (!hasValidCanonSourceShape(change))
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message: "Canon 来源字段组合无效，拒绝审批",
+            });
+          if (isChapterSource && chapter!.version !== change.baseVersion)
             throw new TRPCError({
               code: "CONFLICT",
               message: "正文版本已变化，不能审批旧变更；请拒绝旧记录并重新提取",
@@ -886,15 +912,7 @@ export const chapterRouter = createRouter({
           if (!hasCurrentCanonApprovalBase(change.baseCanonVersion, novel.canonVersion))
             throw new TRPCError({
               code: "CONFLICT",
-              message: "作品正史已被其他操作更新；请刷新正史并重新提取或确认该候选",
-            });
-          if (
-            change.sourceType !== "chapter_extraction" &&
-            change.sourceType !== "author_revision"
-          )
-            throw new TRPCError({
-              code: "PRECONDITION_FAILED",
-              message: "当前审批入口只支持章节提取或已建立目标事实的作者修订来源",
+              message: "作品正史已被其他操作更新；请刷新正史并重新确认候选",
             });
         }
 
@@ -950,15 +968,41 @@ export const chapterRouter = createRouter({
               eq(canonChanges.novelId, novel.id),
               eq(canonChanges.userId, ctx.user.id)
             ));
-          const [targetChapter] = await tx
-            .select({ id: chapters.id })
-            .from(chapters)
-            .where(and(
-              eq(chapters.id, target.chapterId),
-              eq(chapters.novelId, novel.id),
-              eq(chapters.userId, ctx.user.id),
-              eq(chapters.status, "approved")
-            ));
+          const targetIsChapterSource = target.sourceType === "chapter_extraction" ||
+            target.sourceType === "migration";
+          const targetIsAuthorSource =
+            target.sourceType === "author_entry" || target.sourceType === "author_revision";
+          let targetSourcePublished = false;
+          if (
+            targetChange &&
+            targetChange.sourceType === target.sourceType &&
+            targetChange.chapterId === target.chapterId &&
+            targetIsChapterSource &&
+            target.chapterId !== null
+          ) {
+            const [targetChapter] = await tx
+              .select({ id: chapters.id })
+              .from(chapters)
+              .where(and(
+                eq(chapters.id, target.chapterId),
+                eq(chapters.novelId, novel.id),
+                eq(chapters.userId, ctx.user.id),
+                eq(chapters.status, "approved")
+              ));
+            targetSourcePublished = Boolean(targetChapter);
+          } else if (
+            targetChange &&
+            targetChange.sourceType === target.sourceType &&
+            targetChange.chapterId === null &&
+            target.chapterId === null &&
+            targetIsAuthorSource &&
+            targetChange.baseVersion === null &&
+            targetChange.workflowRunId === null &&
+            target.approvedAt !== null &&
+            target.approvedBy === ctx.user.id
+          ) {
+            targetSourcePublished = targetChange.status === "approved";
+          }
           const [replacement] = await tx
             .select({ id: canonFacts.id })
             .from(canonFacts)
@@ -971,7 +1015,7 @@ export const chapterRouter = createRouter({
             change,
             { ...target, characterId: targetChange?.characterId ?? null },
             targetChange?.status ?? null,
-            Boolean(targetChapter),
+            targetSourcePublished,
             Boolean(replacement)
           ))
             throw new TRPCError({
@@ -1066,26 +1110,28 @@ export const chapterRouter = createRouter({
             eq(canonChanges.status, "pending")
           ));
 
-        const remainingForChapter = await tx
-          .select({ id: canonChanges.id })
-          .from(canonChanges)
-          .where(and(
-            eq(canonChanges.chapterId, chapter.id),
-            eq(canonChanges.userId, ctx.user.id),
-            eq(canonChanges.status, "pending")
-          ));
-        if (!remainingForChapter.length) {
-          await tx.update(chapters)
-            .set({
-              // Canon decisions do not constitute approval of the manuscript.
-              status:
-                chapter.version === change.baseVersion ? "review" : "draft",
-            })
+        if (chapter) {
+          const remainingForChapter = await tx
+            .select({ id: canonChanges.id })
+            .from(canonChanges)
             .where(and(
-              eq(chapters.id, chapter.id),
-              eq(chapters.userId, ctx.user.id),
-              eq(chapters.version, chapter.version)
+              eq(canonChanges.chapterId, chapter.id),
+              eq(canonChanges.userId, ctx.user.id),
+              eq(canonChanges.status, "pending")
             ));
+          if (!remainingForChapter.length) {
+            await tx.update(chapters)
+              .set({
+                // Canon decisions do not constitute approval of the manuscript.
+                status:
+                  chapter.version === change.baseVersion ? "review" : "draft",
+              })
+              .where(and(
+                eq(chapters.id, chapter.id),
+                eq(chapters.userId, ctx.user.id),
+                eq(chapters.version, chapter.version)
+              ));
+          }
         }
 
         // Complete only the exact workflow that produced this candidate.
