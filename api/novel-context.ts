@@ -41,6 +41,13 @@ export async function buildNovelContext(novelId: number, userId: number, beforeC
       approvedBy: canonFacts.approvedBy,
       createdAt: canonFacts.createdAt,
       characterId: canonChanges.characterId,
+      changeStatus: canonChanges.status,
+      changeSourceType: canonChanges.sourceType,
+      changeChapterId: canonChanges.chapterId,
+      changeValidFrom: canonChanges.validFrom,
+      changeBaseVersion: canonChanges.baseVersion,
+      changeBaseCanonVersion: canonChanges.baseCanonVersion,
+      changeWorkflowRunId: canonChanges.workflowRunId,
     }).from(canonFacts)
       .leftJoin(canonChanges, eq(canonFacts.changeId, canonChanges.id))
       .where(and(
@@ -89,20 +96,32 @@ export async function buildNovelContext(novelId: number, userId: number, beforeC
 
 export type CanonProjectionFact = {
   id: number;
-  chapterId: number;
+  chapterId: number | null;
+  changeId?: number;
+  kind?: string;
   validFrom?: number | null;
   validUntil?: number | null;
   factKey?: string | null;
   revision?: number | null;
   sourceType?: string | null;
   supersedesFactId?: number | null;
+  changeStatus?: string | null;
+  changeSourceType?: string | null;
+  changeChapterId?: number | null;
+  changeValidFrom?: number | null;
+  changeBaseVersion?: number | null;
+  changeBaseCanonVersion?: number | null;
+  changeWorkflowRunId?: number | null;
+  approvedAt?: unknown | null;
+  approvedBy?: number | null;
 };
 
 export type CanonProjectionDecision = {
   factId: number;
   outcome: "included" | "excluded";
   reason: string;
-  sourceChapterId: number;
+  sourceChapterId: number | null;
+  sourceChangeId: number | null;
   targetChapterNumber: number | null;
   factKey: string | null;
   revision: number | null;
@@ -125,7 +144,6 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
     rows.push(fact);
     successors.set(fact.supersedesFactId, rows);
   }
-
   const decisions = new Map<number, CanonProjectionDecision>();
   const baseEligible = new Set<number>();
   const chainEligible = new Set<number>();
@@ -142,61 +160,95 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
     }
   }
 
+  const exclude = (fact: T, reason: string, integrityError: boolean) => {
+    decisions.set(fact.id, {
+      factId: fact.id, outcome: "excluded", reason,
+      sourceChapterId: fact.chapterId ?? null,
+      sourceChangeId: fact.changeId ?? null,
+      targetChapterNumber: targetChapterNumber ?? null,
+      factKey: fact.factKey ?? null, revision: fact.revision ?? null,
+      sourceType: fact.sourceType ?? null,
+      supersedesFactId: fact.supersedesFactId ?? null, integrityError,
+    });
+  };
+
   for (const fact of facts) {
-    const sourceChapter = chapterById.get(fact.chapterId);
+    const sourceType = fact.sourceType ?? fact.changeSourceType ?? null;
+    const sourceChapter = fact.chapterId == null ? undefined : chapterById.get(fact.chapterId);
     let reason: string | null = null;
-    if (!sourceChapter) reason = "source_chapter_missing";
-    else if (sourceChapter.status !== "approved") reason = "source_chapter_not_approved";
-    else if (targetChapterNumber != null && sourceChapter.number >= targetChapterNumber) reason = "source_chapter_after_target";
-    else if (!Number.isInteger(fact.validFrom) || (fact.validFrom ?? 0) < 1 || (fact.validUntil != null && (!Number.isInteger(fact.validUntil) || fact.validUntil <= (fact.validFrom as number)))) reason = "invalid_or_missing_temporal_metadata";
-    else if (targetChapterNumber != null && (fact.validFrom as number) > targetChapterNumber) reason = "valid_from_after_target";
-    if (reason) {
-      decisions.set(fact.id, {
-        factId: fact.id, outcome: "excluded", reason, sourceChapterId: fact.chapterId,
-        targetChapterNumber: targetChapterNumber ?? null, factKey: fact.factKey ?? null,
-        revision: fact.revision ?? null, sourceType: fact.sourceType ?? null,
-        supersedesFactId: fact.supersedesFactId ?? null, integrityError: reason === "source_chapter_missing" || reason === "invalid_or_missing_temporal_metadata",
-      });
+    let integrityError = false;
+
+    if ("changeStatus" in fact && fact.changeStatus !== "approved") {
+      reason = fact.changeStatus == null ? "source_change_missing" : "source_change_not_approved";
+      integrityError = fact.changeStatus == null;
+    } else if (fact.changeSourceType != null && fact.sourceType != null &&
+      fact.changeSourceType !== fact.sourceType) {
+      reason = "source_type_mismatch";
+      integrityError = true;
+    } else if (fact.changeValidFrom !== undefined && fact.changeValidFrom !== fact.validFrom) {
+      reason = "source_valid_from_mismatch";
+      integrityError = true;
+    } else if (!Number.isInteger(fact.validFrom) || (fact.validFrom ?? 0) < 1 ||
+      (fact.validUntil != null && (!Number.isInteger(fact.validUntil) || fact.validUntil <= (fact.validFrom as number)))) {
+      reason = "invalid_or_missing_temporal_metadata";
+      integrityError = true;
+    } else if (sourceType === "author_entry" || sourceType === "author_revision") {
+      if (fact.chapterId !== null ||
+        (fact.changeChapterId !== undefined && fact.changeChapterId !== null) ||
+        (fact.changeBaseVersion !== undefined && fact.changeBaseVersion !== null) ||
+        (fact.changeWorkflowRunId !== undefined && fact.changeWorkflowRunId !== null) ||
+        (fact.changeBaseCanonVersion !== undefined &&
+          (!Number.isInteger(fact.changeBaseCanonVersion) || (fact.changeBaseCanonVersion ?? 0) < 0)) ||
+        (fact.approvedAt !== undefined && fact.approvedAt === null) ||
+        (fact.approvedBy !== undefined && fact.approvedBy == null)) {
+        reason = "invalid_author_source_metadata";
+        integrityError = true;
+      }
+    } else if (sourceType === "chapter_extraction" || sourceType === "migration" ||
+      (sourceType == null && fact.chapterId != null)) {
+      if (!sourceChapter) { reason = "source_chapter_missing"; integrityError = true; }
+      else if (sourceChapter.status !== "approved") reason = "source_chapter_not_approved";
+      else if (fact.changeChapterId !== undefined && fact.changeChapterId !== fact.chapterId) {
+        reason = "source_chapter_mismatch"; integrityError = true;
+      } else if (fact.changeBaseVersion !== undefined && fact.changeBaseVersion == null) {
+        reason = "source_chapter_version_missing"; integrityError = true;
+      } else if (targetChapterNumber != null && sourceChapter.number >= targetChapterNumber) {
+        reason = "source_chapter_after_target";
+      }
     } else {
-      baseEligible.add(fact.id);
+      reason = "unsupported_or_missing_source_type";
+      integrityError = true;
     }
+
+    if (!reason && targetChapterNumber != null && (fact.validFrom as number) > targetChapterNumber) {
+      reason = "valid_from_after_target";
+    }
+    if (reason) exclude(fact, reason, integrityError);
+    else baseEligible.add(fact.id);
   }
 
   const validateChain = (factId: number): boolean => {
     if (chainResolved.has(factId)) return chainEligible.has(factId);
-    if (chainVisiting.has(factId)) {
-      chainErrors.add(factId);
-      return false;
-    }
+    if (chainVisiting.has(factId)) { chainErrors.add(factId); return false; }
     const fact = factById.get(factId);
     if (!fact || !baseEligible.has(factId) || branchConflicts.has(factId)) return false;
     chainVisiting.add(factId);
     let valid = true;
     if (fact.supersedesFactId == null && fact.revision != null && fact.revision !== 1) {
-      chainErrors.add(factId);
-      valid = false;
+      chainErrors.add(factId); valid = false;
     }
     if (typeof fact.supersedesFactId === "number") {
       const parent = factById.get(fact.supersedesFactId);
-      if (!parent) {
-        chainErrors.add(factId);
-        valid = false;
-      } else if (
-        parent.id === fact.id ||
-        fact.sourceType !== "author_revision" ||
-        parent.factKey == null || fact.factKey == null ||
-        parent.factKey !== fact.factKey ||
+      if (!parent) { chainErrors.add(factId); valid = false; }
+      else if (parent.id === fact.id || fact.sourceType !== "author_revision" ||
+        parent.factKey == null || fact.factKey == null || parent.factKey !== fact.factKey ||
         !Number.isInteger(parent.revision) || !Number.isInteger(fact.revision) ||
-        fact.revision !== (parent.revision as number) + 1
-      ) {
-        chainErrors.add(factId);
-        valid = false;
+        fact.revision !== (parent.revision as number) + 1) {
+        chainErrors.add(factId); valid = false;
       } else if (!validateChain(parent.id)) {
         if (!baseEligible.has(parent.id) || blockedByUnpublishedAncestor.has(parent.id)) {
           blockedByUnpublishedAncestor.add(factId);
-        } else {
-          chainErrors.add(factId);
-        }
+        } else chainErrors.add(factId);
         valid = false;
       }
     }
@@ -205,15 +257,11 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
     if (valid) chainEligible.add(factId);
     return valid;
   };
-
   for (const fact of facts) validateChain(fact.id);
 
-  const currentAtTarget = (fact: T) =>
-    targetChapterNumber == null ||
+  const currentAtTarget = (fact: T) => targetChapterNumber == null ||
     ((fact.validFrom as number) <= targetChapterNumber &&
-      (fact.validUntil == null || (
-        Number.isInteger(fact.validUntil) && fact.validUntil > targetChapterNumber
-      )));
+      (fact.validUntil == null || (Number.isInteger(fact.validUntil) && fact.validUntil > targetChapterNumber)));
 
   const included: T[] = [];
   for (const fact of facts) {
@@ -221,46 +269,35 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
     let outcome: "included" | "excluded" = "excluded";
     let reason = decisions.get(fact.id)?.reason ?? "approved_source_and_valid_time";
     let integrityError = decisions.get(fact.id)?.integrityError ?? false;
-
     if (!baseEligible.has(fact.id)) {
-      // Preserve the earlier, more specific source/time reason.
+      // Keep the precise source/time exclusion reason.
     } else if (branchConflicts.has(fact.id)) {
-      reason = "retcon_branch_conflict";
-      integrityError = true;
-      // Preserve the last unambiguous predecessor; never pick a branch.
+      reason = "retcon_branch_conflict"; integrityError = true;
       if (children.length > 0 && fact.supersedesFactId == null) {
-        outcome = "included";
-        reason = "retcon_branch_conflict_preserved_predecessor";
+        outcome = "included"; reason = "retcon_branch_conflict_preserved_predecessor";
       }
     } else if (blockedByUnpublishedAncestor.has(fact.id)) {
       reason = "superseded_predecessor_not_published";
     } else if (chainErrors.has(fact.id) || !chainEligible.has(fact.id)) {
-      reason = "retcon_chain_integrity_error";
-      integrityError = true;
+      reason = "retcon_chain_integrity_error"; integrityError = true;
     } else if (!currentAtTarget(fact)) {
       reason = fact.validUntil != null && targetChapterNumber != null && fact.validUntil <= targetChapterNumber
-        ? "valid_until_reached"
-        : "valid_from_after_target";
+        ? "valid_until_reached" : "valid_from_after_target";
     } else {
-      const publishedSuccessors = children.filter((child) =>
-        chainEligible.has(child.id) && currentAtTarget(child)
-      );
+      const publishedSuccessors = children.filter((child) => chainEligible.has(child.id) && currentAtTarget(child));
       if (publishedSuccessors.length > 1) {
-        outcome = "included";
-        reason = "retcon_branch_conflict_preserved_predecessor";
-        integrityError = true;
-      } else if (publishedSuccessors.length === 1) {
-        reason = "superseded_by_published_fact";
-      } else {
-        outcome = "included";
-      }
+        outcome = "included"; reason = "retcon_branch_conflict_preserved_predecessor"; integrityError = true;
+      } else if (publishedSuccessors.length === 1) reason = "superseded_by_published_fact";
+      else outcome = "included";
     }
-
     if (outcome === "included") included.push(fact);
     decisions.set(fact.id, {
-      factId: fact.id, outcome, reason, sourceChapterId: fact.chapterId,
-      targetChapterNumber: targetChapterNumber ?? null, factKey: fact.factKey ?? null,
-      revision: fact.revision ?? null, sourceType: fact.sourceType ?? null,
+      factId: fact.id, outcome, reason,
+      sourceChapterId: fact.chapterId ?? null,
+      sourceChangeId: fact.changeId ?? null,
+      targetChapterNumber: targetChapterNumber ?? null,
+      factKey: fact.factKey ?? null, revision: fact.revision ?? null,
+      sourceType: fact.sourceType ?? null,
       supersedesFactId: fact.supersedesFactId ?? null, integrityError,
     });
   }
@@ -333,6 +370,15 @@ export function contextText(context: Awaited<ReturnType<typeof buildNovelContext
     人物知识边界说明: "作者保密设定仅供编剧掌握，不代表角色知情。角色只能使用人物知识变更记录中明确归属于自己的信息；没有记录即视为未知。人物状态变化也必须以已批准章节正史为准。",
     人物知识变更记录: facts.filter((fact) => fact.kind === "knowledge").map((fact) => ({ characterId: fact.characterId, chapterId: fact.chapterId, title: fact.title, content: fact.content })),
     截至本章之前已发生剧情事件: events,
+    作者维护的正史事件: facts
+      .filter((fact) => fact.kind === "event" && (fact.sourceType === "author_entry" || fact.sourceType === "author_revision"))
+      .map((fact) => ({
+        storyChapter: fact.validFrom,
+        title: fact.title,
+        content: fact.content,
+        revision: fact.revision,
+        revisionReason: fact.revisionReason,
+      })),
     已埋设且尚未回收的伏笔: activeForeshadowings,
     最近正式章节: previous.map((chapter) => ({
       number: chapter.number,
