@@ -118,3 +118,12 @@
 本轮只完成静态审计、最小模型决策和文档同步；未修改 Schema/API/UI，未新增迁移。未运行 Vitest、TypeScript、lint、build、CI、数据库迁移、真实模型调用或业务验收。
 
 下一批建议从 002E-1 开始。0013 迁移和应用层来源组合约束完成前，不应开放作者候选写入入口。
+
+
+## 8. NOVEL-002E-1 实施进展（2026-12-28）
+
+- `db/schema.ts` 已将 `canon_changes.chapterId`、`canon_facts.chapterId`、`canon_changes.baseVersion` 改为 nullable。
+- 已新增 `db/migrations/0013_canon_author_source_nullable.sql` 并在 migration journal 登记 idx=13。迁移先检查来源分支组合及 novel/owner/chapter/change 关联，再修改三列可空性；不回填、不改写历史数据。
+- 静态复核确认 Schema 仅修改目标三列，迁移包含 NULL-safe chapterId 关联和 sourceType 一致性检查。
+- 状态：代码已提交，迁移未执行；未运行 drizzle-kit、数据库、测试、类型检查、lint 或 build。
+- 002E-2 的应用层来源组合校验尚未实现，作者来源 API/UI 仍未开放。
