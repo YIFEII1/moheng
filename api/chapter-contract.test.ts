@@ -227,8 +227,8 @@ describe("authorCanonEntrySchema", () => {
     expect(authorCanonEntrySchema.safeParse({ ...base, characterId: 17 }).success).toBe(false);
   });
 
-  it("does not expose event entry before event timeline projection is supported", () => {
-    expect(authorCanonEntrySchema.safeParse({ ...base, kind: "event" }).success).toBe(false);
+  it("accepts author event entries because they are projected through validFrom", () => {
+    expect(authorCanonEntrySchema.safeParse({ ...base, kind: "event" }).success).toBe(true);
   });
 });
 
