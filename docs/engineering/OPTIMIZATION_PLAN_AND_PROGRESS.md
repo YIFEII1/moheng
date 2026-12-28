@@ -810,3 +810,12 @@
 - 静态审查边界：跨作品/owner 的 supersedes 目标不会进入当前 novel/owner 事实集合，因目标无法解析而被链完整性守卫拒绝；真实 DB 约束和历史脏数据仍待专门验证。
 - 未运行 Vitest、TypeScript、lint、build、CI、数据库迁移或业务验收。不得标记 VERIFIED/ACCEPTED。
 - 剩余：作者来源 Schema/API/UI、账本持久化与可复现快照、真实 MySQL 查询与并发集成测试、多级异常链的数据修复工具。
+
+
+### NOVEL-002C — 真实审批事务并发集成测试代码（2026-12-28）
+
+- 新增 `api/canon-approval.integration.test.ts`，复用现有 `RUN_DB_INTEGRATION_TESTS=1` 且配置 `DATABASE_URL` 的 MySQL 集成测试门控。
+- 测试通过 `chapterRouter.createCaller(...).reviewCanon()` 调用实际 tRPC 审批事务，不是仅用 raw SQL 模拟业务逻辑。
+- 场景：同一 novel 的两个候选使用相同 baseCanonVersion，并发批准；预期仅一个成功，另一个收到 CONFLICT；最终 novel.canonVersion 仅增加 1，候选状态为一条 approved/一条 pending，canon_facts 仅新增一条且关联成功候选。
+- 测试代码已提交但未执行。没有启动 MySQL、没有运行 Vitest、没有验证数据库连接或迁移状态。
+- 后续测试缺口：同 workflowRunId 兄弟候选重基线、事实插入/版本递增/候选状态的事务回滚、两个 Retcon 同时指向同一目标事实、目标章节未批准拒绝、人物状态并发变化等。
