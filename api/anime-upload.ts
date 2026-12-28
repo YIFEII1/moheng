@@ -37,7 +37,7 @@ export function detectSource(fileName: string, bytes: Uint8Array): { kind: Sourc
 }
 
 export async function handleAnimeSourceUpload(request: Request): Promise<Response> {
-  let user;
+  let user: Awaited<ReturnType<typeof authenticateRequest>>;
   try {
     user = await authenticateRequest(request.headers);
   } catch {
@@ -79,6 +79,7 @@ export async function handleAnimeSourceUpload(request: Request): Promise<Respons
     .where(and(eq(animeProjects.id, projectId), eq(animeProjects.userId, user.id)))
     .limit(1);
   if (!project) return json(404, { error: "动漫项目不存在或无权访问" });
+  if (project.status === "archived") return json(409, { error: "已归档项目不能继续导入素材" });
 
   const contentHash = createHash("sha256").update(bytes).digest("hex");
   let saved: Awaited<ReturnType<typeof storage.uploadFile>>;
