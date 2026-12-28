@@ -368,3 +368,13 @@ NOVEL-002A 领域契约与 NOVEL-002B Schema/回填代码已提交；NOVEL-002C 
 - 章节来源的兄弟候选重基线、章节状态恢复与 workflow 完成逻辑仅在 chapter/workflow 非空时执行，不改变现有章节提取路径。
 - 本批不创建 author_entry/author_revision 候选 API 或 UI，写入口继续关闭；只完成审批层对合法来源形状的处理能力。
 - 策略/集成测试用例已添加，未执行；未运行 Vitest、TypeScript、lint、build、CI 或数据库迁移。
+
+
+## 21. NOVEL-002E-3 作者新增候选 API/UI（2026-12-28）
+
+- 新增 `chapter.createCanonEntry`，在 novel 行锁内读取 Canon 版本并创建 author_entry pending 候选；不直接写入 canon_facts，不递增 canonVersion。
+- 作者必须明确指定正整数 validFrom；chapterId/baseVersion/workflowRunId/targetFactId/revisionReason 均不伪造。
+- 人物状态/知识必须绑定当前作品已确认人物，其他类型禁止人物绑定。
+- event 暂不允许作者新增，等待 002E-5 事件上下文 validFrom 投影；本阶段支持 fact、character_state、knowledge、foreshadowing、world_rule。
+- CanonPage 提供作者新增表单，显示候选 Canon 基线；作者来源 stale 以 novel.canonVersion 判断。审批仍由作者显式触发。
+- 状态：代码与测试用例已提交，未运行测试、类型检查、lint、build、迁移或业务验收。
