@@ -228,7 +228,7 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
       reason = "retcon_branch_conflict";
       integrityError = true;
       // Preserve the last unambiguous predecessor; never pick a branch.
-      if (children.length > 0 && !fact.supersedesFactId) {
+      if (children.length > 0 && fact.supersedesFactId == null) {
         outcome = "included";
         reason = "retcon_branch_conflict_preserved_predecessor";
       }
