@@ -249,8 +249,8 @@ describe("Canon projection decision ledger and Retcon chain integrity", () => {
   it("rejects a Retcon with a self-cycle or inconsistent fact revision", () => {
     const result = projectCanonFacts([
       { id: 30, chapterId: 1, validFrom: 1, factKey: "cycle", revision: 1, sourceType: "author_revision", supersedesFactId: 30 },
-      { id: 31, chapterId: 1, validFrom: 1, factKey: "revision", revision: 3, title: "父版本" },
-      { id: 32, chapterId: 2, validFrom: 1, factKey: "revision", revision: 4, sourceType: "author_revision", supersedesFactId: 31, title: "错误后继" },
+      { id: 31, chapterId: 1, validFrom: 1, factKey: "revision", revision: 1, title: "父版本" },
+      { id: 32, chapterId: 2, validFrom: 1, factKey: "revision", revision: 3, sourceType: "author_revision", supersedesFactId: 31, title: "错误后继" },
     ], chapters, 5);
 
     expect(result.facts.map((fact) => fact.id)).toEqual([31]);
