@@ -14,6 +14,7 @@ CREATE TABLE `anime_projects` (
   PRIMARY KEY (`id`),
   KEY `anime_project_owner_created_idx` (`userId`, `createdAt`)
 );
+--> statement-breakpoint
 
 CREATE TABLE `anime_sources` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
@@ -34,6 +35,7 @@ CREATE TABLE `anime_sources` (
   UNIQUE KEY `anime_source_file_key_unique` (`fileKey`),
   KEY `anime_source_project_idx` (`userId`, `projectId`, `id`)
 );
+--> statement-breakpoint
 
 CREATE TABLE `comic_pages` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
@@ -50,6 +52,7 @@ CREATE TABLE `comic_pages` (
   UNIQUE KEY `comic_page_source_number_unique` (`sourceId`, `pageNumber`),
   KEY `comic_page_owner_project_idx` (`userId`, `projectId`)
 );
+--> statement-breakpoint
 
 CREATE TABLE `comic_panels` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
@@ -67,6 +70,7 @@ CREATE TABLE `comic_panels` (
   UNIQUE KEY `comic_panel_page_number_unique` (`pageId`, `panelNumber`),
   KEY `comic_panel_owner_project_idx` (`userId`, `projectId`)
 );
+--> statement-breakpoint
 
 CREATE TABLE `anime_characters` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
@@ -82,6 +86,7 @@ CREATE TABLE `anime_characters` (
   PRIMARY KEY (`id`),
   KEY `anime_character_owner_project_idx` (`userId`, `projectId`)
 );
+--> statement-breakpoint
 
 CREATE TABLE `video_segments` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
@@ -97,6 +102,7 @@ CREATE TABLE `video_segments` (
   KEY `video_segment_source_time_idx` (`sourceId`, `startMs`),
   KEY `video_segment_owner_project_idx` (`userId`, `projectId`)
 );
+--> statement-breakpoint
 
 CREATE TABLE `anime_shots` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
