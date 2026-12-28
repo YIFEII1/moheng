@@ -982,7 +982,9 @@ export const chapterRouter = createRouter({
             target.chapterId !== null &&
             targetChange.baseVersion !== null &&
             targetChange.baseCanonVersion !== null &&
-            targetChange.validFrom === target.validFrom
+            targetChange.validFrom === target.validFrom &&
+            target.approvedAt !== null &&
+            target.approvedBy === ctx.user.id
           ) {
             const [targetChapter] = await tx
               .select({ id: chapters.id })
