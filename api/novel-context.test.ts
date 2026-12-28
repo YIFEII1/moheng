@@ -258,6 +258,20 @@ describe("Canon projection decision ledger and Retcon chain integrity", () => {
     expect(result.ledger.find((entry) => entry.factId === 32)?.reason).toBe("retcon_chain_integrity_error");
   });
 
+
+  it("rejects multi-node cycles, dangling targets, and cross-factKey links", () => {
+    const result = projectCanonFacts([
+      { id: 40, chapterId: 1, validFrom: 1, factKey: "cycle", revision: 1, sourceType: "author_revision", supersedesFactId: 41 },
+      { id: 41, chapterId: 2, validFrom: 1, factKey: "cycle", revision: 2, sourceType: "author_revision", supersedesFactId: 40 },
+      { id: 42, chapterId: 1, validFrom: 1, factKey: "parent", revision: 1, title: "保留父版本" },
+      { id: 43, chapterId: 2, validFrom: 1, factKey: "different-key", revision: 2, sourceType: "author_revision", supersedesFactId: 42 },
+      { id: 44, chapterId: 2, validFrom: 1, factKey: "missing", revision: 2, sourceType: "author_revision", supersedesFactId: 999 },
+    ], chapters, 5);
+
+    expect(result.facts.map((fact) => fact.id)).toEqual([42]);
+    expect(result.integrityErrors.map((entry) => entry.factId).sort()).toEqual([40, 41, 43, 44]);
+  });
+
   it("applies the 240-fact context cap after projection and records omitted eligible facts", () => {
     const manyFacts = Array.from({ length: 241 }, (_, index) => ({
       id: index + 1, chapterId: 1, validFrom: 1, title: `事实${index + 1}`,
