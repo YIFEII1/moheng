@@ -352,7 +352,71 @@ describe.skipIf(!enabled)("MySQL Canon approval concurrency integration", () => 
     expect(Number(factRows[1].revision)).toBe(2);
   });
 
-  it("allows only one concurrent approval against the same novel Canon version", async () => {
+
+  it("approves an author-entry candidate without a fabricated chapter or workflow", async () => {
+    const novelId = await createNovel("canon-author-entry");
+    const [candidate] = await pool.execute<ResultSetHeader>(
+      `INSERT INTO canon_changes
+        (novelId,chapterId,userId,baseVersion,sourceType,baseCanonVersion,validFrom,targetFactId,revisionReason,kind,title,content,status,createdAt,workflowRunId)
+       VALUES (?,NULL,1,NULL,'author_entry',1,3,NULL,NULL,'fact','作者补充事实','作者明确设定的事实','pending',UTC_TIMESTAMP(),NULL)`,
+      [novelId],
+    );
+
+    await createCaller().reviewCanon({ id: candidate.insertId, decision: "approved" });
+
+    const [facts] = await pool.execute<RowDataPacket[]>(
+      "SELECT chapterId,sourceType,validFrom,sourceAnchor,approvedAt,approvedBy FROM canon_facts WHERE changeId = ?",
+      [candidate.insertId],
+    );
+    const [novelRows] = await pool.execute<RowDataPacket[]>(
+      "SELECT canonVersion FROM novels WHERE id = ?",
+      [novelId],
+    );
+    expect(facts).toHaveLength(1);
+    expect(facts[0].chapterId).toBeNull();
+    expect(facts[0].sourceType).toBe("author_entry");
+    expect(Number(facts[0].validFrom)).toBe(3);
+    expect(facts[0].sourceAnchor).toBe(`author:change:${candidate.insertId}`);
+    expect(facts[0].approvedAt).not.toBeNull();
+    expect(Number(facts[0].approvedBy)).toBe(1);
+    expect(Number(novelRows[0].canonVersion)).toBe(2);
+  });
+
+  it("approves an author Retcon against an approved author-source fact", async () => {
+    const novelId = await createNovel("canon-author-retcon");
+    const [targetChange] = await pool.execute<ResultSetHeader>(
+      `INSERT INTO canon_changes
+        (novelId,chapterId,userId,baseVersion,sourceType,baseCanonVersion,validFrom,targetFactId,revisionReason,kind,title,content,status,createdAt,reviewedAt,workflowRunId)
+       VALUES (?,NULL,1,NULL,'author_entry',1,4,NULL,NULL,'fact','原作者事实','旧事实','approved',UTC_TIMESTAMP(),UTC_TIMESTAMP(),NULL)`,
+      [novelId],
+    );
+    const [targetFact] = await pool.execute<ResultSetHeader>(
+      `INSERT INTO canon_facts
+        (novelId,chapterId,changeId,userId,kind,title,content,factKey,revision,sourceType,validFrom,sourceAnchor,recordedAt,approvedAt,approvedBy,createdAt)
+       VALUES (?,NULL,?,1,'fact','原作者事实','旧事实','author-retcon-key',1,'author_entry',4,?,UTC_TIMESTAMP(),UTC_TIMESTAMP(),1,UTC_TIMESTAMP())`,
+      [novelId, targetChange.insertId, `author:change:${targetChange.insertId}`],
+    );
+    const [revision] = await pool.execute<ResultSetHeader>(
+      `INSERT INTO canon_changes
+        (novelId,chapterId,userId,baseVersion,sourceType,baseCanonVersion,validFrom,targetFactId,revisionReason,kind,title,content,status,createdAt,workflowRunId)
+       VALUES (?,NULL,1,NULL,'author_revision',1,4,?,'纠正作者设定','fact','修订事实','新事实','pending',UTC_TIMESTAMP(),NULL)`,
+      [novelId, targetFact.insertId],
+    );
+
+    await createCaller().reviewCanon({ id: revision.insertId, decision: "approved" });
+
+    const [facts] = await pool.execute<RowDataPacket[]>(
+      "SELECT chapterId,sourceType,validFrom,revision,supersedesFactId FROM canon_facts WHERE novelId = ? ORDER BY id",
+      [novelId],
+    );
+    expect(facts).toHaveLength(2);
+    expect(facts[1].chapterId).toBeNull();
+    expect(facts[1].sourceType).toBe("author_revision");
+    expect(Number(facts[1].validFrom)).toBe(4);
+    expect(Number(facts[1].revision)).toBe(2);
+    expect(Number(facts[1].supersedesFactId)).toBe(Number(targetFact.insertId));
+  });
+\n  it("allows only one concurrent approval against the same novel Canon version", async () => {
     const { novelId, candidates } = await createNovelWithCandidates();
     const caller = createCaller();
 
