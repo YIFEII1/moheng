@@ -388,3 +388,12 @@ NOVEL-002A 领域契约与 NOVEL-002B Schema/回填代码已提交；NOVEL-002C 
 - 状态 CODE_IMPLEMENTED / NOT_VERIFIED；测试用例已补充但未执行。002E-5 继续处理作者来源上下文投影与事件时间线。
 
 - 同一目标事实最多保留一个 pending 作者修订候选；创建时在 novel 锁内检查并拒绝重复待审批修订，避免并行候选造成审批队列歧义。
+
+
+### NOVEL-002E-5 — 作者来源时间投影与事件时间线
+
+- 作者来源事实已纳入统一 projectCanonFacts：按来源候选批准状态、来源字段完整性、owner/novel 归属和故事时间判断是否进入上下文。
+- sourceChapterId 改为可空，ledger 新增 sourceChangeId；章节来源仍执行章节批准检查，作者来源不再依赖章节记录。
+- validFrom 使用包含边界，validUntil 使用排他边界；Retcon 链仍要求前序发布和版本连续，先投影后应用 240 条上下文上限。
+- 开放作者 event 候选；作者事件通过 Canon 事实的 validFrom 进入专用提示词时间线，不伪造 plot_events 章节来源。
+- 当前实现状态 CODE_IMPLEMENTED / NOT_VERIFIED，测试源码已补充但未执行。
