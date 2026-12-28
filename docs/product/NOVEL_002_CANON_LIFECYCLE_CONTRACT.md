@@ -399,3 +399,5 @@ NOVEL-002A 领域契约与 NOVEL-002B Schema/回填代码已提交；NOVEL-002C 
 - 当前实现状态 CODE_IMPLEMENTED / NOT_VERIFIED，测试源码已补充但未执行。
 
 - 作者来源 knowledge/foreshadowing 也通过统一投影进入对应提示词分区：知识记录携带故事章节锚点，作者维护伏笔有独立列表。
+
+- PlotPage 将作者来源事件合并展示到事件因果记录，将作者来源伏笔展示在独立只读区域；两者仅显示已批准且未被替代的版本，修订仍通过 Canon 流程完成。
