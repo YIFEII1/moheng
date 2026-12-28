@@ -63,7 +63,7 @@
 ### NOVEL-002 — Canon 事实生命周期与 Retcon
 
 依赖：NOVEL-001  
-状态：002A 领域契约完成；002B Schema 与兼容回填代码已实现 / NOT VERIFIED；002C 第一阶段审批事务与 Retcon 守卫已实现，纯策略测试已补充（均 NOT VERIFIED）；数据库并发集成覆盖及作者修订入口仍缺；002D 第一阶段章节来源事实的 Retcon/故事时间投影已实现、未验证；作者来源投影与纳入/排除原因账本仍待完成；002E 待实施。
+状态：002A 领域契约完成；002B Schema 与兼容回填代码已实现 / NOT VERIFIED；002C 审批事务、策略测试及 DB 集成测试代码已实现 / NOT VERIFIED（集成测试未执行）；002D 章节来源事实投影与运行时账本代码已实现 / NOT VERIFIED；002E 完成首轮静态源码审计与最小兼容模型决策，Schema/API/UI 实施待分批推进。
 交付：事实身份、版本、故事有效时间、系统记录时间、来源、替代关系、撤销/修订原因、审批状态和派生数据重建契约。  
 验收：任意故事时间点能确定有效事实；旧事实可追溯；Retcon 有作者审批和影响清单。  
 设计契约：`docs/product/NOVEL_002_CANON_LIFECYCLE_CONTRACT.md`。
@@ -150,7 +150,7 @@ flowchart TD
 | ID | 任务 | 状态 | 说明 |
 |---|---|---|---|
 | NOVEL-001 | 人物档案/动态状态边界 | IN_PROGRESS | 001A 已实现未验证；001B ID 绑定修复已提交未验证；001C 契约完成，完整迁移依赖 NOVEL-002 |
-| NOVEL-002 | Canon 版本/Retcon | IN_PROGRESS | 002A 契约完成；002B Schema/回填代码已提交、未执行迁移；002C 审批版本锁、Retcon 守卫（要求目标来源章节已批准）、纯策略测试已实现、未验证；DB 并发集成测试代码已新增、未执行；作者修订入口及 002D 第一阶段章节来源 Retcon/时间投影已实现、未验证；作者来源待实施；002D 运行时投影解释账本和多级 Retcon 链防护已实现、未验证 |
+| NOVEL-002 | Canon 版本/Retcon | IN_PROGRESS | 002A 契约完成；002B Schema/回填代码已提交、未执行迁移；002C 审批事务、策略测试及 DB 集成测试代码已实现、未验证；002D 章节来源投影与运行时账本已实现、未验证；002E 首轮静态审计完成，确认作者来源目前被必填 chapterId、baseVersion、章节审批锁和上下文章节门控共同阻断；最小兼容方案已形成，尚未实施 Schema/API/UI。 |
 | NOVEL-003 | 故事结构模型 | PENDING | 待领域设计 |
 | NOVEL-004 | 角色知识/故事时间 | PENDING | 等待 NOVEL-001/002 |
 | NOVEL-005 | 上下文检索/快照 | PENDING | 等待知识模型 |
@@ -182,3 +182,35 @@ flowchart TD
 - BLOCKED：存在明确依赖或阻塞。
 
 不得把文档完成、静态审查通过或 CI 通过写成业务验收通过。
+
+
+### NOVEL-002E — 作者来源 Canon 静态审计与兼容模型决策（2026-12-28）
+
+- 状态：STATIC_AUDIT_COMPLETED / DESIGN_DECISION_RECORDED / IMPLEMENTATION_NOT_STARTED。
+- 审计基线：`fix/canon-approval-concurrency`，HEAD `4e541cf7c1f480a2569d98faa1038023ddc7eb6f`。
+- 审计文件：`db/schema.ts`、`db/migrations/0012_canon_lifecycle_metadata.sql`、`api/chapter-router.ts`、`api/novel-router.ts`、`api/novel-context.ts`、`src/pages/studio/CanonPage.tsx`、Canon 生命周期契约与实施计划。
+- 关键发现：
+  1. `sourceType` 已包含 `author_entry/author_revision`，但它们只是枚举值；两个 Canon 表的 `chapterId` 均为必填，`canon_changes.baseVersion` 也必填。
+  2. `reviewCanon` 无条件锁定来源章节并校验章节版本；审批允许列表只接受 `chapter_extraction/author_revision`，因此 `author_entry` 无法审批，`author_revision` 也被迫伪装成章节来源。
+  3. Retcon 目标资格检查无条件要求目标事实来源章节已批准；作者来源目标没有可通过的路径。
+  4. `projectCanonFacts` 将 `chapterId` 定义为必填并无条件要求来源章节存在/approved；作者来源事实即使写入也会被排除。
+  5. Canon 页面用章节版本判断所有候选是否过期，并无条件展示章节跳转；作者候选会被误判 stale，或显示无效章节入口。
+  6. `novel.detail` 已按 novel/owner 查询全部 Canon changes，事实查询也已按 novel/owner 读取，不需要再构造虚假章节 ID；上下文事实读取使用 facts -> changes 的 LEFT JOIN，可承载作者来源，但投影契约必须同步升级。
+  7. 当前 Canon 写入集中在 `api/chapter-router.ts`：章节提取写入候选，`reviewCanon` 写入事实。手工作者入口尚不存在；`workflowRunId` 本身可空，不构成阻断。
+- 最小兼容模型决策：
+  - 采用来源分支模型，不新建通用来源平台或独立作者来源表。
+  - `canon_changes.chapterId`、`canon_facts.chapterId` 改为 nullable；`canon_changes.baseVersion` 改为 nullable。章节来源仍要求 chapterId/baseVersion 非空，作者来源必须两者为空。所有历史行保持原值，不回填虚构章节。
+  - 作者候选必须有 `sourceType`、`baseCanonVersion`、`validFrom`、`userId`、`createdAt`；`changeId` 作为事实与不可变候选的来源关联。作者来源身份由候选记录、owner/操作者、时间戳和审批记录共同追溯；`sourceAnchor` 可保存作者提供的来源说明，不把它当作身份主键。
+  - 作者新增要求作者明确提供正整数 `validFrom`（章节顺序锚点）；作者 Retcon 继承目标事实原始 `validFrom`，不可借修订改变原始生效时间。当前不引入故事日期/场景时钟。
+  - 审批事务按来源分支校验：章节来源锁章节并校验 baseVersion；作者来源不锁章节、不检查章节版本，但仍锁 novel/change、校验 baseCanonVersion、人物归属、候选状态并在同一事务写事实/递增 canonVersion。
+  - Retcon 目标若来自章节来源，仍要求目标来源章节 approved；若来自作者来源，则要求目标来源候选已 approved、来源类型合法且事实/候选/作品/owner 关联完整。两类来源都必须满足 factKey/revision/人物一致、无已发布后继等现有约束。
+  - 上下文投影按来源类型分支：章节来源保留来源章节 approved 和章节顺序门控；作者来源要求无 chapterId、来源候选 approved、审批元数据完整，并仅按 validFrom/validUntil 对目标故事时间过滤。账本的 sourceChapterId 改为 nullable，并增加明确来源标识/来源候选 ID。
+  - 作者来源事实不伪造章节号、不通过章节 approved gating；作者来源的 event 若要派生到 plot_events，chapterId 可保持 null，storyTime 使用显式 validFrom 锚点。
+  - Canon UI 按 sourceType 展示“章节提取/作者新增/作者修订”，仅章节来源展示正文版本 stale 和章节跳转；作者来源展示 validFrom、修订原因及 Canon 基线状态。事实列表显示来源类型，不再把 null chapterId 显示成章节 ID。
+- 分批实施顺序：
+  1. 002E-1：Schema 类型 + 0013 nullable 兼容迁移 + migration journal；先做旧数据 fail-closed 预检，不新增作者写入口。
+  2. 002E-2：抽离来源分支审批策略，升级 Retcon 目标来源检查；保持 novel 锁、Canon 版本和事务顺序。
+  3. 002E-3：新增 author_entry 候选 API 与页面入口，只交付新增事实。
+  4. 002E-4：新增 author_revision 候选 API/UI，复用已存在的 Retcon 生命周期，支持作者来源目标与章节来源目标。
+  5. 002E-5：上下文投影 ledger 和事实来源 UI；补齐作者来源时间边界/未审批/Retcon 链测试用例。
+- 本轮不修改业务 Schema/API/UI，不新增迁移；上述内容是基于源码的设计决策，不代表代码已支持作者来源。
