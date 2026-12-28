@@ -1048,8 +1048,8 @@ export const chapterRouter = createRouter({
             factKey: targetFact?.factKey ?? `change:${change.id}`,
             revision: targetFact ? targetFact.revision! + 1 : 1,
             sourceType: change.sourceType ?? "chapter_extraction",
-            validFrom: targetFact?.validFrom ?? change.validFrom ?? chapter.number,
-            sourceAnchor: `chapter:${chapter.id}`,
+            validFrom: targetFact?.validFrom ?? change.validFrom!,
+            sourceAnchor: chapter ? `chapter:${chapter.id}` : `author:change:${change.id}`,
             supersedesFactId: targetFact?.id ?? null,
             revisionReason: targetFact ? change.revisionReason : null,
             recordedAt: reviewedAt,
@@ -1095,11 +1095,11 @@ export const chapterRouter = createRouter({
           if (change.kind === "event")
             await tx.insert(plotEvents).values({
               novelId: change.novelId,
-              chapterId: chapter.id,
+              chapterId: chapter?.id ?? null,
               userId: ctx.user.id,
               title: change.title,
-              storyTime: `第 ${chapter.number} 章`,
-              cause: "见正式正文",
+              storyTime: `第 ${chapter?.number ?? change.validFrom} 章`,
+              cause: chapter ? "见正式正文" : "作者正史补充",
               outcome: change.content,
             });
         }
