@@ -833,3 +833,19 @@
 - 测试文件纳入现有 `api/**/*.test.ts` Vitest include 范围，并继续受 `RUN_DB_INTEGRATION_TESTS=1` + `DATABASE_URL` 双重门控。仅静态编写/审阅，未运行；未启动 MySQL。
 - 清理逻辑覆盖本测试创建的 Canon 事实、变更、事件、workflow_runs、章节和作品数据。
 - 本轮仍未运行 TypeScript、lint、build、Vitest、CI、迁移或业务验收。测试代码状态为 IMPLEMENTED / NOT VERIFIED。
+
+### NOVEL-002E — 作者来源 Canon 静态审计与最小兼容模型决策（2026-12-28）
+
+- 状态：STATIC_AUDIT_COMPLETED / DESIGN_DECISION_RECORDED / IMPLEMENTATION_NOT_STARTED。
+- 审计基线：`fix/canon-approval-concurrency`，HEAD `4e541cf7c1f480a2569d98faa1038023ddc7eb6f`。
+- 静态审计文件：`db/schema.ts`、`db/migrations/0012_canon_lifecycle_metadata.sql`、`api/chapter-router.ts`、`api/novel-router.ts`、`api/novel-context.ts`、`src/pages/studio/CanonPage.tsx`、`src/pages/studio/novel-types.ts` 及 NOVEL-002 文档。
+- 结论：`sourceType` 虽含 `author_entry/author_revision`，但 `canon_changes.chapterId`、`canon_facts.chapterId`、`canon_changes.baseVersion` 均为必填；`reviewCanon` 无条件锁章节/校验正文版本，且审批白名单排除 author_entry；Retcon 目标必须有关联已批准章节；`projectCanonFacts` 无条件要求章节来源存在且 approved；Canon UI 无条件按章节版本判断 stale 并提供章节跳转。因此作者来源不是“尚缺按钮”，而是 Schema、事务、投影和 UI 多层不兼容。
+- 读取链路：`novel.detail` 已按 novel/owner 获取全部 changes；事实读取按 novel/owner 查询并 LEFT JOIN change。无需伪造 chapterId；核心改造集中在审批、投影账本和 UI。
+- 决策：采用来源分支模型，`chapterId` 在 changes/facts nullable，`baseVersion` 在 changes nullable。章节来源必须填 chapterId/baseVersion；作者来源两者必须 NULL。作者候选仍要求 baseCanonVersion、validFrom、owner、createdAt 和 changeId 来源关联；workflowRunId 对手工作者操作保持 NULL。
+- 来源追溯：候选记录的 userId/createdAt/sourceType/changeId 与事实 approvedAt/approvedBy 构成当前单作者 owner 模型的 provenance；sourceAnchor 仅作可选来源说明，不作身份主键。未来多协作者的 createdBy/授权模型不提前混入本阶段。
+- 时间规则：author_entry 必须由作者明确指定正整数 validFrom（当前按章节序号解释）；author_revision 继承目标事实 validFrom，不得改写原始生效时间。角色获知时间/POV 仍归 NOVEL-004。
+- 审批规则：章节来源保留章节锁和 baseVersion；作者来源不锁章节，但仍锁 novel/change 并校验 baseCanonVersion。章节来源 Retcon 目标仍要求来源章节 approved；作者来源 Retcon 目标改为校验目标 change 已 approved、fact/change/novel/owner/sourceType 关联完整且无替代后继。
+- 投影规则：章节来源继续要求章节存在且 approved；作者来源要求 chapterId NULL、来源候选 approved、审批元数据和 validFrom 完整，之后按 validFrom/validUntil 投影。ledger 的 sourceChapterId 改为 nullable，新增 sourceChangeId/sourceType，异常来源 fail-closed。
+- 实施批次：002E-1 nullable Schema + 0013 迁移；002E-2 来源分支审批与 Retcon 守卫；002E-3 author_entry API/UI；002E-4 author_revision API/UI；002E-5 上下文投影与测试用例。每批独立静态审查、补用例、更新台账。
+- 本轮只写入审计与设计文档，没有修改业务 Schema/API/UI，也未新增迁移。未运行 Vitest、TypeScript、lint、build、数据库迁移、CI、真实模型调用或业务验收。
+- 遗留风险：0013 迁移尚未编写/执行；应用层来源组合校验尚未实现；现有纯策略函数与集成测试需扩展作者来源分支；作者来源上下文与 UI 尚未实现。
