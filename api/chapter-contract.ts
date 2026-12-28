@@ -181,3 +181,12 @@ export const authorCanonEntrySchema = z.object({
     });
   }
 });
+
+
+export const authorCanonRevisionSchema = z.object({
+  novelId: z.number().int().positive(),
+  targetFactId: z.number().int().positive(),
+  title: z.string().trim().min(1).max(255),
+  content: z.string().trim().min(1).max(10_000),
+  revisionReason: z.string().trim().min(1).max(2_000),
+});
