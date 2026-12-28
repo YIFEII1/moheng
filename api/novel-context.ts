@@ -123,20 +123,22 @@ export function contextText(context: Awaited<ReturnType<typeof buildNovelContext
       .filter((chapter) => chapter.status === "approved" && (!target || chapter.number < target.number))
       .map((chapter) => chapter.id)
   );
-  const supersededFactIds = new Set(
-    context.facts
-      .map((fact) => fact.supersedesFactId)
-      .filter((factId): factId is number => typeof factId === "number")
-  );
-  const facts = context.facts.filter((fact) =>
+  const timeEligibleFacts = context.facts.filter((fact) =>
     priorChapterIds.has(fact.chapterId) &&
-    !supersededFactIds.has(fact.id) &&
     (!target || (
       typeof fact.validFrom === "number" &&
       fact.validFrom <= target.number &&
       (fact.validUntil == null || fact.validUntil > target.number)
     ))
   );
+  // Only a replacement already eligible for this target timeline may retire
+  // its predecessor. Pending/unpublished source chapters must not hide the old fact.
+  const supersededFactIds = new Set(
+    timeEligibleFacts
+      .map((fact) => fact.supersedesFactId)
+      .filter((factId): factId is number => typeof factId === "number")
+  );
+  const facts = timeEligibleFacts.filter((fact) => !supersededFactIds.has(fact.id));
   const events = context.events.filter((event) =>
     target ? event.chapterId != null && priorChapterIds.has(event.chapterId) : true
   );
