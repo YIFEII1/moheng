@@ -95,10 +95,20 @@ export default function NovelOverviewPage() {
         : !data.chapters.length
           ? { path: "chapters", label: "规划第一章" }
           : { path: "chapters", label: "继续正文创作" };
+  const currentAuthorEventCount = data.facts.filter(fact =>
+    fact.kind === "event" &&
+    (fact.sourceType === "author_entry" || fact.sourceType === "author_revision") &&
+    fact.changeStatus === "approved" &&
+    fact.approvedAt != null &&
+    fact.approvedBy != null &&
+    fact.validFrom != null &&
+    fact.validUntil == null &&
+    !data.facts.some(other => other.supersedesFactId === fact.id)
+  ).length;
   const reviewLinks = [
     { path: "characters", label: "人物与马甲", count: data.people.length },
     { path: "world", label: "世界规则", count: data.rules.length },
-    { path: "plot", label: "剧情事件", count: data.events.length },
+    { path: "plot", label: "剧情事件", count: data.events.length + currentAuthorEventCount },
     { path: "chapters", label: "章节合同", count: data.chapters.length },
   ];
   return (
