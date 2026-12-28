@@ -182,3 +182,5 @@
 - 剩余风险：完整 novel 事实集合仍在内存投影，规模增长后的分页/索引优化尚未完成；作者事件以 Canon 事实独立提供给提示词，不回写传统 plot_events 表，依赖下游消费者读取 Canon 上下文而非只读取 plot_events。
 
 - 补充上下文消费：作者来源 knowledge 映射明确输出 storyChapter/validFrom，不再只输出空 chapterId；作者来源 foreshadowing 进入独立“作者维护的正史伏笔”提示词片段，避免只存在于通用 facts 列表而未进入伏笔工作上下文。
+
+- PlotPage 同步消费已批准且仍为当前版本的作者来源 event/foreshadowing：作者事件进入事件因果时间线并标记作者正史来源；作者正史伏笔进入只读伏笔区，修订仍回到 Canon 审批流程。该 UI 不把作者事件伪写为 plot_events。
