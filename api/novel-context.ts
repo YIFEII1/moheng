@@ -321,7 +321,7 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
       sourceChangeId: fact.changeId ?? null,
       targetChapterNumber: targetChapterNumber ?? null,
       factKey: fact.factKey ?? null, revision: fact.revision ?? null,
-      sourceType: fact.sourceType ?? null,
+      sourceType: fact.sourceType ?? fact.changeSourceType ?? null,
       supersedesFactId: fact.supersedesFactId ?? null, integrityError,
     });
   }
