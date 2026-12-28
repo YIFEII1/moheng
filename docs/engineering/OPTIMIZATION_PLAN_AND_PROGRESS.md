@@ -776,3 +776,16 @@
 - 追加人物归属加固提交：`fc2df17b233e8df1651a3bf32e2b58f5e1b5cc92` — 审批时重新校验人物仍属于当前作品且状态为 confirmed；人物状态/知识必须绑定角色 ID，其他事实类型禁止绑定；锁定人物行防止并发状态变更。
 
 - 2026-12-28 追加策略测试：`api/chapter-contract.ts` 新增 `hasCurrentCanonApprovalBase` 与 `canApproveCanonRetcon`，审批事务复用；`api/chapter-contract.test.ts` 新增基线和 Retcon 资格矩阵。提交 `c5485f1d`、`12ac3031`、`97714cef`。测试未执行。纯策略测试不等同真实 DB 并发集成验收，后续必须补充双事务审批/回滚/同批候选场景。
+
+
+### NOVEL-002D — Canon 时间与 Retcon 上下文投影第一阶段（2026-12-28）
+
+- 状态：章节来源事实投影代码已实现 / NOT VERIFIED；NOVEL-002D 未整体完成。
+- 修改：`api/novel-context.ts`、`api/novel-context.test.ts`。
+- 读取事实时保留生命周期元数据；目标章节 N 的兼容时间投影采用 `validFrom <= N` 且 `validUntil` 为空或 `validUntil > N`（validUntil 排他）；仍要求来源章节 approved。
+- Retcon 旧事实只在替代版本的来源章节 approved 后退出上下文；替代章节未批准时旧事实保留，新事实不提前发布。
+- `contextText()` 再次过滤 superseded IDs 和目标时间窗口，避免模型上下文同时收到旧/新版本。
+- 测试新增三类：Retcon 来源章节未批准、Retcon 来源章节已批准、validFrom/validUntil 时间边界。测试未运行。
+- 遗留：作者来源记录因 `chapterId` 必填尚未接入；尚无每条事实的 include/exclude reason 账本；无 DB 集成验证；异常多后继数据的唯一性与修复策略待审计。
+- 代码提交：`a9e162ad`、`87042cb2`、`c57def7a`、`0680058e`、`b75e5c31`。
+- NOVEL-002C 同期新增纯策略函数和测试：`c5485f1d`、`12ac3031`、`97714cef`；仍需 DB 并发集成覆盖。
