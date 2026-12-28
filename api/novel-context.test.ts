@@ -368,3 +368,72 @@ describe("author-source Canon context projection", () => {
     expect(result.ledger.find((item) => item.factId === 78)?.reason).toBe("superseded_by_published_fact");
   });
 });
+
+
+describe("author Canon event prompt projection", () => {
+  const chapter = {
+    id: 3, number: 3, title: "第三章", summary: "当前章节", content: "", status: "draft",
+  };
+  const authorEvent = {
+    id: 90,
+    chapterId: null,
+    changeId: 900,
+    kind: "event",
+    title: "密信被发现",
+    content: "主角在第二章发现密信。",
+    sourceType: "author_entry",
+    validFrom: 2,
+    validUntil: null,
+    factKey: "author-event-90",
+    revision: 1,
+    changeStatus: "approved",
+    changeSourceType: "author_entry",
+    changeChapterId: null,
+    changeValidFrom: 2,
+    changeBaseVersion: null,
+    changeBaseCanonVersion: 1,
+    changeWorkflowRunId: null,
+    approvedAt: new Date("2026-12-28T00:00:00Z"),
+    approvedBy: 1,
+    novelId: 9,
+    userId: 1,
+    changeNovelId: 9,
+    changeUserId: 1,
+  };
+
+  const makeContext = (facts: typeof authorEvent[]) => ({
+    novel: { title: "作者事件时间线" },
+    brief: null,
+    people: [],
+    rules: [],
+    facts,
+    events: [],
+    foreshadowings: [],
+    chapters: [
+      { id: 1, number: 1, title: "第一章", summary: "一", content: "一", status: "approved" },
+      { id: 2, number: 2, title: "第二章", summary: "二", content: "二", status: "approved" },
+      chapter,
+    ],
+  }) as unknown as Parameters<typeof contextText>[0];
+
+  it("exposes approved author events from their validFrom chapter onward", () => {
+    const context = makeContext([authorEvent]);
+    const prompt = contextText(context, 3);
+    expect(prompt).toContain("作者维护的正史事件");
+    expect(prompt).toContain("密信被发现");
+    expect(prompt).toContain("主角在第二章发现密信");
+    expect(prompt).toContain('"storyChapter": 2');
+  });
+
+  it("does not expose author events before their validFrom chapter", () => {
+    const context = {
+      ...makeContext([{ ...authorEvent, validFrom: 4, changeValidFrom: 4 }]),
+      chapters: [
+        { id: 1, number: 1, title: "第一章", summary: "一", content: "一", status: "approved" },
+        chapter,
+      ],
+    } as unknown as Parameters<typeof contextText>[0];
+    const prompt = contextText(context, 3);
+    expect(prompt).not.toContain("密信被发现");
+  });
+});
