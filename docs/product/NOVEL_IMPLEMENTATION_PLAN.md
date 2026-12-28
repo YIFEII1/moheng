@@ -63,7 +63,7 @@
 ### NOVEL-002 — Canon 事实生命周期与 Retcon
 
 依赖：NOVEL-001  
-状态：002A 领域契约完成；002B Schema 与兼容回填代码已实现 / NOT VERIFIED；002C 审批事务、策略测试及 DB 集成测试代码已实现 / NOT VERIFIED（集成测试未执行）；002D 章节来源事实投影与运行时账本代码已实现 / NOT VERIFIED；002E 完成首轮静态源码审计与最小兼容模型决策，Schema/API/UI 实施待分批推进。
+状态：002A 领域契约完成；002B Schema 与兼容回填代码已实现 / NOT VERIFIED；002C 审批事务、策略测试及 DB 集成测试代码已实现 / NOT VERIFIED（集成测试未执行）；002D 章节来源事实投影与运行时账本代码已实现 / NOT VERIFIED；002E 静态审计完成；002E-1 Schema nullable 与 0013 迁移代码已提交 / NOT VERIFIED，迁移未执行；002E-2 审批事务分支待实施。
 交付：事实身份、版本、故事有效时间、系统记录时间、来源、替代关系、撤销/修订原因、审批状态和派生数据重建契约。  
 验收：任意故事时间点能确定有效事实；旧事实可追溯；Retcon 有作者审批和影响清单。  
 设计契约：`docs/product/NOVEL_002_CANON_LIFECYCLE_CONTRACT.md`。
@@ -214,3 +214,11 @@ flowchart TD
   4. 002E-4：新增 author_revision 候选 API/UI，复用已存在的 Retcon 生命周期，支持作者来源目标与章节来源目标。
   5. 002E-5：上下文投影 ledger 和事实来源 UI；补齐作者来源时间边界/未审批/Retcon 链测试用例。
 - 本轮不修改业务 Schema/API/UI，不新增迁移；上述内容是基于源码的设计决策，不代表代码已支持作者来源。
+
+### NOVEL-002E-1 — Schema nullable 与 0013 兼容迁移（2026-12-28）
+
+- 状态：CODE_IMPLEMENTED / NOT_VERIFIED；数据库迁移未执行。
+- `db/schema.ts`：`canon_changes.chapterId`、`canon_facts.chapterId` 改为 nullable；`canon_changes.baseVersion` 改为 nullable。索引和其他字段不变。
+- 新增 `db/migrations/0013_canon_author_source_nullable.sql`：DDL 前 fail-closed 检查 novel/owner、chapter/novel/owner、fact/change/novel/owner/sourceType/chapter 关联；章节来源必须保留 chapterId/baseVersion；旧 Schema 下若作者来源记录仍带 chapterId/baseVersion，则拒绝迁移，不自动转换；通过后仅修改列可空性，不回填、不改写历史行。
+- 更新 migration journal，新增 idx=13。作者写入入口仍关闭；002E-2 完成应用层来源组合校验前不得写入作者来源记录。
+- 未运行 drizzle-kit、数据库迁移、测试、TypeScript、lint 或 build。
