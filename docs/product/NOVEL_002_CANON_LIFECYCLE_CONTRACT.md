@@ -284,3 +284,62 @@ NOVEL-002A 领域契约与 NOVEL-002B Schema/回填代码已提交；NOVEL-002C 
 - 回滚场景使用严格 MySQL SQL mode：Canon 表标题字段允许 255 字符，而事件投影标题字段仅允许 200 字符；以 220 字符事件标题触发事实写入及版本更新之后的投影写入错误，验证事务原子性。测试会先检查全局 SQL mode 是否包含 STRICT。
 - 测试由 `RUN_DB_INTEGRATION_TESTS=1` 与 `DATABASE_URL` 双重门控；当前只编写，未执行。新增数据在 afterAll 中清理。
 - 边界：作者来源事实仍受 `chapterId` 必填限制；ledger 目前仅为内存诊断，不具备持久化、跨请求复现或历史审计能力；真实 MySQL 并发测试、历史异常数据修复和业务验收仍未完成。
+
+
+## 18. NOVEL-002E 作者来源模型静态审计与设计决策（2026-12-28）
+
+### 18.1 静态审计结论
+
+现有枚举已包含 `author_entry` 与 `author_revision`，但并不代表作者来源工作流已具备。当前真实阻断点：
+
+- `canon_changes.chapterId`、`canon_facts.chapterId` 均为必填；`canon_changes.baseVersion` 也为必填。
+- `reviewCanon` 无条件锁定章节、校验章节版本；审批来源白名单不包含 `author_entry`。
+- Retcon 目标校验无条件要求目标事实的来源章节 approved。
+- `projectCanonFacts` 的事实类型和 ledger 将 chapterId/sourceChapterId 定义为 number，并无条件检查章节存在、章节 approved。
+- Canon 页面把所有候选都按章节版本判断 stale，并无条件提供章节跳转。
+- `novel.detail` 已按 novel/owner 读取全部 Canon changes；事实查询按 novel/owner 读取并 LEFT JOIN changes。读取入口无需伪造章节关系，主要改造集中在投影、审批与展示层。
+
+### 18.2 选定方案：显式来源分支 + nullable chapterId
+
+不新增通用来源平台，也不为作者手工操作创建虚构章节。将来源类型作为领域分支，并让章节关联只对章节来源有值：
+
+| 字段 | chapter_extraction / migration | author_entry / author_revision |
+|---|---|---|
+| canon_changes.chapterId | 必填 | NULL |
+| canon_facts.chapterId | 必填 | NULL |
+| canon_changes.baseVersion | 必填 | NULL |
+| baseCanonVersion | 必填（新候选） | 必填 |
+| validFrom | 来源章节号/兼容锚点 | 作者明确选择的正整数章节锚点；Retcon 继承目标值 |
+| workflowRunId | 可空，提取批次可有值 | NULL（手工操作不创建伪 workflow） |
+| provenance | 章节 ID + 正文版本 + changeId | userId + createdAt + changeId + sourceType + 审批元数据 |
+
+`changeId` 是事实到候选的唯一来源关联；作者身份/提交时间来自候选记录，批准时间/操作者来自事实的 approvedAt/approvedBy。sourceAnchor 是可选来源说明/定位，不充当唯一身份。若未来支持多协作者，再单独引入 createdBy 与授权模型，不在当前单作者 owner 模型中提前扩展。
+
+### 18.3 作者来源时间规则
+
+- 作者新增必须明确指定 `validFrom`，不得默认使用当前章节或系统时间。
+- 当前阶段将 validFrom 解释为章节序号锚点；正整数 N 表示从第 N 章开始生效。
+- 作者 Retcon 纠正的是原事实在原时间线上的错误，必须继承目标事实 validFrom；不得通过 Retcon 改写生效时间。
+- 未来章节的作者事实可先进入 Canon，但在目标章节时间小于 validFrom 时不得进入上下文。
+- 角色知识的获知时间、POV 可见性仍由 NOVEL-004 负责；author_entry 不自动表示角色知情。
+
+### 18.4 审批和投影必须按来源分支
+
+- 章节来源：锁定章节、校验 baseVersion；Retcon 目标章节来源仍必须 approved。
+- 作者来源：不锁章节、不校验章节 baseVersion；必须锁定 novel/change，校验 baseCanonVersion、owner、人物、候选状态和作者来源元数据。
+- 作者来源 Retcon 目标：要求目标 change 已 approved、目标 fact 的 changeId/novel/owner/sourceType 一致，且目标无替代后继；不要求不存在的来源章节 approved。
+- 上下文投影：章节来源继续检查来源章节存在且 approved；作者来源检查 chapterId 为 NULL、来源候选已 approved、approvedAt/approvedBy 与 validFrom 等必要元数据完整，再按目标故事时间判断 validFrom/validUntil。
+- ledger 的 sourceChapterId 必须允许 NULL，并为作者来源记录 sourceType/sourceChangeId；缺失来源候选或不一致时 fail-closed。
+- 章节来源的时间投影、Retcon 链连续性和多后继分叉保护不能因新增作者分支而放宽。
+
+### 18.5 兼容迁移和实施顺序
+
+- 新增 0013 迁移：先验证现有非空 chapterId 对应同 novel/owner 的章节，验证 canon_facts.changeId 仍精确关联同 novel/owner/chapter 的 change；再将两个 chapterId 和 canon_changes.baseVersion 改为 nullable。历史数据不改写、不补造来源。
+- Drizzle Schema 同步 nullable；应用层对来源组合实施严格校验：章节来源 chapterId/baseVersion 必填，作者来源两者必须为空；sourceType 不合法或来源字段矛盾一律拒绝。
+- 不在本次迁移加入自引用 FK 或复杂 CHECK，避免超出最小兼容改造；在应用策略和集成测试稳定后再评估 DB 级约束。
+- 先实现 Schema/迁移，再改审批事务，再提供 author_entry，最后提供 author_revision 和 UI/投影。作者新增与 Retcon 分开交付。
+- 回滚时先关闭作者来源入口；nullable 列不影响既有章节来源记录。若应用回滚到不支持 nullable 的旧版本，必须先确认数据库中不存在作者来源行，不能直接部署旧代码。
+
+### 18.6 本轮状态
+
+本轮只完成静态源码审计和设计决策；未修改 Schema/API/UI，未新增迁移，未运行任何测试或验证。当前作者来源仍不可用，002E 仍处于实施前阶段。
