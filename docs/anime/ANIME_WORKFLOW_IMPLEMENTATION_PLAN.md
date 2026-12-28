@@ -199,7 +199,7 @@
 
 ### ANIME-002 — 动漫项目骨架
 
-状态：IN_PROGRESS（项目 CRUD API 已提交；前端工作区与端到端权限测试未完成）
+状态：IMPLEMENTED_BASELINE（项目 CRUD API、列表/详情/编辑工作区和主导航已提交；待 CI 与运行环境验证）
 
 - 项目创建/列表/详情。
 - 项目工作区路由与导航。
@@ -351,7 +351,7 @@
 | ID | 任务 | 状态 |
 |---|---|---|
 | ANIME-001 | 领域边界与数据契约 | IMPLEMENTED_SCHEMA_AND_CONTRACT（待环境验证） |
-| ANIME-002 | 动漫项目骨架 | IN_PROGRESS_API_ONLY |
+| ANIME-002 | 动漫项目骨架 | IMPLEMENTED_BASELINE（待 CI 验证） |
 | ANIME-003 | 漫画导入与页面解析 | PLANNED |
 | ANIME-004 | 视频参考导入与解析 | PLANNED |
 | ANIME-005 | Anime Bible 与资产中心 | PLANNED |
@@ -372,3 +372,14 @@
 - 本轮通过 GitHub Contents API 完成提交；当前执行环境没有本地检出仓库，因此尚未实际运行 `npm run check`、`npm test`、`npm run lint` 或 `npm run build`。不得将测试标记为通过。
 - 尚未执行数据库迁移，未上传素材，未调用任何 AI/视频模型，也未触碰生产数据。
 
+
+
+### 本轮增量记录（2026-12-28，ANIME-002）
+
+- 新增 `AnimeProjectsPage`：项目列表、新建项目对话框、制作规格默认值和状态展示。
+- 新增 `AnimeProjectPage`：项目详情、制作参数编辑、制作阶段清单。
+- 新增路由 `/anime` 与 `/anime/:id`，主导航和命令搜索已接入动漫制作入口。
+- 修正首版迁移 SQL：每条 `CREATE TABLE` 语句之间加入 Drizzle 的 `--> statement-breakpoint`，避免迁移器将多条 DDL 当作单条语句执行。
+- CI 工作流已增加 `feat/anime-production-workflow` push / pull_request 触发分支。
+- 尚未在本地执行 typecheck / lint / tests / build；CI 结果需以 GitHub Actions 实际运行结果为准。
+- 素材上传尚未开始。本轮前端没有伪造上传入口，避免出现看似可用但没有后端持久化能力的控件。
