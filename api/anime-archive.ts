@@ -60,8 +60,12 @@ function readName(bytes: Uint8Array, start: number, length: number): string {
 }
 
 function validateEntryName(name: string): { directory: boolean; normalized: string } {
+  const hasControlCharacter = Array.from(name).some(character => {
+    const code = character.charCodeAt(0);
+    return code <= 0x1f || code === 0x7f;
+  });
   if (!name || name.includes("\\") || name.startsWith("/") || /^[a-zA-Z]:/.test(name) ||
-      /[\u0000-\u001f\u007f:]/.test(name)) {
+      name.includes(":") || hasControlCharacter) {
     throw new ComicArchiveError("ZIP 包含不安全的文件路径");
   }
   const directory = name.endsWith("/");
