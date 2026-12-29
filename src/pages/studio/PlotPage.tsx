@@ -31,16 +31,6 @@ export default function PlotPage() {
   const [payoffChapterId, setPayoffChapterId] = useState("none");
   const [foreshadowingStatus, setForeshadowingStatus] = useState("planted");
   const latestApprovedChapterNumber = Math.max(0, ...data.chapters.filter((chapter) => chapter.status === "approved").map((chapter) => chapter.number));
-  const authorCanonForeshadowings = data.canonProjection.facts.filter((fact) =>
-    fact.kind === "foreshadowing" &&
-    (fact.sourceType === "author_entry" || fact.sourceType === "author_revision") &&
-    fact.changeStatus === "approved" &&
-    fact.approvedAt != null &&
-    fact.approvedBy != null &&
-    fact.validFrom != null &&
-    fact.validUntil == null &&
-    !data.facts.some((other) => other.supersedesFactId === fact.id)
-  );
   const timelineEvents = [
     ...data.events.map((event) => ({
       id: `plot-${event.id}`,
@@ -117,23 +107,25 @@ export default function PlotPage() {
     </section>
     <section>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-literary text-2xl font-semibold">伏笔生命周期</h2><p className="mt-1 text-sm text-muted-foreground">追踪埋设、强化、待回收、正式回收与废弃，避免长篇伏笔失踪。</p></div><Button variant="outline" onClick={openNewForeshadowing}><Plus />建立伏笔</Button></div>
-      {data.foreshadowings.length || authorCanonForeshadowings.length ? <div className="space-y-3">{data.foreshadowings.map((item) => {
-        const source = data.chapters.find((chapter) => chapter.id === item.sourceChapterId);
-        const payoff = data.chapters.find((chapter) => chapter.id === item.payoffChapterId);
-        return <article key={item.id} className="rounded-xl border p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-literary text-xl font-semibold">{item.title}</h3><p className="mt-1 text-sm leading-6 text-muted-foreground">{item.description}</p></div><Button size="sm" variant="outline" onClick={() => openEditForeshadowing(item)}>更新进度</Button></div>
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span className="rounded-full bg-muted px-2 py-1">{foreshadowingLabels[item.status] ?? item.status}</span>{item.targetChapterNumber && item.targetChapterNumber < latestApprovedChapterNumber && !["paid_off", "abandoned"].includes(item.status) && <span className="rounded-full bg-destructive/10 px-2 py-1 text-destructive">超过预期回收章节</span>}{source && <Link className="underline" to={`/novels/${data.novel.id}/chapters?chapter=${source.id}`}>埋设：第 {source.number} 章</Link>}{item.targetChapterNumber && <span>预期回收：第 {item.targetChapterNumber} 章</span>}{payoff && <Link className="underline" to={`/novels/${data.novel.id}/chapters?chapter=${payoff.id}`}>实际回收：第 {payoff.number} 章</Link>}</div>
+      {data.foreshadowingProjection.items.length ? <div className="space-y-3">{data.foreshadowingProjection.items.map((item) => {
+        const source = item.provenance.sourceChapterId == null ? undefined : data.chapters.find((chapter) => chapter.id === item.provenance.sourceChapterId);
+        const legacy = item.lifecycleModel === "managed" ? data.foreshadowings.find((row) => row.id === item.sourceRecordId) : null;
+        return <article key={item.identity} className={item.lifecycleModel === "managed" ? "rounded-xl border p-4" : "rounded-xl border border-dashed p-4"}>
+          <div className="flex flex-wrap items-start justify-between gap-3"><div><div className="flex flex-wrap items-center gap-2"><h3 className="font-literary text-xl font-semibold">{item.title}</h3><span className="rounded-full bg-muted px-2 py-1 text-xs">{item.lifecycleModel === "managed" ? foreshadowingLabels[item.managedStatus ?? ""] ?? item.managedStatus : "作者正史伏笔"}</span></div><p className="mt-1 text-sm leading-6 text-muted-foreground">{item.content}</p></div>{legacy && <Button size="sm" variant="outline" onClick={() => openEditForeshadowing(legacy)}>更新进度</Button>}</div>
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>来源：{item.sourceType}</span>
+            {source && <Link className="underline" to={`/novels/${data.novel.id}/chapters?chapter=${source.id}`}>埋设：第 {source.number} 章</Link>}
+            {!source && item.plantedAtChapter != null && <span>第 {item.plantedAtChapter} 章起生效</span>}
+            {item.expectedPayoffChapter != null && <span>预期回收：第 {item.expectedPayoffChapter} 章</span>}
+            {item.actualPayoffChapter != null && <span>实际回收：第 {item.actualPayoffChapter} 章</span>}
+            {item.revision != null && <span>r{item.revision}</span>}
+          </div>
           {item.payoffCondition && <p className="mt-3 text-sm"><span className="text-muted-foreground">回收条件：</span>{item.payoffCondition}</p>}
           {item.payoffNote && <p className="mt-2 text-sm"><span className="text-muted-foreground">回收结果：</span>{item.payoffNote}</p>}
+          {item.provenance.revisionReason && <p className="mt-2 text-xs text-muted-foreground">修订原因：{item.provenance.revisionReason}</p>}
+          {item.lifecycleModel === "canon_projection" && <p className="mt-2 text-xs text-muted-foreground">此条由 Canon 审批与版本链管理；统一视图不会推断传统伏笔生命周期。</p>}
         </article>;
-      })}
-        {authorCanonForeshadowings.map((fact) => <article key={`author-foreshadowing-${fact.id}`} className="rounded-xl border border-dashed p-4">
-          <div className="flex flex-wrap items-center gap-2"><h3 className="font-literary text-xl font-semibold">{fact.title}</h3><span className="rounded-full bg-muted px-2 py-1 text-xs">作者正史伏笔</span><span className="text-xs text-muted-foreground">第 {fact.validFrom} 章起生效 · r{fact.revision ?? "—"}</span></div>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">{fact.content}</p>
-          {fact.revisionReason && <p className="mt-2 text-xs text-muted-foreground">修订原因：{fact.revisionReason}</p>}
-          <p className="mt-2 text-xs text-muted-foreground">此条由 Canon 审批管理；如需修订，请前往正史页面创建修订候选。</p>
-        </article>)}
-      </div> : <EmptyState title="还没有伏笔" description="把重要悬念单独登记，记录埋设位置、预期回收章节和回收条件。" action={<Button variant="outline" onClick={openNewForeshadowing}>建立第一条伏笔</Button>} />}
+      })}</div> : <EmptyState title="还没有伏笔" description="把重要悬念单独登记，记录埋设位置、预期回收章节和回收条件。" action={<Button variant="outline" onClick={openNewForeshadowing}>建立第一条伏笔</Button>} />}
     </section>
     <section><div className="mb-4"><h2 className="font-literary text-2xl font-semibold">事件因果记录</h2><p className="mt-1 text-sm text-muted-foreground">故事时间不代表叙述顺序，可用于插叙、多视角与伏笔回收。</p></div>
       {timelineEvents.length ? <div className="border-l">{timelineEvents.map((event) => <article key={event.id} className="relative border-b py-5 pl-6"><span className="absolute -left-[4px] top-7 h-2 w-2 rounded-full bg-primary" /><div className="flex flex-wrap items-center gap-3"><h3 className="font-literary text-xl font-semibold">{event.title}</h3><span className="text-xs text-muted-foreground">{event.storyTime}</span><span className="rounded-full bg-muted px-2 py-1 text-xs">{event.sourceLabel}</span>{event.chapterId && <Link className="text-xs text-primary underline-offset-4 hover:underline" to={`/novels/${data.novel.id}/chapters?chapter=${event.chapterId}`}>定位章节</Link>}</div><div className="mt-3 grid gap-3 text-sm leading-6 md:grid-cols-2"><p><span className="text-muted-foreground">前置与触发：</span>{event.cause || "待补充"}</p><p><span className="text-muted-foreground">结果与代价：</span>{event.outcome || "待补充"}</p></div>{event.revisionReason && <p className="mt-2 text-xs text-muted-foreground">修订原因：{event.revisionReason}</p>}</article>)}</div> : <EmptyState title="还没有剧情事件" description="记录触发条件、角色行动、结果与代价，避免剧情只有“接下来发生了什么”。" action={<Button variant="outline" onClick={() => setOpen(true)}>记录事件</Button>} />}
