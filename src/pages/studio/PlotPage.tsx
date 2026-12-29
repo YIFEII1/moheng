@@ -31,6 +31,7 @@ export default function PlotPage() {
   const [payoffChapterId, setPayoffChapterId] = useState("none");
   const [foreshadowingStatus, setForeshadowingStatus] = useState("planted");
   const latestApprovedChapterNumber = Math.max(0, ...data.chapters.filter((chapter) => chapter.status === "approved").map((chapter) => chapter.number));
+  const omittedForeshadowingCount = data.foreshadowingProjection.ledger.filter((entry) => entry.outcome === "excluded" && entry.reason === "foreshadowing_context_budget_reached").length;
   const timelineEvents = [
     ...data.events.map((event) => ({
       id: `plot-${event.id}`,
@@ -106,7 +107,7 @@ export default function PlotPage() {
       {data.chapters.length ? <div className="border-t">{data.chapters.map((chapter) => <Link key={chapter.id} to={`/novels/${data.novel.id}/chapters?chapter=${chapter.id}`} className="group grid gap-2 border-b py-4 md:grid-cols-[80px_200px_minmax(0,1fr)_100px] md:items-center"><span className="font-literary text-lg text-muted-foreground">{String(chapter.number).padStart(2, "0")}</span><span className="font-medium group-hover:text-primary">{chapter.title}</span><span className="line-clamp-1 text-sm text-muted-foreground">{chapter.summary || chapter.plan || "尚未填写章节合同"}</span><StatusBadge status={chapter.status} /></Link>)}</div> : <EmptyState title="还没有章节" description="先创建第一章，再生成章节合同和候选正文。" action={<Link to={`/novels/${data.novel.id}/chapters`}><Button>创建第一章<ArrowRight /></Button></Link>} />}
     </section>
     <section>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-literary text-2xl font-semibold">伏笔生命周期</h2><p className="mt-1 text-sm text-muted-foreground">追踪埋设、强化、待回收、正式回收与废弃，避免长篇伏笔失踪。</p></div><Button variant="outline" onClick={openNewForeshadowing}><Plus />建立伏笔</Button></div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-literary text-2xl font-semibold">伏笔生命周期</h2><p className="mt-1 text-sm text-muted-foreground">统一查看传统伏笔与作者正史伏笔；各来源仍由原有生命周期分别管理。{omittedForeshadowingCount > 0 ? ` 当前上下文预算未纳入 ${omittedForeshadowingCount} 条，详情保留在召回账本。` : ""}</p></div><Button variant="outline" onClick={openNewForeshadowing}><Plus />建立伏笔</Button></div>
       {data.foreshadowingProjection.items.length ? <div className="space-y-3">{data.foreshadowingProjection.items.map((item) => {
         const source = item.provenance.sourceChapterId == null ? undefined : data.chapters.find((chapter) => chapter.id === item.provenance.sourceChapterId);
         const legacy = item.lifecycleModel === "managed" ? data.foreshadowings.find((row) => row.id === item.sourceRecordId) : null;
