@@ -952,7 +952,7 @@
 
 - 状态：CODE_IMPLEMENTED / STATIC_AUDIT_COMPLETED / NOT VERIFIED。
 - 代码：`api/novel-context.ts` 新增 `buildForeshadowingProjection()`，输出 namespaced identity、logicalKey、sourceType/sourceRecordId、故事埋设锚点、预期/实际回收、回收条件/结果、lifecycleModel、managedStatus、Canon revision 与 provenance。
-- 页面：`PlotPage` 改为消费 `data.foreshadowingProjection.items`；传统记录仍可编辑，作者 Canon 仍只读；detail 管理投影保留 paid_off/abandoned 终态记录。
+- 页面：`PlotPage` 改为消费 `data.foreshadowingProjection.items`；传统记录仍可编辑，作者 Canon 仍只读；detail 管理投影保留 paid_off/abandoned 终态记录。另返回独立的 `foreshadowingContextProjection`，页面预算提示读取实际模型召回账本，不以无限制管理投影冒充模型入选结果。
 - 蓝图：`completeFullProject` 改为将统一伏笔投影传给首批六章合同生成，不再将作者 Canon 与传统伏笔拆成两个独立字段。
 - 章节上下文：`contextText` 与蓝图复用同一投影函数；模型只接收标准化 items，不接收内部 priority 和完整诊断 ledger。
 - 召回：12,000 字符子预算；传统与 Canon 来源各预留一半初始容量，剩余容量按确定性优先级二次填充。ledger 记录每条候选纳入/排除及字符数；页面提示预算未纳入数量。
