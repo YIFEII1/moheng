@@ -191,6 +191,70 @@ export function readComicArchive(input: Uint8Array): ComicArchiveResult {
   }
   if (cursor !== centralOffset + centralSize) throw new ComicArchiveError("ZIP 中央目录条目数量与长度不一致");
 
+  // Validate the complete local-record layout before deciding which entries are images.
+  // Non-image entries are ignored as content, never as untrusted ZIP structure.
+  const localRecords = new Map<typeof entries[number], { dataOffset: number }>();
+  const localRanges: Array<{ start: number; end: number; name: string }> = [];
+  for (const entry of entries) {
+    if (entry.localOffset >= centralOffset) throw new ComicArchiveError("ZIP 本地文件头位于中央目录之后");
+    assertRange(bytes, entry.localOffset, 30, "本地文件头");
+    if (view.getUint32(entry.localOffset, true) !== 0x04034b50) throw new ComicArchiveError("ZIP 本地文件头无效");
+    const localFlags = view.getUint16(entry.localOffset + 6, true);
+    const localMethod = view.getUint16(entry.localOffset + 8, true);
+    const localCrc = view.getUint32(entry.localOffset + 14, true);
+    const localCompressedSize = view.getUint32(entry.localOffset + 18, true);
+    const localUncompressedSize = view.getUint32(entry.localOffset + 22, true);
+    const localNameLength = view.getUint16(entry.localOffset + 26, true);
+    const localExtraLength = view.getUint16(entry.localOffset + 28, true);
+    const localName = readName(bytes, entry.localOffset + 30, localNameLength);
+    if (localName !== entry.name || localFlags !== entry.flags || localMethod !== entry.method) {
+      throw new ComicArchiveError("ZIP 本地文件头与中央目录不一致");
+    }
+
+    const dataOffset = entry.localOffset + 30 + localNameLength + localExtraLength;
+    assertRange(bytes, entry.localOffset + 30 + localNameLength, localExtraLength, "本地扩展字段");
+    assertRange(bytes, dataOffset, entry.compressedSize, "压缩数据");
+    const dataEnd = dataOffset + entry.compressedSize;
+    if (dataEnd > centralOffset) throw new ComicArchiveError("ZIP 本地文件数据与中央目录重叠");
+
+    const hasDataDescriptor = (entry.flags & 0x0008) !== 0;
+    let recordEnd = dataEnd;
+    if (hasDataDescriptor) {
+      // With bit 3 set, local sizes may be zero or repeat the central-directory values.
+      if ((localCrc !== 0 && localCrc !== entry.crc) ||
+          (localCompressedSize !== 0 && localCompressedSize !== entry.compressedSize) ||
+          (localUncompressedSize !== 0 && localUncompressedSize !== entry.uncompressedSize)) {
+        throw new ComicArchiveError("ZIP 本地文件头与数据描述符标志不一致");
+      }
+      let descriptorOffset = dataEnd;
+      assertRange(bytes, descriptorOffset, 4, "数据描述符");
+      if (view.getUint32(descriptorOffset, true) === 0x08074b50) descriptorOffset += 4;
+      assertRange(bytes, descriptorOffset, 12, "数据描述符");
+      const descriptorCrc = view.getUint32(descriptorOffset, true);
+      const descriptorCompressedSize = view.getUint32(descriptorOffset + 4, true);
+      const descriptorUncompressedSize = view.getUint32(descriptorOffset + 8, true);
+      if (descriptorCrc !== entry.crc || descriptorCompressedSize !== entry.compressedSize ||
+          descriptorUncompressedSize !== entry.uncompressedSize) {
+        throw new ComicArchiveError("ZIP 数据描述符与中央目录不一致");
+      }
+      recordEnd = descriptorOffset + 12;
+    } else if (localCrc !== entry.crc || localCompressedSize !== entry.compressedSize ||
+        localUncompressedSize !== entry.uncompressedSize) {
+      throw new ComicArchiveError("ZIP 本地文件头长度或 CRC 与中央目录不一致");
+    }
+
+    if (recordEnd > centralOffset) throw new ComicArchiveError("ZIP 本地记录与中央目录重叠");
+    localRanges.push({ start: entry.localOffset, end: recordEnd, name: entry.name });
+    localRecords.set(entry, { dataOffset });
+  }
+
+  localRanges.sort((a, b) => a.start - b.start);
+  for (let index = 1; index < localRanges.length; index++) {
+    if (localRanges[index].start < localRanges[index - 1].end) {
+      throw new ComicArchiveError("ZIP 本地文件记录区间重叠");
+    }
+  }
+
   const pages: ComicArchivePage[] = [];
   const seenHashes = new Set<string>();
   let ignoredEntries = 0;
@@ -201,22 +265,9 @@ export function readComicArchive(input: Uint8Array): ComicArchiveResult {
       if (!entry.directory) ignoredEntries++;
       continue;
     }
-    assertRange(bytes, entry.localOffset, 30, "本地文件头");
-    if (view.getUint32(entry.localOffset, true) !== 0x04034b50) throw new ComicArchiveError("ZIP 本地文件头无效");
-    const localFlags = view.getUint16(entry.localOffset + 6, true);
-    const localMethod = view.getUint16(entry.localOffset + 8, true);
-    const localNameLength = view.getUint16(entry.localOffset + 26, true);
-    const localExtraLength = view.getUint16(entry.localOffset + 28, true);
-    const localName = readName(bytes, entry.localOffset + 30, localNameLength);
-    if (localName !== entry.name || localFlags !== entry.flags || localMethod !== entry.method) {
-      throw new ComicArchiveError("ZIP 本地文件头与中央目录不一致");
-    }
-    const dataOffset = entry.localOffset + 30 + localNameLength + localExtraLength;
-    assertRange(bytes, dataOffset, entry.compressedSize, "压缩数据");
-    if (dataOffset + entry.compressedSize > centralOffset) {
-      throw new ComicArchiveError("ZIP 本地文件数据与中央目录重叠");
-    }
-    const compressed = bytes.subarray(dataOffset, dataOffset + entry.compressedSize);
+    const localRecord = localRecords.get(entry);
+    if (!localRecord) throw new ComicArchiveError("ZIP 本地文件记录缺失");
+    const compressed = bytes.subarray(localRecord.dataOffset, localRecord.dataOffset + entry.compressedSize);
     let payload: Uint8Array;
     try {
       payload = entry.method === 0
