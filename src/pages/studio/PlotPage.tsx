@@ -31,7 +31,7 @@ export default function PlotPage() {
   const [payoffChapterId, setPayoffChapterId] = useState("none");
   const [foreshadowingStatus, setForeshadowingStatus] = useState("planted");
   const latestApprovedChapterNumber = Math.max(0, ...data.chapters.filter((chapter) => chapter.status === "approved").map((chapter) => chapter.number));
-  const omittedForeshadowingCount = data.foreshadowingProjection.ledger.filter((entry) => entry.outcome === "excluded" && entry.reason === "foreshadowing_context_budget_reached").length;
+  const omittedForeshadowingCount = data.foreshadowingContextProjection.ledger.filter((entry) => entry.outcome === "excluded" && entry.reason === "foreshadowing_context_budget_reached").length;
   const timelineEvents = [
     ...data.events.map((event) => ({
       id: `plot-${event.id}`,
