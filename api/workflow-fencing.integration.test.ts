@@ -478,15 +478,21 @@ describe.skipIf(!enabled)("MySQL workflow fencing integration", () => {
     );
 
     const [changes] = await pool.execute<RowDataPacket[]>(
-      "SELECT id, workflowRunId FROM canon_changes WHERE workflowRunId IN (?, ?) ORDER BY id",
+      "SELECT id, workflowRunId, status, title FROM canon_changes WHERE workflowRunId IN (?, ?) ORDER BY id",
       [firstRunId, secondRunId],
     );
     expect(changes).toHaveLength(3);
+    const firstRunChanges = changes.filter((change) => Number(change.workflowRunId) === firstRunId);
+    const secondRunChanges = changes.filter((change) => Number(change.workflowRunId) === secondRunId);
+    expect(firstRunChanges).toHaveLength(2);
+    expect(secondRunChanges).toHaveLength(1);
+    expect(changes.every((change) => change.status === "pending")).toBe(true);
 
-    await pool.execute(
-      "UPDATE canon_changes SET status = 'approved', reviewedAt = UTC_TIMESTAMP() WHERE id = ? AND status = 'pending'",
-      [changes[0].id],
+    const [singleApproval] = await pool.execute<ResultSetHeader>(
+      "UPDATE canon_changes SET status = 'approved', reviewedAt = UTC_TIMESTAMP() WHERE id = ? AND workflowRunId = ? AND status = 'pending'",
+      [firstRunChanges[0].id, firstRunId],
     );
+    expect(singleApproval.affectedRows).toBe(1);
     const [firstPending] = await pool.execute<RowDataPacket[]>(
       "SELECT id FROM canon_changes WHERE workflowRunId = ? AND status = 'pending'",
       [firstRunId],
