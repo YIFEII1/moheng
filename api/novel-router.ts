@@ -147,6 +147,9 @@ export const novelRouter = createRouter({
         events,
         visuals,
         foreshadowings: foreshadowingRows,
+        // Preserve the model-context recall ledger separately from the complete
+        // management projection (which intentionally has no display cap).
+        foreshadowingContextProjection: context.foreshadowingProjection,
         // The management page includes terminal legacy records; chapter/model
         // context continues to receive active threads only.
         foreshadowingProjection: buildForeshadowingProjection(
