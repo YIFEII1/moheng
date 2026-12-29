@@ -946,3 +946,16 @@
 - 统一模型保持双来源权威：传统状态机继续由 `foreshadowings` 管理；Canon 仅报告当前/被替代/不在时间范围的投影状态，不把 validUntil 或 Retcon 误判为回收。
 - 遗留：55,000 字符上下文预算的二次截断；传统伏笔无 sourceChapterId 时的章节级可见性策略；只读统一投影适配器与召回账本尚未实现。
 - 本轮仅源码静态修改与文档提交；未运行 Vitest、TypeScript、lint、build、CI、数据库迁移、真实模型调用或业务验收。
+
+
+### NOVEL-002E-8 第二阶段 — 统一投影、来源均衡预算与召回账本（2026-12-29）
+
+- 状态：CODE_IMPLEMENTED / STATIC_AUDIT_COMPLETED / NOT VERIFIED。
+- 代码：`api/novel-context.ts` 新增 `buildForeshadowingProjection()`，输出 namespaced identity、logicalKey、sourceType/sourceRecordId、故事埋设锚点、预期/实际回收、回收条件/结果、lifecycleModel、managedStatus、Canon revision 与 provenance。
+- 页面：`PlotPage` 改为消费 `data.foreshadowingProjection.items`；传统记录仍可编辑，作者 Canon 仍只读；detail 管理投影保留 paid_off/abandoned 终态记录。
+- 蓝图：`completeFullProject` 改为将统一伏笔投影传给首批六章合同生成，不再将作者 Canon 与传统伏笔拆成两个独立字段。
+- 章节上下文：`contextText` 与蓝图复用同一投影函数；模型只接收标准化 items，不接收内部 priority 和完整诊断 ledger。
+- 召回：12,000 字符子预算；传统与 Canon 来源各预留一半初始容量，剩余容量按确定性优先级二次填充。ledger 记录每条候选纳入/排除及字符数；页面提示预算未纳入数量。
+- 测试源码：覆盖 namespaced identity、Canon 不伪造生命周期、预算排除、无来源章节过滤、来源预算公平、终态记录仅在管理视图可见。未执行。
+- 风险边界：全局 `clip(..., 55_000)` 仍可能对整体 JSON 做二次裁剪；未更改全局 token/字符预算。
+- 未运行 Vitest、TypeScript、lint、build、CI、数据库迁移、模型调用或业务验收。
