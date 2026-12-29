@@ -929,6 +929,7 @@
 - E7-02 修复：章节级 `contextText(context, chapterId)` 若无法在快照中找到目标章节立即失败，不再将 target 退化为 undefined 并重新投影全时间线；新增测试源码覆盖。
 - Commit：
   - `e07323ae1ba9af34a7010d1a827d28dc5ca169b3` — 首批章节蓝图补齐 Canon 与伏笔消费者。
+  - `8e2ce2684105c7f110b1cefe90dd8172a6ec7d7e` — 蓝图静态规则集合排除“正史补充”，保持时间线事实分区。
   - `533cb7dbd728151c8bacd6bee092c1baff8f91ab` — 章节上下文目标缺失时 fail-closed。
   - `1ffb7b45206c8d7392e6a8b0ce99f2749427349d` — 新增缺失目标章节测试源码。
   - `d145cd2db908deb873f4aa2e5a20a1a6fe59e254` — 新增 E7 审计报告。
