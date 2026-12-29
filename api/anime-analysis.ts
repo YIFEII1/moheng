@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { authenticateRequest } from "./local-auth";
 import { getDb } from "./queries/connection";
 import { animeProjects, animeSources, comicPages } from "../db/anime-schema";
@@ -158,7 +158,10 @@ export async function handleAnimeSourceAnalysis(request: Request, sourceIdValue:
       }
       if (error instanceof ComicArchiveError) {
         await getDb().update(animeSources).set({ status: "failed", error: error.message })
-          .where(and(eq(animeSources.id, sourceId), eq(animeSources.userId, user.id))).catch(() => undefined);
+          .where(and(
+          eq(animeSources.id, sourceId), eq(animeSources.userId, user.id),
+          ne(animeSources.status, "ready_for_analysis"),
+        )).catch(() => undefined);
         return response(422, { error: error.message });
       }
       console.error("[animeAnalysis] comic archive indexing failed", {
