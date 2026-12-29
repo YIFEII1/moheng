@@ -289,6 +289,6 @@ flowchart TD
 - 伏笔：传统 foreshadowings 与作者 Canon foreshadowing 仍是两套生命周期模型；首批章节蓝图此前遗漏两类伏笔，本轮已补入；尚未合并状态、回收信息和跨来源身份，不做文本猜测去重。
 - 修复 E7-01：completeFullProject 拒绝未审批人物/规则候选；仅传 confirmed 档案；传入统一投影后的作者人物状态、知识、世界规则、伏笔和传统活动伏笔；eventCount 使用合并事件时间线。
 - 修复 E7-02：contextText 收到 chapterId 但当前上下文快照找不到目标章节时 fail-closed，避免意外退化为无时间边界的全量正史上下文；新增测试源码。
-- Commit：`e07323ae1ba9af34a7010d1a827d28dc5ca169b3`、`533cb7dbd728151c8bacd6bee092c1baff8f91ab`、`1ffb7b45206c8d7392e6a8b0ce99f2749427349d`、`d145cd2db908deb873f4aa2e5a20a1a6fe59e254`。
+- Commit：`e07323ae1ba9af34a7010d1a827d28dc5ca169b3`、`8e2ce2684105c7f110b1cefe90dd8172a6ec7d7e`、`533cb7dbd728151c8bacd6bee092c1baff8f91ab`、`1ffb7b45206c8d7392e6a8b0ce99f2749427349d`、`d145cd2db908deb873f4aa2e5a20a1a6fe59e254`、`9571c31aeb51d955e79c294498565bff07541e47`。
 - 验证边界：未运行 Vitest、TypeScript、lint、build、CI、数据库迁移、真实模型调用或业务测试。测试用例仅补充源码，不能标记 VERIFIED/ACCEPTED。
 - 下一步：先完成伏笔生命周期统一领域契约，再审计 Canon 版本变化后的派生数据、缓存与章节上下文快照失效链路。
