@@ -2,6 +2,21 @@ import { describe, expect, it } from "vitest";
 import { contextText, projectCanonFacts } from "./novel-context";
 
 describe("contextText chapter timeline", () => {
+  it("fails closed when a requested chapter is absent from the context snapshot", () => {
+    const context = {
+      novel: { title: "章节快照边界" },
+      brief: null,
+      people: [],
+      rules: [],
+      facts: [{ id: 1, chapterId: null, validFrom: 1, title: "不应泄露的未来正史", content: "未来内容" }],
+      events: [{ id: 1, chapterId: null, title: "不应泄露的未锚定事件" }],
+      foreshadowings: [],
+      chapters: [],
+    } as unknown as Parameters<typeof contextText>[0];
+
+    expect(() => contextText(context, 99)).toThrow("目标章节不在当前小说上下文快照中");
+  });
+
   it("does not expose canon facts, events, or chapter summaries from later chapters", () => {
     const context = {
       novel: { title: "测试小说" },
