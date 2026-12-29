@@ -344,9 +344,14 @@ export function projectCanonFacts<T extends CanonProjectionFact>(
 }
 
 export function contextText(context: Awaited<ReturnType<typeof buildNovelContext>>, chapterId?: number) {
-  const target = chapterId
+  const target = chapterId != null
     ? context.chapters.find((chapter) => chapter.id === chapterId)
     : undefined;
+  // A chapter-scoped caller must never silently fall back to an unbounded
+  // project context when its target chapter is missing from the snapshot.
+  if (chapterId != null && !target) {
+    throw new Error("目标章节不在当前小说上下文快照中，已拒绝生成以避免未来正史泄露");
+  }
   // Never expose later approved chapters to an earlier chapter's generation context.
   const previous = context.chapters.filter((chapter) =>
     chapter.status === "approved" &&
