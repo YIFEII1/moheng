@@ -291,4 +291,16 @@ flowchart TD
 - 修复 E7-02：contextText 收到 chapterId 但当前上下文快照找不到目标章节时 fail-closed，避免意外退化为无时间边界的全量正史上下文；新增测试源码。
 - Commit：`e07323ae1ba9af34a7010d1a827d28dc5ca169b3`、`8e2ce2684105c7f110b1cefe90dd8172a6ec7d7e`、`533cb7dbd728151c8bacd6bee092c1baff8f91ab`、`1ffb7b45206c8d7392e6a8b0ce99f2749427349d`、`d145cd2db908deb873f4aa2e5a20a1a6fe59e254`、`9571c31aeb51d955e79c294498565bff07541e47`。
 - 验证边界：未运行 Vitest、TypeScript、lint、build、CI、数据库迁移、真实模型调用或业务测试。测试用例仅补充源码，不能标记 VERIFIED/ACCEPTED。
-- 下一步：先完成伏笔生命周期统一领域契约，再审计 Canon 版本变化后的派生数据、缓存与章节上下文快照失效链路。
+- 下一步：NOVEL-002E-8 已完成统一契约设计和 E8-01 章节级伏笔召回顺序修复（未验证）；继续实现只读统一投影适配器、可解释召回账本，再审计 Canon 版本变化后的派生数据、缓存与章节上下文快照失效链路。
+
+
+### 2026-12-29 — NOVEL-002E-8 伏笔生命周期统一契约与召回审计
+
+- 状态：STATIC_AUDIT_COMPLETED / COMPATIBILITY_CONTRACT_RECORDED / PARTIAL_CODE_FIX / NOT_VERIFIED。
+- 审计报告：`docs/product/NOVEL_002E_8_FORESHADOWING_LIFECYCLE_CONTRACT.md`。
+- 明确传统 `foreshadowings` 是有管理状态与回收字段的生命周期记录；作者 Canon `canon_facts.kind=foreshadowing` 是受审批、故事时间与 Retcon 约束的版本事实。两者不是同一种状态机。
+- 统一契约采用 namespaced identity（`legacy:<id>` / `canon:<factId>`）、来源类型、原始记录 ID、埋设/预期/实际回收锚点、生命周期模型、管理状态/投影状态及 provenance；缺失信息保留 null。
+- 明确不按标题/描述/hash 自动去重；Canon validUntil 或 superseded 不能推断为故事内 paid_off；Canon 当前有效也不能映射成传统 planted/developing/ready。
+- E8-01 修复：章节级上下文在 SQL 层先按已批准前序章节过滤传统伏笔来源，再应用 120 条上限，避免未来/不相关的近期伏笔先占用名额。无目标章节的管理视图仍保持最近更新优先的 120 条限制。
+- 遗留：55,000 字符总预算仍可能二次截断；传统伏笔 sourceChapterId 为空时不会进入章节级上下文；后续应实现只读统一投影适配器与可解释召回账本，不擅自改变现有状态和数据。
+- 未运行 Vitest、TypeScript、lint、build、CI、数据库迁移、模型调用或业务测试；不得标记 VERIFIED/ACCEPTED。
