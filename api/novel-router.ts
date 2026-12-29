@@ -297,7 +297,9 @@ export const novelRouter = createRouter({
     .mutation(async ({ ctx, input }) => {
       const context = await buildNovelContext(input.novelId, ctx.user.id);
       const confirmedPeople = context.people.filter((person) => person.status === "confirmed");
-      const confirmedRules = context.rules.filter((rule) => rule.status === "confirmed");
+      const confirmedRules = context.rules.filter((rule) =>
+        rule.status === "confirmed" && rule.category !== "正史补充"
+      );
       const authorEvents = context.canonProjection.facts
         .filter((fact) =>
           fact.kind === "event" &&
