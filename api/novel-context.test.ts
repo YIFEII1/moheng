@@ -578,3 +578,27 @@ describe("unified foreshadowing projection", () => {
     expect(projection.ledger[0].reason).toBe("source_chapter_not_before_target");
   });
 });
+
+
+describe("foreshadowing source budget fairness", () => {
+  it("reserves context capacity for Canon facts when legacy threads are numerous", () => {
+    const legacyRows = Array.from({ length: 12 }, (_, index) => ({
+      id: index + 100, sourceChapterId: 1, targetChapterNumber: null, payoffChapterId: null,
+      title: `传统伏笔${index}`, description: "传统伏笔内容".repeat(10), payoffCondition: "",
+      payoffNote: "", status: "planted", createdAt: new Date(0), updatedAt: new Date(0),
+    })) as unknown as Parameters<typeof buildForeshadowingProjection>[0];
+    const canonFacts = [{
+      id: 199, chapterId: null, changeId: 9, kind: "foreshadowing", title: "作者伏笔",
+      content: "作者维护的正史线索", factKey: "canon-fairness", revision: 1,
+      sourceType: "author_entry", validFrom: 1, validUntil: null,
+      approvedAt: new Date(0), approvedBy: 1,
+    }] as unknown as Parameters<typeof buildForeshadowingProjection>[1];
+    const projection = buildForeshadowingProjection(
+      legacyRows, canonFacts, [{ id: 1, number: 1, status: "approved" }], undefined, 1800,
+    );
+
+    expect(projection.items.some((item) => item.identity === "canon:199")).toBe(true);
+    expect(projection.usedChars).toBeLessThanOrEqual(1800);
+    expect(projection.ledger).toHaveLength(13);
+  });
+});
