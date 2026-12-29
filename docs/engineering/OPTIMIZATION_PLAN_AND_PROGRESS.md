@@ -936,3 +936,13 @@
 - 未运行 Vitest、TypeScript、lint、build、CI、数据库迁移、真实模型调用或业务测试；不得将静态审计记为运行验证。
 - 遗留：NOVEL-004 POV 知识过滤；传统与作者 Canon 伏笔生命周期统一设计；传统活动伏笔 120 条预取上限及上下文预算专项审计。
 - 下一步：先设计伏笔统一身份/状态/回收契约，再进入 Canon 版本变化后的派生数据、缓存和上下文快照失效审计。
+
+
+### NOVEL-002E-8 — 伏笔生命周期统一契约与上下文召回审计（2026-12-29）
+
+- 状态：STATIC_AUDIT_COMPLETED / COMPATIBILITY_CONTRACT_RECORDED / PARTIAL_CODE_FIX / NOT VERIFIED。
+- 新增 `docs/product/NOVEL_002E_8_FORESHADOWING_LIFECYCLE_CONTRACT.md`，记录传统伏笔与作者 Canon 伏笔的差异、统一投影字段契约、命名空间身份、状态映射边界、禁止自动去重原则及分阶段实施方案。
+- E8-01：修复章节级传统伏笔查询先 `limit(120)`、后按章节时间过滤的问题。现在 SQL 先限定来源为目标章节之前已批准章节，再排序并限量；近期未来伏笔不会挤掉当前章节可见的旧伏笔。
+- 统一模型保持双来源权威：传统状态机继续由 `foreshadowings` 管理；Canon 仅报告当前/被替代/不在时间范围的投影状态，不把 validUntil 或 Retcon 误判为回收。
+- 遗留：55,000 字符上下文预算的二次截断；传统伏笔无 sourceChapterId 时的章节级可见性策略；只读统一投影适配器与召回账本尚未实现。
+- 本轮仅源码静态修改与文档提交；未运行 Vitest、TypeScript、lint、build、CI、数据库迁移、真实模型调用或业务验收。
