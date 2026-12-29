@@ -602,3 +602,28 @@ describe("foreshadowing source budget fairness", () => {
     expect(projection.ledger).toHaveLength(13);
   });
 });
+
+
+describe("foreshadowing management projection", () => {
+  it("keeps terminal legacy states visible in management mode only", () => {
+    const legacyRows = [{
+      id: 15, sourceChapterId: 1, targetChapterNumber: 2, payoffChapterId: 2,
+      title: "已兑现的承诺", description: "兑现内容", payoffCondition: "找到证据",
+      payoffNote: "证据已公开", status: "paid_off", createdAt: new Date(0), updatedAt: new Date(0),
+    }] as unknown as Parameters<typeof buildForeshadowingProjection>[0];
+    const chapters = [{ id: 1, number: 1, status: "approved" }, { id: 2, number: 2, status: "approved" }];
+
+    const modelProjection = buildForeshadowingProjection(legacyRows, [], chapters, 3);
+    const managementProjection = buildForeshadowingProjection(
+      legacyRows, [], chapters, undefined, Number.MAX_SAFE_INTEGER, true,
+    );
+
+    expect(modelProjection.items).toHaveLength(0);
+    expect(managementProjection.items[0]).toMatchObject({
+      identity: "legacy:15",
+      managedStatus: "paid_off",
+      actualPayoffChapter: 2,
+      payoffNote: "证据已公开",
+    });
+  });
+});
