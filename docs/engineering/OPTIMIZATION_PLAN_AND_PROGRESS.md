@@ -914,3 +914,24 @@
 - 确认：`novel.detail` 返回 `buildNovelContext` 的原始 facts 与 `canonProjection`；`completeFullProject` 使用统一投影结果纳入作者事件；`contextText` 使用统一投影结果注入模型。传统章节事件仍保留在 `plot_events`，作者 Canon 事件不伪造章节 ID。
 - 本轮没有执行测试、TypeScript、lint、build、迁移或业务验收；仅完成源码读取、静态核对与代码提交。
 - 后续：继续审计作者知识、人物状态、世界规则和伏笔在各写作入口中的时间/POV过滤；随后审计章节批准后派生投影与缓存失效。
+
+
+
+### NOVEL-002E-7 — 人物知识、世界规则与伏笔下游消费者审计（2026-12-29）
+
+- 状态：CODE_IMPLEMENTED / STATIC_AUDIT_COMPLETED / NOT VERIFIED。
+- 审计报告：`docs/product/NOVEL_002E_7_DOWNSTREAM_CONSUMER_AUDIT.md`。
+- 审计范围：`api/novel-context.ts`、`api/chapter-router.ts`、`api/novel-router.ts`、`api/novel-context.test.ts`、`db/schema.ts`。
+- 人物知识与状态：动态数据由已批准 Canon 事实驱动，人物 ID 绑定保留；可变聚合字段 `characters.knowledge/state` 不进入动态状态上下文。章节合同、正文生成和 Canon 提取入口均调用统一 `contextText`。当前缺少 POV 的稳定 characterId 绑定，尚不能做硬性的当前视角知识白名单过滤，归入 NOVEL-004。
+- 世界规则：confirmed `world_rules` 作为静态基础规则；动态 `world_rule` 事实由统一 Canon 投影按故事时间与 Retcon 过滤。首批六章蓝图此前未传入作者维护的动态世界规则，本轮已补齐。
+- 伏笔：传统 `foreshadowings` 与作者 Canon `foreshadowing` 分表、分生命周期。传统表支持状态/回收管理，作者 Canon 伏笔当前只读；本轮没有错误地按标题合并或伪造生命周期字段。首批六章蓝图此前遗漏两类活动伏笔，本轮已分别纳入。
+- E7-01 修复：`completeFullProject` 现在拒绝仍含 candidate 人物/规则的项目；模型输入只使用 confirmed 人物和基础规则，并增加统一投影后的作者人物状态、角色知识、世界规则、作者伏笔及传统活动伏笔；返回的 eventCount 采用合并事件时间线。
+- E7-02 修复：章节级 `contextText(context, chapterId)` 若无法在快照中找到目标章节立即失败，不再将 target 退化为 undefined 并重新投影全时间线；新增测试源码覆盖。
+- Commit：
+  - `e07323ae1ba9af34a7010d1a827d28dc5ca169b3` — 首批章节蓝图补齐 Canon 与伏笔消费者。
+  - `533cb7dbd728151c8bacd6bee092c1baff8f91ab` — 章节上下文目标缺失时 fail-closed。
+  - `1ffb7b45206c8d7392e6a8b0ce99f2749427349d` — 新增缺失目标章节测试源码。
+  - `d145cd2db908deb873f4aa2e5a20a1a6fe59e254` — 新增 E7 审计报告。
+- 未运行 Vitest、TypeScript、lint、build、CI、数据库迁移、真实模型调用或业务测试；不得将静态审计记为运行验证。
+- 遗留：NOVEL-004 POV 知识过滤；传统与作者 Canon 伏笔生命周期统一设计；传统活动伏笔 120 条预取上限及上下文预算专项审计。
+- 下一步：先设计伏笔统一身份/状态/回收契约，再进入 Canon 版本变化后的派生数据、缓存和上下文快照失效审计。
