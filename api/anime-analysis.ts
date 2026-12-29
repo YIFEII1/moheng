@@ -43,12 +43,6 @@ export async function handleAnimeSourceAnalysis(request: Request, sourceIdValue:
         return { ...page, width: dimensions.width, height: dimensions.height };
       });
 
-      const previousRows = await getDb().select({
-        id: comicPages.id, pageNumber: comicPages.pageNumber, fileKey: comicPages.fileKey,
-      }).from(comicPages).where(and(
-        eq(comicPages.sourceId, sourceId), eq(comicPages.userId, user.id),
-      ));
-      const previousByNumber = new Map(previousRows.map((row) => [row.pageNumber, row]));
       const savedPages: Array<{
         pageNumber: number; fileKey: string; size: number; name: string;
         contentType: string; width: number; height: number;
@@ -70,19 +64,29 @@ export async function handleAnimeSourceAnalysis(request: Request, sourceIdValue:
         });
       }
 
-      const obsoleteKeys = previousRows
-        .filter((row) => row.pageNumber > savedPages.length ||
-          savedPages[row.pageNumber - 1]?.fileKey !== row.fileKey)
-        .map((row) => row.fileKey)
-        .filter((key) => !uploadedKeys.includes(key));
+      const obsoleteKeys = await getDb().transaction(async (tx) => {
+        // Serialize indexing for this source. The lock is acquired before reading
+        // existing page rows, so concurrent first-time imports cannot race the
+        // (sourceId, pageNumber) unique key or overwrite each other's snapshot.
+        const [lockedSource] = await tx.select({ id: animeSources.id }).from(animeSources)
+          .where(and(eq(animeSources.id, sourceId), eq(animeSources.userId, user.id)))
+          .limit(1).for("update");
+        if (!lockedSource) throw new Error("素材已不存在或无权访问");
 
-      await getDb().transaction(async (tx) => {
+        const previousRows = await tx.select({
+          id: comicPages.id, pageNumber: comicPages.pageNumber, fileKey: comicPages.fileKey,
+        }).from(comicPages).where(and(
+          eq(comicPages.sourceId, sourceId), eq(comicPages.userId, user.id),
+        ));
+        const previousByNumber = new Map(previousRows.map((row) => [row.pageNumber, row.fileKey]));
         for (const page of savedPages) {
-          const previous = previousByNumber.get(page.pageNumber);
+          const previous = previousByNumber.has(page.pageNumber);
           if (previous) {
+            const previousRow = previousRows.find((row) => row.pageNumber === page.pageNumber);
+            if (!previousRow) throw new Error("漫画页索引快照不一致");
             await tx.update(comicPages).set({
               fileKey: page.fileKey, width: page.width, height: page.height, parseStatus: "ready",
-            }).where(and(eq(comicPages.id, previous.id), eq(comicPages.userId, user.id)));
+            }).where(and(eq(comicPages.id, previousRow.id), eq(comicPages.userId, user.id)));
           } else {
             await tx.insert(comicPages).values({
               projectId: source.projectId, sourceId, userId: user.id, pageNumber: page.pageNumber,
@@ -95,15 +99,24 @@ export async function handleAnimeSourceAnalysis(request: Request, sourceIdValue:
           });
         }
 
-        const obsoleteRows = previousRows.filter((row) => row.pageNumber > savedPages.length);
-        if (obsoleteRows.length) {
+        const obsoleteRows = previousRows.filter((row) =>
+          row.pageNumber > savedPages.length ||
+          savedPages[row.pageNumber - 1]?.fileKey !== row.fileKey,
+        );
+        const obsoleteKeys = obsoleteRows.map((row) => row.fileKey)
+          .filter((key) => !uploadedKeys.includes(key));
+        const obsoletePageIds = obsoleteRows
+          .filter((row) => row.pageNumber > savedPages.length)
+          .map((row) => row.id);
+        if (obsoletePageIds.length) {
           await tx.delete(comicPages).where(and(
             eq(comicPages.sourceId, sourceId), eq(comicPages.userId, user.id),
-            inArray(comicPages.id, obsoleteRows.map((row) => row.id)),
+            inArray(comicPages.id, obsoletePageIds),
           ));
         }
         await tx.update(animeSources).set({ status: "ready_for_analysis", error: null })
           .where(and(eq(animeSources.id, sourceId), eq(animeSources.userId, user.id)));
+        return obsoleteKeys;
       });
 
       for (const key of obsoleteKeys) {
