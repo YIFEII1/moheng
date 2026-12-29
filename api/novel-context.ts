@@ -623,7 +623,7 @@ export function contextText(context: Awaited<ReturnType<typeof buildNovelContext
         description: fact.content,
         revision: fact.revision,
       })),
-    统一伏笔上下文: foreshadowingProjection.items,
+    统一伏笔上下文: foreshadowingProjection.items.map(({ priority: _priority, ...item }) => item),
     最近正式章节: previous.map((chapter) => ({
       number: chapter.number,
       title: chapter.title,
