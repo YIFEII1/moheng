@@ -182,11 +182,18 @@ export async function handleAnimeSourceAnalysis(request: Request, sourceIdValue:
     const dimensions = readImageDimensions(bytes, source.contentType);
     if (!dimensions || dimensions.width < 1 || dimensions.height < 1 || dimensions.width > 30000 || dimensions.height > 30000) {
       await getDb().update(animeSources).set({ status: "failed", error: "无法读取有效的图片尺寸" })
-        .where(and(eq(animeSources.id, sourceId), eq(animeSources.userId, user.id)));
+        .where(and(
+          eq(animeSources.id, sourceId), eq(animeSources.userId, user.id),
+          ne(animeSources.status, "ready_for_analysis"),
+        ));
       return response(422, { error: "图片格式或尺寸无效，无法建立漫画页记录" });
     }
 
     const result = await getDb().transaction(async tx => {
+      const [lockedSource] = await tx.select({ id: animeSources.id }).from(animeSources)
+        .where(and(eq(animeSources.id, sourceId), eq(animeSources.userId, user.id)))
+        .limit(1).for("update");
+      if (!lockedSource) throw new Error("素材已不存在或无权访问");
       const [existing] = await tx.select({ id: comicPages.id }).from(comicPages)
         .where(and(eq(comicPages.sourceId, sourceId), eq(comicPages.userId, user.id))).limit(1);
       if (existing) {
