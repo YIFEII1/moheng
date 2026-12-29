@@ -223,13 +223,14 @@ export function buildForeshadowingProjection(
   chapters: Array<{ id: number; number: number; status: string }>,
   targetChapterNumber?: number,
   maxChars = FORESHADOWING_CONTEXT_BUDGET,
+  includeClosed = false,
 ) {
   const chapterById = new Map(chapters.map((chapter) => [chapter.id, chapter]));
   const candidates: UnifiedForeshadowing[] = [];
   const ledger: ForeshadowingRecallDecision[] = [];
 
   for (const row of legacyRows) {
-    if (!ACTIVE_FORESHADOWING_STATUSES.includes(row.status as typeof ACTIVE_FORESHADOWING_STATUSES[number])) continue;
+    if (!includeClosed && !ACTIVE_FORESHADOWING_STATUSES.includes(row.status as typeof ACTIVE_FORESHADOWING_STATUSES[number])) continue;
     const sourceChapter = row.sourceChapterId == null ? undefined : chapterById.get(row.sourceChapterId);
     if (targetChapterNumber != null &&
       (!sourceChapter || sourceChapter.status !== "approved" || sourceChapter.number >= targetChapterNumber)) {
