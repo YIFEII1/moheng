@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contextText, projectCanonFacts } from "./novel-context";
+import { buildForeshadowingProjection, contextText, projectCanonFacts } from "./novel-context";
 
 describe("contextText chapter timeline", () => {
   it("fails closed when a requested chapter is absent from the context snapshot", () => {
@@ -507,5 +507,74 @@ describe("author-source knowledge and foreshadowing context", () => {
     expect(prompt).toContain("作者维护的正史伏笔");
     expect(prompt).toContain("门后的敲击声");
     expect(prompt).toContain('"storyChapter": 2');
+  });
+});
+
+
+describe("unified foreshadowing projection", () => {
+  it("uses namespaced identities and does not infer a Canon lifecycle", () => {
+    const legacyRows = [{
+      id: 12, sourceChapterId: 1, targetChapterNumber: 6, payoffChapterId: null,
+      title: "旧钟的秘密", description: "钟声会在无人触碰时响起", payoffCondition: "找到钟芯",
+      payoffNote: "", status: "ready", createdAt: new Date(0), updatedAt: new Date(0),
+    }] as unknown as Parameters<typeof buildForeshadowingProjection>[0];
+    const canonFacts = [{
+      id: 91, chapterId: null, changeId: 31, kind: "foreshadowing",
+      title: "海底来信", content: "海底收到来自未来的信件",
+      factKey: "author-thread-1", revision: 2, sourceType: "author_revision",
+      validFrom: 2, validUntil: null, revisionReason: "补充来源",
+      approvedAt: new Date(0), approvedBy: 7,
+    }] as unknown as Parameters<typeof buildForeshadowingProjection>[1];
+
+    const projection = buildForeshadowingProjection(
+      legacyRows,
+      canonFacts,
+      [{ id: 1, number: 1, status: "approved" }, { id: 2, number: 2, status: "approved" }],
+      3,
+    );
+
+    expect(projection.items.map((item) => item.identity)).toEqual(["legacy:12", "canon:91"]);
+    expect(projection.items[0].managedStatus).toBe("ready");
+    expect(projection.items[0].lifecycleModel).toBe("managed");
+    expect(projection.items[1].managedStatus).toBeNull();
+    expect(projection.items[1].lifecycleModel).toBe("canon_projection");
+    expect(projection.items[1].logicalKey).toBe("author-thread-1");
+    expect(projection.items[1].expectedPayoffChapter).toBeNull();
+  });
+
+  it("records budget exclusions instead of silently dropping lower-priority entries", () => {
+    const legacyRows = [{
+      id: 13, sourceChapterId: 1, targetChapterNumber: null, payoffChapterId: null,
+      title: "预算外伏笔", description: "较长的伏笔内容", payoffCondition: "",
+      payoffNote: "", status: "planted", createdAt: new Date(0), updatedAt: new Date(0),
+    }] as unknown as Parameters<typeof buildForeshadowingProjection>[0];
+    const projection = buildForeshadowingProjection(
+      legacyRows,
+      [],
+      [{ id: 1, number: 1, status: "approved" }],
+      2,
+      1,
+    );
+
+    expect(projection.items).toHaveLength(0);
+    expect(projection.ledger).toEqual([expect.objectContaining({
+      identity: "legacy:13",
+      outcome: "excluded",
+      reason: "foreshadowing_context_budget_reached",
+    })]);
+  });
+
+  it("excludes an unanchored legacy thread from chapter-scoped context", () => {
+    const legacyRows = [{
+      id: 14, sourceChapterId: null, targetChapterNumber: null, payoffChapterId: null,
+      title: "无埋设章节", description: "不可猜测时间锚点", payoffCondition: "",
+      payoffNote: "", status: "planted", createdAt: new Date(0), updatedAt: new Date(0),
+    }] as unknown as Parameters<typeof buildForeshadowingProjection>[0];
+    const projection = buildForeshadowingProjection(
+      legacyRows, [], [{ id: 1, number: 1, status: "approved" }], 2,
+    );
+
+    expect(projection.items).toHaveLength(0);
+    expect(projection.ledger[0].reason).toBe("source_chapter_not_before_target");
   });
 });
