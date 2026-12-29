@@ -210,7 +210,7 @@
 
 ### ANIME-003 — 漫画导入与页面解析
 
-状态：IN_PROGRESS（首期素材文件上传与元数据入库已实现；PDF/CBZ 解包、页面渲染、漫画页/分格解析未实现）
+状态：IN_PROGRESS（图片单页索引、CBZ/ZIP 安全读取与多页索引已实现并通过 CI；PDF 渲染、漫画格识别/OCR/对白提取未实现）
 
 - 图片/PDF/CBZ 导入。
 - MIME/扩展名/文件大小/解压路径校验。
@@ -350,9 +350,9 @@
 
 | ID | 任务 | 状态 |
 |---|---|---|
-| ANIME-001 | 领域边界与数据契约 | IMPLEMENTED_SCHEMA_AND_CONTRACT（待环境验证） |
-| ANIME-002 | 动漫项目骨架 | IMPLEMENTED_BASELINE（待 CI 验证） |
-| ANIME-003 | 漫画导入与页面解析 | IN_PROGRESS_UPLOAD_AND_METADATA |
+| ANIME-001 | 领域边界与数据契约 | IMPLEMENTED_SCHEMA_AND_CONTRACT（CI 迁移验证通过；业务验收待做） |
+| ANIME-002 | 动漫项目骨架 | IMPLEMENTED_BASELINE（CI 检查通过；业务验收待做） |
+| ANIME-003 | 漫画导入与页面解析 | IN_PROGRESS_IMAGE_AND_CBZ_PAGE_INDEXING |
 | ANIME-004 | 视频参考导入与解析 | IN_PROGRESS_UPLOAD_ONLY |
 | ANIME-005 | Anime Bible 与资产中心 | PLANNED |
 | ANIME-006 | 动画剧本与分镜规划 | PLANNED |
@@ -406,3 +406,16 @@
 - 新增纯函数元数据解析测试：PNG、JPEG、WebP VP8X、截断/错误输入。
 - 当前边界：尚未实现 ZIP/CBZ 安全解包、PDF 渲染、多图批次排序、漫画格检测、OCR/对白识别；视频尚未进行 ffprobe/FFmpeg 解析。
 - GitHub Actions 会在连续 push 时取消较早的同分支运行；以本轮最后一个提交对应的 CI 结果为准。
+
+
+### 本轮增量记录（2026-12-29，CI 阻塞修复 / ANIME-003 ZIP 安全 / 页面索引并发）
+
+- CI 阻塞：对 Canon 轮次隔离集成测试增加了明确的数据归属断言，并将单条审批更新限定为 `id + workflowRunId + pending`，验证 `affectedRows=1`。原有审批隔离断言保留，没有跳过测试或放宽预期。
+- ZIP 结构校验：现在对全部条目（包括目录和非图片条目）先统一校验本地文件头、文件名/flags/压缩方法一致性、本地扩展字段边界、压缩数据边界、CRC/长度字段，以及可选数据描述符（有签名/无签名格式）。
+- ZIP 区间安全：收集每个本地记录从 local header 到 data descriptor 末尾的完整区间，排序后拒绝任意记录重叠；同时拒绝本地记录越过中央目录边界或位于中央目录之后。非图片条目仍作为忽略内容处理，但不再跳过结构验证。
+- 新增测试：覆盖 data descriptor 正常读取与 CRC/大小字段不匹配、非图片条目的本地文件头损坏，以及忽略条目数据中嵌套另一条本地记录导致的区间重叠。
+- 页面索引并发：CBZ/ZIP 页面保存事务先锁定所属 `anime_sources` 行（`SELECT ... FOR UPDATE`），再读取最新页面索引快照并执行更新/插入/删除；避免同一素材首次并发解析时争抢 `(sourceId,pageNumber)` 唯一键，也避免用事务外陈旧快照覆盖新结果。
+- 文件补偿：旧页面对象仍在事务提交后按引用关系检查再清理；并发解析中若另一事务已引用该对象，清理逻辑会保留对象。
+- 自动化验证：GitHub Actions run `52485364883`（提交 `8bab537`）通过；run `52485857193`（提交 `f27ff53`）通过，16 个测试文件通过，其中漫画归档测试 8 项；run `52486283556`（提交 `648bb77`）通过迁移、Lint、TypeScript、全部测试和生产构建。
+- 当前仍未实现：PDF 页面渲染、多图/PDF 页面索引、漫画格检测、OCR/对白识别、视频元数据/抽帧/镜头分析、Anime Bible、脚本/分镜、镜头生成包和生产包导出。CI 通过不等于上述业务能力已完成。
+- 本轮未做真实业务素材测试；仅有代码级自动化验证。页面索引并发采用数据库行锁与唯一约束保障，尚未进行高并发压力测试。
