@@ -72,16 +72,29 @@ export async function buildNovelContext(novelId: number, userId: number, beforeC
             ))
             .orderBy(desc(plotEvents.createdAt), desc(plotEvents.id)).limit(160)
         : Promise.resolve([]),
-    getDb().select().from(foreshadowings)
-      .where(and(
-        eq(foreshadowings.novelId, novelId),
-        eq(foreshadowings.userId, userId),
-        inArray(foreshadowings.status, ["planted", "developing", "reinforced", "ready"])
-      ))
-      // Prefer recently updated active threads; oldest-first ordering caused
-      // newly planted or recently advanced foreshadowings to be starved by the cap.
-      .orderBy(desc(foreshadowings.updatedAt), desc(foreshadowings.id))
-      .limit(120),
+    beforeChapterNumber == null
+      ? getDb().select().from(foreshadowings)
+          .where(and(
+            eq(foreshadowings.novelId, novelId),
+            eq(foreshadowings.userId, userId),
+            inArray(foreshadowings.status, ["planted", "developing", "reinforced", "ready"])
+          ))
+          .orderBy(desc(foreshadowings.updatedAt), desc(foreshadowings.id))
+          .limit(120)
+      : priorApprovedChapterIds.length
+        ? getDb().select().from(foreshadowings)
+            .where(and(
+              eq(foreshadowings.novelId, novelId),
+              eq(foreshadowings.userId, userId),
+              inArray(foreshadowings.status, ["planted", "developing", "reinforced", "ready"]),
+              // Apply the story-time boundary before the 120-row cap. Otherwise
+              // recent future/irrelevant threads can evict older threads that
+              // are valid for this chapter from the model context.
+              inArray(foreshadowings.sourceChapterId, priorApprovedChapterIds)
+            ))
+            .orderBy(desc(foreshadowings.updatedAt), desc(foreshadowings.id))
+            .limit(120)
+        : Promise.resolve([]),
   ]);
   const orderedFacts = facts.reverse();
   const canonProjection = projectCanonFacts(orderedFacts, chapterRows, beforeChapterNumber);
