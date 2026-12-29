@@ -107,6 +107,7 @@ export async function buildNovelContext(novelId: number, userId: number, beforeC
     canonProjection,
     events: events.reverse(),
     foreshadowings: foreshadowingRows,
+    foreshadowingProjection: buildForeshadowingProjection(foreshadowingRows, canonProjection.facts, chapterRows, beforeChapterNumber),
     chapters: chapterRows,
   };
 }
@@ -114,6 +115,9 @@ export async function buildNovelContext(novelId: number, userId: number, beforeC
 export type CanonProjectionFact = {
   id: number;
   chapterId: number | null;
+  title?: string;
+  content?: string;
+  revisionReason?: string | null;
   changeId?: number;
   kind?: string;
   validFrom?: number | null;
@@ -150,6 +154,168 @@ export type CanonProjectionDecision = {
   supersedesFactId: number | null;
   integrityError: boolean;
 };
+
+
+export type UnifiedForeshadowing = {
+  identity: string;
+  logicalKey: string | null;
+  sourceType: string;
+  sourceRecordId: number;
+  title: string;
+  content: string;
+  plantedAtChapter: number | null;
+  expectedPayoffChapter: number | null;
+  actualPayoffChapter: number | null;
+  payoffCondition: string | null;
+  payoffNote: string | null;
+  lifecycleModel: "managed" | "canon_projection";
+  managedStatus: string | null;
+  projectionStatus: "current";
+  revision: number | null;
+  provenance: {
+    sourceChapterId: number | null;
+    sourceChangeId: number | null;
+    approvedAt: unknown | null;
+    approvedBy: number | null;
+    revisionReason: string | null;
+  };
+  priority: number;
+};
+
+export type ForeshadowingRecallDecision = {
+  identity: string;
+  outcome: "included" | "excluded";
+  reason: string;
+  serializedChars: number;
+};
+
+const ACTIVE_FORESHADOWING_STATUSES = ["planted", "developing", "reinforced", "ready"] as const;
+const FORESHADOWING_CONTEXT_BUDGET = 12_000;
+
+function foreshadowingPriority(
+  status: string | null,
+  expectedPayoffChapter: number | null,
+  targetChapterNumber?: number,
+) {
+  if (status === "ready") return 0;
+  if (expectedPayoffChapter != null && targetChapterNumber != null) {
+    if (expectedPayoffChapter <= targetChapterNumber) return 1;
+    return 2 + Math.min(expectedPayoffChapter - targetChapterNumber, 1000) / 1000;
+  }
+  if (status === "developing" || status === "reinforced") return 3;
+  if (status === "planted") return 4;
+  return 5;
+}
+
+/**
+ * Read-only compatibility projection. Source tables remain authoritative:
+ * legacy lifecycle fields are never inferred for Canon facts.
+ */
+export function buildForeshadowingProjection(
+  legacyRows: Array<typeof foreshadowings.$inferSelect>,
+  canonFacts: Array<CanonProjectionFact & {
+    title?: string;
+    content?: string;
+    revisionReason?: string | null;
+    approvedAt?: unknown | null;
+    approvedBy?: number | null;
+  }>,
+  chapters: Array<{ id: number; number: number; status: string }>,
+  targetChapterNumber?: number,
+  maxChars = FORESHADOWING_CONTEXT_BUDGET,
+) {
+  const chapterById = new Map(chapters.map((chapter) => [chapter.id, chapter]));
+  const candidates: UnifiedForeshadowing[] = [];
+  const ledger: ForeshadowingRecallDecision[] = [];
+
+  for (const row of legacyRows) {
+    if (!ACTIVE_FORESHADOWING_STATUSES.includes(row.status as typeof ACTIVE_FORESHADOWING_STATUSES[number])) continue;
+    const sourceChapter = row.sourceChapterId == null ? undefined : chapterById.get(row.sourceChapterId);
+    if (targetChapterNumber != null &&
+      (!sourceChapter || sourceChapter.status !== "approved" || sourceChapter.number >= targetChapterNumber)) {
+      ledger.push({ identity: `legacy:${row.id}`, outcome: "excluded", reason: "source_chapter_not_before_target", serializedChars: 0 });
+      continue;
+    }
+    candidates.push({
+      identity: `legacy:${row.id}`,
+      logicalKey: null,
+      sourceType: "legacy_foreshadowing",
+      sourceRecordId: row.id,
+      title: row.title,
+      content: row.description,
+      plantedAtChapter: sourceChapter?.number ?? null,
+      expectedPayoffChapter: row.targetChapterNumber,
+      actualPayoffChapter: row.payoffChapterId == null ? null : chapterById.get(row.payoffChapterId)?.number ?? null,
+      payoffCondition: row.payoffCondition || null,
+      payoffNote: row.payoffNote || null,
+      lifecycleModel: "managed",
+      managedStatus: row.status,
+      projectionStatus: "current",
+      revision: null,
+      provenance: {
+        sourceChapterId: row.sourceChapterId,
+        sourceChangeId: null,
+        approvedAt: null,
+        approvedBy: null,
+        revisionReason: null,
+      },
+      priority: foreshadowingPriority(row.status, row.targetChapterNumber, targetChapterNumber),
+    });
+  }
+
+  for (const fact of canonFacts) {
+    if (fact.kind !== "foreshadowing" ||
+      (fact.sourceType !== "author_entry" && fact.sourceType !== "author_revision") ||
+      fact.validFrom == null || (targetChapterNumber != null && fact.validFrom > targetChapterNumber)) continue;
+    candidates.push({
+      identity: `canon:${fact.id}`,
+      logicalKey: fact.factKey ?? null,
+      sourceType: fact.sourceType,
+      sourceRecordId: fact.id,
+      title: fact.title ?? "",
+      content: fact.content ?? "",
+      plantedAtChapter: fact.validFrom,
+      expectedPayoffChapter: null,
+      actualPayoffChapter: null,
+      payoffCondition: null,
+      payoffNote: null,
+      lifecycleModel: "canon_projection",
+      managedStatus: null,
+      projectionStatus: "current",
+      revision: fact.revision ?? null,
+      provenance: {
+        sourceChapterId: null,
+        sourceChangeId: fact.changeId ?? null,
+        approvedAt: fact.approvedAt ?? null,
+        approvedBy: fact.approvedBy ?? null,
+        revisionReason: fact.revisionReason ?? null,
+      },
+      priority: 5,
+    });
+  }
+
+  // Stable, explainable ordering: explicit lifecycle urgency first, then
+  // story anchor, source namespace, and immutable record identity.
+  candidates.sort((a, b) =>
+    a.priority - b.priority ||
+    (a.plantedAtChapter ?? Number.MAX_SAFE_INTEGER) - (b.plantedAtChapter ?? Number.MAX_SAFE_INTEGER) ||
+    a.identity.localeCompare(b.identity)
+  );
+
+  const selected: UnifiedForeshadowing[] = [];
+  let usedChars = 0;
+  for (const item of candidates) {
+    const serializedChars = JSON.stringify(item).length;
+    if (usedChars + serializedChars > maxChars) {
+      ledger.push({ identity: item.identity, outcome: "excluded", reason: "foreshadowing_context_budget_reached", serializedChars });
+      continue;
+    }
+    selected.push(item);
+    usedChars += serializedChars;
+    ledger.push({ identity: item.identity, outcome: "included", reason: "priority_and_budget", serializedChars });
+  }
+  return { items: selected, ledger, usedChars, maxChars };
+}
 
 export function projectCanonFacts<T extends CanonProjectionFact>(
   facts: T[],
@@ -389,9 +555,11 @@ export function contextText(context: Awaited<ReturnType<typeof buildNovelContext
   const events = context.events.filter((event) =>
     target ? event.chapterId != null && priorChapterIds.has(event.chapterId) : true
   );
-  const activeForeshadowings = context.foreshadowings.filter((item) =>
-    !["paid_off", "abandoned"].includes(item.status) &&
-    (!target || (item.sourceChapterId != null && priorChapterIds.has(item.sourceChapterId)))
+  const foreshadowingProjection = buildForeshadowingProjection(
+    context.foreshadowings,
+    facts as Array<CanonProjectionFact & { title?: string; content?: string; revisionReason?: string | null; approvedAt?: unknown | null; approvedBy?: number | null }>,
+    context.chapters,
+    target?.number,
   );
   return clip(JSON.stringify({
     创作定位: context.novel,
@@ -436,7 +604,7 @@ export function contextText(context: Awaited<ReturnType<typeof buildNovelContext
         description: fact.content,
         revision: fact.revision,
       })),
-    已埋设且尚未回收的伏笔: activeForeshadowings,
+    统一伏笔上下文: foreshadowingProjection.items,
     最近正式章节: previous.map((chapter) => ({
       number: chapter.number,
       title: chapter.title,
