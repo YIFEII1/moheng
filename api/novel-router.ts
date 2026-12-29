@@ -415,14 +415,6 @@ export const novelRouter = createRouter({
           content: fact.content,
           revision: fact.revision,
         }));
-      const authorForeshadowings = authorCanonFacts
-        .filter((fact) => fact.kind === "foreshadowing")
-        .map((fact) => ({
-          storyChapter: fact.validFrom,
-          title: fact.title,
-          description: fact.content,
-          revision: fact.revision,
-        }));
       const { id: runId, workerId, fencingToken } = await startOwnedRun({
         userId: ctx.user.id,
         researchId: context.novel.researchId ?? undefined,
@@ -434,7 +426,7 @@ export const novelRouter = createRouter({
       try {
         const result = await structured(
           "你是长篇小说开篇主编。只生成六章章节规划，不写正文，不修改已有总档、人物、马甲、世界规则或事件。每章 plan 必须依次包含【场景节拍】【情绪弧线】【尝试—失败—选择—代价】【伏笔种植或回收】【POV禁止信息】，各章不能重复同一种胜利流程。六章形成连续升级的开篇小弧线，并在末章留下推动下一弧线的钩子。尊重马甲公开身份、知识边界与曝光风险；不得复制现有作品专名、表达、独特设定或桥段组合。",
-          `请基于以下已保存候选生成恰好六章完整合同。每章摘要 80—160 字，plan 260—450 字，hook 30—100 字，POV 不超过 120 字，目标字数 1800—5000。保持事件因果与身份知识边界，不得引入需要作者另行补表的关键设定。\n\n${JSON.stringify({ 创作总档: context.novel, 研究原则: context.brief ? { principles: context.brief.principles, avoidances: context.brief.avoidances } : null, 人物与马甲: confirmedPeople, 世界基础规则: confirmedRules, 作者维护的人物状态正史: authorCharacterStates, 作者维护的角色知识正史: authorKnowledge, 作者维护的世界规则时间线: authorWorldRules, 作者维护的正史伏笔: authorForeshadowings, 传统伏笔生命周期: context.foreshadowings, 剧情事件: eventTimeline }, null, 2)}`,
+          `请基于以下已保存候选生成恰好六章完整合同。每章摘要 80—160 字，plan 260—450 字，hook 30—100 字，POV 不超过 120 字，目标字数 1800—5000。保持事件因果与身份知识边界，不得引入需要作者另行补表的关键设定。\n\n${JSON.stringify({ 创作总档: context.novel, 研究原则: context.brief ? { principles: context.brief.principles, avoidances: context.brief.avoidances } : null, 人物与马甲: confirmedPeople, 世界基础规则: confirmedRules, 作者维护的人物状态正史: authorCharacterStates, 作者维护的角色知识正史: authorKnowledge, 作者维护的世界规则时间线: authorWorldRules, 统一伏笔上下文: context.foreshadowingProjection.items.map(({ priority: _priority, ...item }) => item), 剧情事件: eventTimeline }, null, 2)}`,
           chapterBlueprintSchema
         );
         await getDb().transaction(async tx => {
