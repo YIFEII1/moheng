@@ -150,7 +150,7 @@ flowchart TD
 | ID | 任务 | 状态 | 说明 |
 |---|---|---|---|
 | NOVEL-001 | 人物档案/动态状态边界 | IN_PROGRESS | 001A 已实现未验证；001B ID 绑定修复已提交未验证；001C 契约完成，完整迁移依赖 NOVEL-002 |
-| NOVEL-002 | Canon 版本/Retcon | IN_PROGRESS | 002A 契约完成；002B Schema/回填代码已提交、未执行迁移；002C 审批事务、策略测试及 DB 集成测试代码已实现、未验证；002D 章节来源投影与运行时账本已实现、未验证；002E 首轮静态审计完成；002E-1 nullable Schema/0013 迁移代码已实现未验证；002E-2 审批事务来源分支及策略/集成测试用例已实现未验证。作者来源候选创建 API/UI、作者修订 API/UI 与 002E-5 来源分支上下文投影/作者事件时间线已实现，均未验证。 |
+| NOVEL-002 | Canon 版本/Retcon | IN_PROGRESS | 002A 契约完成；002B Schema/回填代码已提交、未执行迁移；002C 审批事务、策略测试及 DB 集成测试代码已实现、未验证；002D 章节来源投影与运行时账本已实现、未验证；002E 首轮静态审计完成；002E-1 nullable Schema/0013 迁移代码已实现未验证；002E-2 审批事务来源分支及策略/集成测试用例已实现未验证。作者来源候选创建 API/UI、作者修订 API/UI 与 002E-5 来源分支上下文投影/作者事件时间线已实现，均未验证；002E-6 作者事件消费者审计已提交；002E-7 人物/世界规则/伏笔消费者审计已完成代码修复和静态审查，未验证。 |
 | NOVEL-003 | 故事结构模型 | PENDING | 待领域设计 |
 | NOVEL-004 | 角色知识/故事时间 | PENDING | 等待 NOVEL-001/002 |
 | NOVEL-005 | 上下文检索/快照 | PENDING | 等待知识模型 |
@@ -278,3 +278,17 @@ flowchart TD
 - PlotPage/NovelOverviewPage 改为消费 `canonProjection.facts`，统一复用来源归属、审批元数据、时间边界与 Retcon 完整性过滤，避免 UI 自行重复实现审批判断。
 - completeFullProject 与 contextText 已使用统一 Canon 投影；传统 plot_events 与作者 Canon 事实仍分表存储、在消费者层组合。
 - 状态 CODE_IMPLEMENTED / NOT VERIFIED，未运行任何实际测试或构建。
+
+
+### 2026-12-29 — NOVEL-002E-7 人物知识、世界规则与伏笔下游消费者审计
+
+- 状态：CODE_IMPLEMENTED / STATIC_AUDIT_COMPLETED / NOT VERIFIED。
+- 审计报告：`docs/product/NOVEL_002E_7_DOWNSTREAM_CONSUMER_AUDIT.md`。
+- 人物知识/状态：确认章节合同、正文生成、Canon 提取均通过统一 `contextText`；characters.knowledge/state 不作为动态状态权威；角色知识仍携带 characterId 和故事时间。POV 级服务端过滤未完成，依赖 NOVEL-004 的稳定 POV 人物身份模型。
+- 世界规则：静态 world_rules 只纳入 confirmed 基础规则；动态 world_rule Canon 事实由 projectCanonFacts 按 validFrom/validUntil 和 Retcon 链过滤。首批章节蓝图入口原先遗漏作者来源世界规则时间线，本轮已补入。
+- 伏笔：传统 foreshadowings 与作者 Canon foreshadowing 仍是两套生命周期模型；首批章节蓝图此前遗漏两类伏笔，本轮已补入；尚未合并状态、回收信息和跨来源身份，不做文本猜测去重。
+- 修复 E7-01：completeFullProject 拒绝未审批人物/规则候选；仅传 confirmed 档案；传入统一投影后的作者人物状态、知识、世界规则、伏笔和传统活动伏笔；eventCount 使用合并事件时间线。
+- 修复 E7-02：contextText 收到 chapterId 但当前上下文快照找不到目标章节时 fail-closed，避免意外退化为无时间边界的全量正史上下文；新增测试源码。
+- Commit：`e07323ae1ba9af34a7010d1a827d28dc5ca169b3`、`533cb7dbd728151c8bacd6bee092c1baff8f91ab`、`1ffb7b45206c8d7392e6a8b0ce99f2749427349d`、`d145cd2db908deb873f4aa2e5a20a1a6fe59e254`。
+- 验证边界：未运行 Vitest、TypeScript、lint、build、CI、数据库迁移、真实模型调用或业务测试。测试用例仅补充源码，不能标记 VERIFIED/ACCEPTED。
+- 下一步：先完成伏笔生命周期统一领域契约，再审计 Canon 版本变化后的派生数据、缓存与章节上下文快照失效链路。
