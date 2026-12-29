@@ -302,17 +302,36 @@ export function buildForeshadowingProjection(
     a.identity.localeCompare(b.identity)
   );
 
-  const selected: UnifiedForeshadowing[] = [];
+  const selectedIds = new Set<string>();
   let usedChars = 0;
+  const addWithinBudget = (items: UnifiedForeshadowing[], sourceBudget: number) => {
+    let sourceUsed = 0;
+    for (const item of items) {
+      const serializedChars = JSON.stringify(item).length;
+      if (sourceUsed + serializedChars > sourceBudget || usedChars + serializedChars > maxChars) continue;
+      selectedIds.add(item.identity);
+      sourceUsed += serializedChars;
+      usedChars += serializedChars;
+    }
+  };
+  const legacyCandidates = candidates.filter((item) => item.lifecycleModel === "managed");
+  const canonCandidates = candidates.filter((item) => item.lifecycleModel === "canon_projection");
+  // Reserve an initial share for each source so a large legacy backlog cannot
+  // erase all author Canon threads (or vice versa). A second pass reuses any
+  // unspent capacity without changing the deterministic priority order.
+  addWithinBudget(legacyCandidates, Math.floor(maxChars / 2));
+  addWithinBudget(canonCandidates, Math.floor(maxChars / 2));
+  addWithinBudget(candidates, maxChars);
+
+  const selected = candidates.filter((item) => selectedIds.has(item.identity));
   for (const item of candidates) {
     const serializedChars = JSON.stringify(item).length;
-    if (usedChars + serializedChars > maxChars) {
-      ledger.push({ identity: item.identity, outcome: "excluded", reason: "foreshadowing_context_budget_reached", serializedChars });
-      continue;
-    }
-    selected.push(item);
-    usedChars += serializedChars;
-    ledger.push({ identity: item.identity, outcome: "included", reason: "priority_and_budget", serializedChars });
+    ledger.push({
+      identity: item.identity,
+      outcome: selectedIds.has(item.identity) ? "included" : "excluded",
+      reason: selectedIds.has(item.identity) ? "priority_and_source_balanced_budget" : "foreshadowing_context_budget_reached",
+      serializedChars,
+    });
   }
   return { items: selected, ledger, usedChars, maxChars };
 }
