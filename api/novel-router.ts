@@ -26,7 +26,7 @@ import {
   stopRunHeartbeat,
 } from "./studio-helpers";
 import { structured } from "./ai/provider";
-import { buildNovelContext, contextText } from "./novel-context";
+import { buildForeshadowingProjection, buildNovelContext, contextText } from "./novel-context";
 import { canTransitionForeshadowing, isChapterAfter } from "./foreshadowing";
 import {
   approvalBlockReason,
@@ -139,7 +139,25 @@ export const novelRouter = createRouter({
           )
           .orderBy(asc(foreshadowings.createdAt), asc(foreshadowings.id)),
       ]);
-      return { ...context, versions, drafts, changes, events, visuals, foreshadowings: foreshadowingRows };
+      return {
+        ...context,
+        versions,
+        drafts,
+        changes,
+        events,
+        visuals,
+        foreshadowings: foreshadowingRows,
+        // The management page includes terminal legacy records; chapter/model
+        // context continues to receive active threads only.
+        foreshadowingProjection: buildForeshadowingProjection(
+          foreshadowingRows,
+          context.canonProjection.facts,
+          context.chapters,
+          undefined,
+          Number.MAX_SAFE_INTEGER,
+          true,
+        ),
+      };
     }),
 
   createFullProject: authedQuery
