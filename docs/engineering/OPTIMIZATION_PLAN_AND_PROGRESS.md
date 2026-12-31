@@ -959,3 +959,16 @@
 - 测试源码：覆盖 namespaced identity、Canon 不伪造生命周期、预算排除、无来源章节过滤、来源预算公平、终态记录仅在管理视图可见。未执行。
 - 风险边界：全局 `clip(..., 55_000)` 仍可能对整体 JSON 做二次裁剪；未更改全局 token/字符预算。
 - 未运行 Vitest、TypeScript、lint、build、CI、数据库迁移、模型调用或业务验收。
+
+
+### 2026-12-31 — NOVEL-002E-8 E8-4 领域契约冻结（第一提交）
+
+- 状态：DESIGN_RECORDED / IMPLEMENTATION_PENDING / NOT VERIFIED。
+- 新增契约：`docs/product/NOVEL_002E_8_4_FORESHADOWING_LINK_AND_PAYOFF_CONTRACT.md`。
+- 明确三层身份：传统记录 `legacy:<id>`、Canon 版本 `canon:<factId>`、Canon 逻辑身份 `factKey`。只有作者显式确认才建立跨来源关联；不做标题/描述/hash 自动去重。
+- 关联历史采用独立记录和 active/revoked 状态；撤销不物理删除。关联两端必须属于同一 novel/user，Canon 端必须是已批准的 foreshadowing 且版本链完整。
+- Canon 实际回收采用 append-only payoff lifecycle events。Retcon 不自动撤销回收；撤回必须新增并审批 `payoff_retracted` 事件，旧事件始终保留供审计。
+- 传统 `foreshadowings` 状态仍由传统表权威维护；Canon payoff 由事件权威维护；关联不会自动同步两端状态。
+- 后续拆分 E8-4A（schema/迁移预检）、E8-4B（关联 API）、E8-4C（回收事件 API/投影）、E8-4D（管理视图）、E8-4E（并发与历史兼容测试）。
+- 当前只提交领域契约，未改 schema/API/UI，未新增或执行迁移，未运行 Vitest、TypeScript、lint、build、CI 或业务验收。
+- Commit：`3020e4d54c193901cb77cb9f1435d1d97843e06f`；后续计划文档提交见分支最新记录。
