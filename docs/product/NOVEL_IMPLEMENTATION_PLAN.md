@@ -330,3 +330,14 @@ flowchart TD
 - 实施拆分：E8-4A schema/加法迁移和预检；E8-4B 关联 API；E8-4C payoff 事件 API/投影；E8-4D 管理视图折叠与差异展示；E8-4E 并发、权限、Retcon 和事件链测试。
 - 本提交只完成契约决策，尚未新增 schema、迁移、API、UI 或测试；未执行 Vitest、TypeScript、lint、build、CI、数据库迁移或业务验收。
 - 提交：`3020e4d54c193901cb77cb9f1435d1d97843e06f`。
+
+ 
+### 2026-12-31 — NOVEL-002E-8 E8-4A：关联与回收事件存储层
+
+- 状态：SCHEMA_IMPLEMENTED / NOT VERIFIED；迁移未执行，API/UI 尚未实现。
+- `db/schema.ts` 新增 `foreshadowingLinks` 和 `canonForeshadowingEvents`：前者记录作者确认的传统记录 ↔ Canon logical key/具体 fact 版本关联及撤销元数据；后者记录 Canon payoff/retraction/abandoned 事件、事实版本、故事章节快照、审批状态和 supersedes 关系。
+- 新增 `db/migrations/0014_foreshadowing_links_and_payoff_events.sql`，仅 CREATE 两张新表与索引；不回填历史关联、不改写旧伏笔、不创建猜测性 payoff。
+- 更新 `db/migrations/meta/_journal.json`，登记 idx=14。
+- MySQL active-only 部分唯一索引不可移植；后续关联 API 必须在事务内锁定 owning novel，校验两个 active endpoint 后再插入，确保一个 legacy 记录和一个 Canon logical key 各自最多一个 active link。该并发约束目前尚未由 API 实现。
+- Commit：schema `7e4e5808477ac60ffb642e64a9480b2b62db02ff`；migration `9cfe992e63b077174a2bdcdc4892a46d414d441d`；journal `08c20685db107f35aa22752212ceed2a59608412`。
+- 未运行 drizzle-kit、Vitest、TypeScript、lint、build、CI 或数据库迁移；不得标记 VERIFIED/ACCEPTED。
