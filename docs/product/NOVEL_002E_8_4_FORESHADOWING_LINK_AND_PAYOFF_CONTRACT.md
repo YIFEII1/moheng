@@ -2,7 +2,7 @@
 
 > 日期：2026-12-31  
 > 分支：`fix/canon-approval-concurrency`  
-> 状态：`DESIGN_RECORDED / IMPLEMENTATION_PENDING / NOT_VERIFIED`
+> 状态：`SCHEMA_IMPLEMENTED / API_UI_PENDING / NOT_VERIFIED`
 
 ## 1. 目标与非目标
 
@@ -82,7 +82,7 @@ Canon 回收投影至少区分 `unresolved`、`paid_off`、`payoff_retracted`、
 
 ## 8. 实施拆分与验收
 
-- **E8-4A**：新增关联与 Canon 生命周期事件 schema、加法迁移及数据预检。
+- **E8-4A**：已新增 `foreshadowing_links`、`canon_foreshadowing_events` schema、0014 加法迁移和 migration journal；迁移未执行。MySQL active-only 唯一约束由后续 API 在 novel 行锁内串行校验。
 - **E8-4B**：关联/解除关联 API，事务内校验端点归属、Canon 版本链与唯一性。
 - **E8-4C**：Canon payoff event 写入/撤回 API，追加式修订和 fail-closed 投影。
 - **E8-4D**：管理投影折叠、详情双端展示和差异提示；不改写模型上下文语义。
@@ -92,4 +92,4 @@ Canon 回收投影至少区分 `unresolved`、`paid_off`、`payoff_retracted`、
 
 ## 9. 验证状态
 
-本契约仅记录领域决策。schema、迁移、API、UI 和测试仍待实施。Vitest、TypeScript、lint、build、CI、数据库迁移和业务验收均未执行；不得标记 VERIFIED 或 ACCEPTED。
+领域契约已提交；E8-4A schema/迁移/journal 已提交。关联 API、payoff 事件 API/审批投影、管理 UI 和测试仍待实施。Vitest、TypeScript、lint、build、CI、数据库迁移和业务验收均未执行；不得标记 VERIFIED 或 ACCEPTED。
