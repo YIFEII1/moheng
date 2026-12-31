@@ -317,3 +317,16 @@ flowchart TD
 - 新增统一身份/生命周期差异、预算排除、无来源章节过滤、来源均衡和终态管理可见性测试源码；未执行。
 - 仍受整体 55,000 字符上下文裁剪影响；12,000 字符是伏笔子预算，不是全局上下文保证。
 - 未运行 Vitest、TypeScript、lint、build、CI、数据库迁移、真实模型调用或业务验收。
+
+
+### 2026-12-31 — NOVEL-002E-8 E8-4 显式关联与 Canon 回收事件设计
+
+- 状态：DESIGN_RECORDED / IMPLEMENTATION_PENDING / NOT_VERIFIED。
+- 契约：`docs/product/NOVEL_002E_8_4_FORESHADOWING_LINK_AND_PAYOFF_CONTRACT.md`。
+- 设计决策：传统记录身份 `legacy:<id>`、Canon 版本身份 `canon:<factId>`、Canon 逻辑身份 `factKey` 分层；跨来源关系由作者显式确认，不以文本相似度、标题、描述或 hash 推断。
+- 关联记录采用独立持久化关系，保存传统记录 ID、Canon logical key、作者确认时的具体 Canon fact ID、状态和操作者审计信息；解除关联采用撤销记录，不物理删除历史。
+- Canon payoff 采用独立 append-only 生命周期事件，回收记录、回收撤销和放弃均为显式事件；Retcon 替代事实不自动撤销 payoff，只有经审批的撤回事件才能改变当前回收投影。
+- `validUntil` 只表示事实有效区间边界，不代表实际回收。传统状态与 Canon payoff 不自动镜像，关联只用于管理聚合与导航。
+- 实施拆分：E8-4A schema/加法迁移和预检；E8-4B 关联 API；E8-4C payoff 事件 API/投影；E8-4D 管理视图折叠与差异展示；E8-4E 并发、权限、Retcon 和事件链测试。
+- 本提交只完成契约决策，尚未新增 schema、迁移、API、UI 或测试；未执行 Vitest、TypeScript、lint、build、CI、数据库迁移或业务验收。
+- 提交：`3020e4d54c193901cb77cb9f1435d1d97843e06f`。
