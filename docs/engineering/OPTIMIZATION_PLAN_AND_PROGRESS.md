@@ -972,3 +972,19 @@
 - 后续拆分 E8-4A（schema/迁移预检）、E8-4B（关联 API）、E8-4C（回收事件 API/投影）、E8-4D（管理视图）、E8-4E（并发与历史兼容测试）。
 - 当前只提交领域契约，未改 schema/API/UI，未新增或执行迁移，未运行 Vitest、TypeScript、lint、build、CI 或业务验收。
 - Commit：`3020e4d54c193901cb77cb9f1435d1d97843e06f`；后续计划文档提交见分支最新记录。
+
+ 
+### 2026-12-31 — NOVEL-002E-8 E8-4A：关联与回收事件 Schema（第二阶段提交）
+
+- 状态：SCHEMA_IMPLEMENTED / NOT VERIFIED；迁移未执行，API/UI 未实现。
+- `db/schema.ts` 新增 `foreshadowingLinks`：保存 legacy record ID、Canon factKey、作者确认时的 canonFactId、active/revoked 状态、原因及操作者审计字段。
+- `db/schema.ts` 新增 `canonForeshadowingEvents`：保存 payoff_recorded/payoff_retracted/abandoned、依据的 Canon 版本、故事章节 ID/章节号快照、note、supersedesEventId 和 pending/approved/rejected 审批状态。
+- 新增加法迁移 `db/migrations/0014_foreshadowing_links_and_payoff_events.sql`，仅创建新表与查询索引；不迁移或猜测关联历史数据，不更改既有表/状态。
+- `db/migrations/meta/_journal.json` 增加 idx=14。
+- 并发边界：MySQL 无可移植 active-only 部分唯一索引；后续 API 必须锁 owning novel 并在事务中检查 legacy 与 Canon logical key 两端的 active link，再插入。当前 schema 本身不保证 active 唯一性，API 未完成前不得开放写入。
+- 提交：
+  - `7e4e5808477ac60ffb642e64a9480b2b62db02ff` — schema。
+  - `9cfe992e63b077174a2bdcdc4892a46d414d441d` — 0014 migration。
+  - `08c20685db107f35aa22752212ceed2a59608412` — migration journal。
+- 文档已更新 E8-4 契约与实施计划。未执行 drizzle-kit、Vitest、TypeScript、lint、build、CI、数据库迁移或业务验收。
+- 下一步：E8-4B 在 novel 行锁事务内实现关联/撤销 API，验证两个端点的 novel/user、Canon kind、审批元数据、factKey 与完整 Retcon 链；E8-4C 实现 payoff event 提交、审批、撤回和 fail-closed 事件链投影。
