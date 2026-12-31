@@ -168,7 +168,10 @@ export async function handleAnimeSourceAnalysis(request: Request, sourceIdValue:
         sourceId, projectId: source.projectId, error: error instanceof Error ? error.message : String(error),
       });
       await getDb().update(animeSources).set({ status: "failed", error: "漫画压缩包页面索引失败" })
-        .where(and(eq(animeSources.id, sourceId), eq(animeSources.userId, user.id))).catch(() => undefined);
+        .where(and(
+          eq(animeSources.id, sourceId), eq(animeSources.userId, user.id),
+          ne(animeSources.status, "ready_for_analysis"),
+        )).catch(() => undefined);
       return response(502, { error: "读取漫画压缩包或保存页面索引失败" });
     }
   }
@@ -215,7 +218,10 @@ export async function handleAnimeSourceAnalysis(request: Request, sourceIdValue:
       sourceId, projectId: source.projectId, error: error instanceof Error ? error.message : String(error),
     });
     await getDb().update(animeSources).set({ status: "failed", error: "图片读取或页面索引失败" })
-      .where(and(eq(animeSources.id, sourceId), eq(animeSources.userId, user.id))).catch(() => undefined);
+      .where(and(
+        eq(animeSources.id, sourceId), eq(animeSources.userId, user.id),
+        ne(animeSources.status, "ready_for_analysis"),
+      )).catch(() => undefined);
     return response(502, { error: "读取图片或保存页面索引失败" });
   }
 }
