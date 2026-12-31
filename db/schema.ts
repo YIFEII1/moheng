@@ -258,6 +258,53 @@ export const foreshadowings = mysqlTable("foreshadowings", {
   payoffIdx: index("foreshadowing_payoff_idx").on(t.payoffChapterId),
 }));
 
+// Explicit author-confirmed relation between the legacy managed record and a Canon logical thread.
+// History is retained by appending a new row after revocation; no source row is migrated or merged.
+export const foreshadowingLinks = mysqlTable("foreshadowing_links", {
+  id: primaryId(),
+  novelId: entityId("novelId"),
+  userId: ownerId(),
+  legacyForeshadowingId: entityId("legacyForeshadowingId"),
+  canonFactId: entityId("canonFactId"),
+  canonFactKey: varchar("canonFactKey", { length: 96 }).notNull(),
+  status: mysqlEnum("status", ["active", "revoked"]).default("active").notNull(),
+  reason: text("reason").notNull(),
+  linkedAt: timestamp("linkedAt").defaultNow().notNull(),
+  linkedBy: entityId("linkedBy"),
+  revokedAt: timestamp("revokedAt"),
+  revokedBy: optionalEntityId("revokedBy"),
+}, (t) => ({
+  ownerNovelStatusIdx: index("foreshadow_link_owner_novel_status_idx").on(t.userId, t.novelId, t.status),
+  legacyIdx: index("foreshadow_link_legacy_idx").on(t.novelId, t.legacyForeshadowingId, t.status),
+  canonKeyIdx: index("foreshadow_link_canon_key_idx").on(t.novelId, t.canonFactKey, t.status),
+  canonFactIdx: index("foreshadow_link_canon_fact_idx").on(t.canonFactId),
+}));
+
+// Canon payoff history is append-only. Approval and supersession are explicit;
+// Retcon of the underlying fact does not mutate or implicitly retract an event.
+export const canonForeshadowingEvents = mysqlTable("canon_foreshadowing_events", {
+  id: primaryId(),
+  novelId: entityId("novelId"),
+  userId: ownerId(),
+  canonFactKey: varchar("canonFactKey", { length: 96 }).notNull(),
+  canonFactId: entityId("canonFactId"),
+  eventType: mysqlEnum("eventType", ["payoff_recorded", "payoff_retracted", "abandoned"]).notNull(),
+  chapterId: optionalEntityId("chapterId"),
+  chapterNumberSnapshot: int("chapterNumberSnapshot"),
+  note: text("note").notNull(),
+  supersedesEventId: optionalEntityId("supersedesEventId"),
+  status: mysqlEnum("status", ["pending", "approved", "rejected"]).default("pending").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  createdBy: entityId("createdBy"),
+  reviewedAt: timestamp("reviewedAt"),
+  reviewedBy: optionalEntityId("reviewedBy"),
+}, (t) => ({
+  ownerNovelKeyIdx: index("canon_foreshadow_event_owner_key_idx").on(t.userId, t.novelId, t.canonFactKey),
+  factIdx: index("canon_foreshadow_event_fact_idx").on(t.canonFactId),
+  supersedesIdx: index("canon_foreshadow_event_supersedes_idx").on(t.supersedesEventId),
+  statusIdx: index("canon_foreshadow_event_status_idx").on(t.novelId, t.status),
+}));
+
 export const plotEvents = mysqlTable("plot_events", {
   id: primaryId(),
   novelId: entityId("novelId"),
